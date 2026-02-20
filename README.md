@@ -49,9 +49,28 @@ cd build
 make client
 ```
 
-Lancer le serveur
+Les binaires générés se trouvent dans :
+
+build/server/ws_server — serveur WebSocket
+
+build/client/ — application client Qt
+
+## Lancer le serveur
 ```bash
 ./build/server/ws_server
 ```
 
+Le serveur démarre sur ws://127.0.0.1:9002
+Un fichier project_data.db (base SQLite) est créé automatiquement
+
+## Lancer le client
+```bash
+./build/client/main
+```
+
+Nettoyer les fichiers de compilation
+```bash
+cd build
+make clean
+```
 

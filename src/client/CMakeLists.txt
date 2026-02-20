@@ -22,7 +22,6 @@ set(PROJECT_SOURCES
         project_window.cpp
         project_window.h
         project_window.ui
-        main.cpp
         mainwindow.cpp mainwindow.h mainwindow.ui
         couche.cpp couche.h
         layermanager.cpp layermanager.h

@@ -15,22 +15,22 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets WebSockets)
 find_package(Boost CONFIG REQUIRED COMPONENTS filesystem system)    
 
 set(PROJECT_SOURCES
-        src/main.cpp
-        src/authmenu.cpp
-        src/authmenu.h
-        src/authmenu.ui
-        src/project_window.cpp
-        src/project_window.h
-        src/project_window.ui
-        src/main.cpp
-        src/mainwindow.cpp src/mainwindow.h src/mainwindow.ui
-        src/couche.cpp src/couche.h
-        src/layermanager.cpp src/layermanager.h
-        src/outil.cpp src/outil.h
-        src/outilbrosse.cpp src/outilbrosse.h
-        src/outilgomme.cpp src/outilgomme.h
-        src/minimap.h src/minimap.cpp
-        src/WsClient.h src/WsClient.cpp
+        main.cpp
+        authmenu.cpp
+        authmenu.h
+        authmenu.ui
+        project_window.cpp
+        project_window.h
+        project_window.ui
+        main.cpp
+        mainwindow.cpp mainwindow.h mainwindow.ui
+        couche.cpp couche.h
+        layermanager.cpp layermanager.h
+        outil.cpp outil.h
+        outilbrosse.cpp outilbrosse.h
+        outilgomme.cpp outilgomme.h
+        minimap.h minimap.cpp
+        WsClient.h WsClient.cpp
 
 )
 
@@ -38,11 +38,11 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(authentification
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
-        src/gestion_projets_basiques.cpp
-        src/gestion_projets_basiques.hpp
-        src/toolmanager.cpp src/toolmanager.h
-        src/WsClient.cpp src/WsClient.h
-        src/minimap.h src/minimap.cpp
+        gestion_projets_basiques.cpp
+        gestion_projets_basiques.hpp
+        toolmanager.cpp toolmanager.h
+        WsClient.cpp WsClient.h
+        minimap.h minimap.cpp
 
     )
 else()

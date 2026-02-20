@@ -56,16 +56,18 @@ build/server/ws_server — serveur WebSocket
 build/client/main — application client Qt
 
 ## Lancer le serveur
+Ouvrez un premier terminal (on le nommera "terminal A") et lancez la commande suivante:
 ```bash
-./build/server/ws_server
+./server/ws_server
 ```
 
 Le serveur démarre sur ws://127.0.0.1:9002
 Un fichier project_data.db (base SQLite) est créé automatiquement
 
 ## Lancer le client
+Ouvrez un deuxième terminal (on le nommera "terminal B") et lancez la commande suivante:
 ```bash
-./build/client/main
+./client/main
 ```
 
 Nettoyer les fichiers de compilation

@@ -11,11 +11,19 @@ deps:
 ifeq ($(UNAME_S),Linux)
 	@echo "==> Installation des dépendances..."
 	sudo apt-get update -qq
-	sudo apt-get install -y cmake ninja-build g++ \
-	    libboost-all-dev libsqlite3-dev nlohmann-json3-dev
+	sudo apt-get install -y \
+	    cmake \
+	    ninja-build \
+	    g++ \
+	    libboost-all-dev \
+	    libsqlite3-dev \
+	    nlohmann-json3-dev \
+	    qt6-base-dev \
+	    qt6-websockets-dev \
+	    libqt6websockets6-dev
 	@echo "==> Dépendances installées."
 else
-	@echo "==> Windows : utilisez vcpkg dans lib/vcpkg"
+	@echo "==> Windows : utilisez Qt Creator + vcpkg dans lib/vcpkg"
 endif
 
 # ── Compile le serveur ────────────────────────────────────────────────────────
@@ -25,21 +33,17 @@ server:
 	cmake --build $(BUILD_DIR)/server
 	@echo "==> Serveur compilé : build/server/ws_server"
 
-# ── Compile le client ─────────────────────────────────────────────────────────
+# ── Compile le client Qt ──────────────────────────────────────────────────────
 client:
-	@echo "==> Compilation du client..."
-	@if [ -f "$(CLIENT_DIR)/CMakeLists.txt" ]; then \
-	    cmake -S $(CLIENT_DIR) -B $(BUILD_DIR)/client -DCMAKE_BUILD_TYPE=Debug && \
-	    cmake --build $(BUILD_DIR)/client && \
-	    echo "==> Client compilé : build/client/"; \
-	else \
-	    echo "==> (client pas encore prêt, CMakeLists.txt absent)"; \
-	fi
+	@echo "==> Compilation du client Qt..."
+	cmake -S $(CLIENT_DIR) -B $(BUILD_DIR)/client -DCMAKE_BUILD_TYPE=Debug
+	cmake --build $(BUILD_DIR)/client
+	@echo "==> Client compilé : build/client/"
 
 # ── Compile tout ──────────────────────────────────────────────────────────────
 all: server client
 
-# ── Nettoie ───────────────────────────────────────────────────────────────────
+# ── Nettoie les fichiers générés ──────────────────────────────────────────────
 clean:
 	@rm -rf $(BUILD_DIR)/server $(BUILD_DIR)/client
 	@echo "==> Nettoyé."

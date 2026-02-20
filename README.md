@@ -53,7 +53,7 @@ Les binaires générés se trouvent dans :
 
 build/server/ws_server — serveur WebSocket
 
-build/client/ — application client Qt
+build/client/main — application client Qt
 
 ## Lancer le serveur
 ```bash

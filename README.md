@@ -10,12 +10,48 @@
 
 ---
 
-## Prérequis : Ubuntu 22.04 (installation vierge)
+## Prérequis
 
-### 1. Installer les dépendances
+- **Ubuntu 22.04** (ou plus récent) — installation vierge supportée
+- **cmake** >= 3.20
+- **g++** avec support C++17
+- **Qt6** (client)
+- **Boost** (serveur)
+- **SQLite3** (serveur)
+- **nlohmann-json** (serveur)
 
-Depuis le dossier **build/** :
+## Installation des dépendances (Ubuntu)
+
+Depuis le dossier `build/` :
 
 ```bash
 cd build
 make deps
+```
+Cela installe automatiquement tous les paquets nécessaires via apt
+
+## Compilation
+Tout compiler (client + serveur)
+```bash
+cd build
+make all
+```
+
+Compiler uniquement le serveur :
+```bash
+cd build
+make server 
+```
+
+Compiler uniquement le client :
+```bash
+cd build 
+make client
+```
+
+Lancer le serveur
+```bash
+./build/server/ws_server
+```
+
+

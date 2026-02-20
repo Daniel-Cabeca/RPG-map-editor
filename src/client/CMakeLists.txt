@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(authentification VERSION 0.1 LANGUAGES CXX)
+project(main VERSION 0.1 LANGUAGES CXX)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -34,7 +34,7 @@ set(PROJECT_SOURCES
 )
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_executable(authentification
+    qt_add_executable(main
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
         gestion_projets_basiques.cpp
@@ -45,15 +45,15 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
 
     )
 else()
-    add_executable(authentification ${PROJECT_SOURCES})
+    add_executable(main ${PROJECT_SOURCES})
 endif()
 
 # Includes
-#target_include_directories(authentification PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/data)
-#target_include_directories(authentification PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
+#target_include_directories(main PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/data)
+#target_include_directories(main PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 
 # Link libraries
-target_link_libraries(authentification PRIVATE
+target_link_libraries(main PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::WebSockets
     Boost::filesystem
@@ -61,9 +61,9 @@ target_link_libraries(authentification PRIVATE
 )
 
 if(${QT_VERSION} VERSION_LESS 6.1.0)
-  set(BUNDLE_ID_OPTION MACOSX_BUNDLE_GUI_IDENTIFIER com.example.authentification)
+  set(BUNDLE_ID_OPTION MACOSX_BUNDLE_GUI_IDENTIFIER com.example.main)
 endif()
-set_target_properties(authentification PROPERTIES
+set_target_properties(main PROPERTIES
     ${BUNDLE_ID_OPTION}
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
@@ -72,12 +72,12 @@ set_target_properties(authentification PROPERTIES
 )
 
 include(GNUInstallDirs)
-install(TARGETS authentification
+install(TARGETS main
     BUNDLE DESTINATION .
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
 if(QT_VERSION_MAJOR EQUAL 6)
-    qt_finalize_executable(authentification)
+    qt_finalize_executable(main)
 endif()

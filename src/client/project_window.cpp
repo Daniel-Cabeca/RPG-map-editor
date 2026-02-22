@@ -143,9 +143,17 @@ void GestionProjets::on_listProjects_itemDoubleClicked(QListWidgetItem *item)
 
     try {
 
+        // Ouvre l'éditeur puis permet de revenir au menu des projets.
         MainWindow* mainWindow = new MainWindow();
+        mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
+
+        // Revenir ici quand l'éditeur se ferme
+        connect(mainWindow, &QObject::destroyed, this, [this]() {
+            this->show();
+        });
+
+        this->hide();
         mainWindow->show();
-        this->close();
     } catch (const std::exception& e) {
         QMessageBox::critical(this, "Erreur", e.what());
     }

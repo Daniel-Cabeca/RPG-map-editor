@@ -5,6 +5,7 @@
 #include "minimap.h"
 
 #include <QColorDialog>
+#include <QAction>
 #include <QVector>
 #include <QKeyEvent>
 
@@ -14,6 +15,10 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
 
+    // Revenir au menu des projets.
+    auto* backAction = new QAction(QStringLiteral("← Projets"), this);
+    ui->menubar->addAction(backAction);
+    connect(backAction, &QAction::triggered, this, &QWidget::close);
 
     this->setWindowTitle("RPG Layer Editor - Paint App");
     this->setMouseTracking(true);

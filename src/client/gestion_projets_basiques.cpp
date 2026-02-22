@@ -11,6 +11,7 @@
 
 #include <stdexcept>
 #include <QJsonObject>
+#include <QJsonDocument>
 //std::invalid_argument    paramètres invalides
 //std::runtime_error       erreur I/O, fichier, JSON
 //std::logic_error         incohérence interne

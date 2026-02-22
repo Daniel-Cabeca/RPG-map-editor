@@ -15,7 +15,6 @@
   </property>
   <property name="font">
    <font>
-    <fontweight>ExtraLight</fontweight>
    </font>
   </property>
   <property name="windowTitle">
@@ -80,7 +79,7 @@
      <font>
       <family>Onyx</family>
       <pointsize>30</pointsize>
-      <fontweight>ExtraLight</fontweight>
+      
      </font>
     </property>
     <property name="text">
@@ -244,7 +243,7 @@
          </color>
         </brush>
        </colorrole>
-       <colorrole role="Accent">
+       <colorrole role="Link">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
           <red>255</red>
@@ -399,7 +398,7 @@
          </color>
         </brush>
        </colorrole>
-       <colorrole role="Accent">
+       <colorrole role="Link">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
           <red>255</red>
@@ -554,7 +553,7 @@
          </color>
         </brush>
        </colorrole>
-       <colorrole role="Accent">
+       <colorrole role="Link">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
           <red>255</red>
@@ -729,7 +728,7 @@
          </color>
         </brush>
        </colorrole>
-       <colorrole role="Accent">
+       <colorrole role="Link">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
           <red>255</red>
@@ -884,7 +883,7 @@
          </color>
         </brush>
        </colorrole>
-       <colorrole role="Accent">
+       <colorrole role="Link">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
           <red>255</red>
@@ -1039,7 +1038,7 @@
          </color>
         </brush>
        </colorrole>
-       <colorrole role="Accent">
+       <colorrole role="Link">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
           <red>255</red>

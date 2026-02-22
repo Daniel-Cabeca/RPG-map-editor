@@ -15,7 +15,7 @@ WsClient::WsClient(QObject* parent) : QObject(parent) {
         emit connectedChanged();
     });
 
-    connect(&m_ws, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError){
+    connect(&m_ws, QOverload<QAbstractSocket::SocketError>::of(&QWebSocket::error), this, [this](QAbstractSocket::SocketError error){
         m_lastError = m_ws.errorString();
         emit lastErrorChanged();
     });

@@ -11,6 +11,7 @@ deps:
 ifeq ($(UNAME_S),Linux)
 	@echo "==> Installation des dépendances..."
 	sudo apt-get update -qq
+	sudo apt-get install -y libxkbcommon-dev
 	sudo apt-get install -y \
 	    cmake \
 	    ninja-build \
@@ -21,6 +22,8 @@ ifeq ($(UNAME_S),Linux)
 	    qt6-base-dev \
 	    qt6-websockets-dev \
 	    libqt6websockets6-dev
+	sudo apt-get install -y qt6-base-dev qt6-tools-dev \
+	qt6-tools-dev-tools libqt6widgets6
 	@echo "==> Dépendances installées."
 else
 	@echo "==> Windows : utilisez Qt Creator + vcpkg dans lib/vcpkg"

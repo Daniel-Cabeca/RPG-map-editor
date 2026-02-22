@@ -11,7 +11,6 @@ deps:
 ifeq ($(UNAME_S),Linux)
 	@echo "==> Installation des dépendances..."
 	sudo apt-get update -qq
-	sudo apt-get install -y libxkbcommon-dev
 	sudo apt-get install -y \
 	    cmake \
 	    ninja-build \

@@ -12,7 +12,7 @@
 
 ## Prérequis
 
-- **Ubuntu 22.04** (ou plus récent) — installation vierge supportée
+- **Ubuntu 23.10** (ou plus récent) — installation vierge supportée
 - **cmake** >= 3.20
 - **g++** avec support C++17
 - **Qt6** (client)

@@ -7,9 +7,13 @@
 #include <QListWidgetItem>
 #include <QTableWidget>
 #include <QHeaderView>
+#include <QJsonObject>
+#include <QObject>
+#include <QString>
 
 #include "gestion_projets_basiques.hpp"
 #include "mainwindow.h"
+
 static QTableWidget* findProjectsTable(QWidget* root)
 {
     if (auto* t = root->findChild<QTableWidget*>("tableProjects")) return t;
@@ -25,17 +29,18 @@ static QListWidget* findProjectsList(QWidget* root)
     return nullptr;
 }
 
+
 GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
-    , repo(std::make_unique<ProjectRepository>("."))
+    , repo(std::make_unique<ProjectRepository>(m_webSocket, this))
     , m_webSocket(webSocket)
     , m_userId(userId) 
 {
     ui->setupUi(this);
 
     connect(repo.get(), &ProjectRepository::networkError, this, [this](const QString& msg){QMessageBox::warning(this, "Erreur", msg);});    //gestion d'erreur
-    connect(&m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived);
+    connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived);
     connect(repo.get(), &ProjectRepository::projectCreated, this, [this](){
 
     //refresh la liste
@@ -65,7 +70,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
             this, [this](int id){
 
         // Ouvre l'éditeur puis permet de revenir au menu des projets.
-        MainWindow* mainWindow = new MainWindow(m_webSocket, m_userId, id, this);               //this = GestionProjets (parent)
+        MainWindow* mainWindow = new MainWindow(this);               //this = GestionProjets (parent)
         mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
 
         // Revenir ici quand l'éditeur se ferme
@@ -116,10 +121,10 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
             const auto& p = projects[row];
 
             table->setItem(row, 0,
-                new QTableWidgetItem(QString::fromStdString(p.id)));
+                new QTableWidgetItem(QString::number(p.id)));
 
             table->setItem(row, 1,
-                new QTableWidgetItem(QString::fromStdString(p.name)));
+                new QTableWidgetItem(QString::number(p.id)));
         }
 
         table->resizeColumnsToContents();
@@ -136,8 +141,7 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
             );
 
             // on stocke toujours l'id caché
-            item->setData(Qt::UserRole,
-                QString::fromStdString(p.id));
+            item->setData(Qt::UserRole, p.id);
 
             list->addItem(item);
         }

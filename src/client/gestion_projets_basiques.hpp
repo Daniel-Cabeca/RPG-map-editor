@@ -4,10 +4,14 @@
 #include <vector>
 #include <QString>
 
-using ProjectId = std::string;          //pour lisibilite et clarte 
+using ProjectId = int;          //pour lisibilite et clarte 
 
 signals:
     void networkError(const QString& message);
+    void networkError(const QString& msg);
+    void projectCreated(int projectId);
+    void projectListReceived(const std::vector<ProjectMetaData>& list);
+    void projectDeleted(bool success);
 
 struct ProjectMetaData {                                                                //structure pour stocker les metadonnees d'un projet
     ProjectId id;
@@ -44,16 +48,16 @@ class ProjectRepository {
         //*** Gestion des requetes ***/
 
         /* Envoie une requete au serveur */
-        void sendRequest(const QString& name);
+        void sendRequest(const QString& name, const QJsonObject& payload);
 
         /* Envoie requete de creation d'un projet au serveur */
-        void sendRequest_create();
+        void sendRequest_create(std::string name);
 
         /* Envoie requete de d'ouverture d'un projet au serveur */
-        void sendRequest_join();
+        void sendRequest_join(const ProjectId projectId);
 
         /* Envoie requete de suppression d'un projet au serveur */
-        void sendRequest_delete();
+        void sendRequest_delete(const ProjectId projectId);
 
         /* Envoie requete de liste des projets au serveur */
         void sendRequest_projectlist();

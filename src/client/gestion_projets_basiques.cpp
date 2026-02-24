@@ -41,7 +41,7 @@ ProjectMetaData ProjectRepository::create_project(std::string name, int width, i
     new_meta.width = width;
     new_meta.height = height;
                                     
-    sendRequest_create();                                                   //envoie requete de creation au serveur
+    sendRequest_create(name);                                                   //envoie requete de creation au serveur
 
     
     projects.emplace(new_meta.id, new_meta);                                //projects = new_meta;
@@ -63,7 +63,7 @@ std::vector<ProjectMetaData> ProjectRepository::list_projects() const{
     return res;
 };
 
-/* Regarde si un projet existe */
+/* Regarde si un projet existe */               //potentiellement inutile
 bool ProjectRepository::exists(const ProjectId& id) const{
     return projects.find(id) != projects.end();                                 //parcours unordered_map et trouve id
 };
@@ -90,7 +90,7 @@ ProjectMetaData ProjectRepository::open_project(const ProjectId& id) const {
     }
 
     sendRequest_join();                                                             //envoie requete de join au serveur
-    
+
     return projects.at(id);
 
 };
@@ -99,11 +99,7 @@ ProjectMetaData ProjectRepository::open_project(const ProjectId& id) const {
 //*** Gestion des requetes ***/
 
 /* Envoie une requete au serveur */
-void ProjectRepository::sendRequest(const QString& type) {
-    QJsonObject payload;
-    payload["name"] = name;
-    payload["id"] = id;
-    //...(donnees du projet)
+void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payload) {
 
     QJsonObject root;
     root["type"] = type;
@@ -115,33 +111,41 @@ void ProjectRepository::sendRequest(const QString& type) {
 }
 
 /* Envoie requete de creation d'un projet au serveur */
-void ProjectRepository::sendRequest_create() {
+void ProjectRepository::sendRequest_create(std::string name) {
     if (m_webSocket.state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
     emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
     return;
-}
+    }
 
-    sendRequest("req.project.create");                                      
+    
+    QJsonObject payload;                                                               //donnees de la requete
+    payload["name"] = QString::fromStdString(name);
+
+    sendRequest("req.project.create",payload);                                      
 }
 
 /* Envoie requete de d'ouverture d'un projet au serveur */
-void ProjectRepository::sendRequest_join() {
+void ProjectRepository::sendRequest_join(const ProjectId projectId) {
     if (m_webSocket.state() != QAbstractSocket::ConnectedState) {
     emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
     return;
-}
+    }
 
-    sendRequest("req.project.join");                                      
+    QJsonObject payload;
+    payload["id"] = projectId;
+    sendRequest("req.project.join", payload);                                      
 }
 
 /* Envoie requete de suppression d'un projet au serveur */
-void ProjectRepository::sendRequest_delete() {
+void ProjectRepository::sendRequest_delete(const ProjectId projectId) {
     if (m_webSocket.state() != QAbstractSocket::ConnectedState) {
     emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
     return;
-}
+    }
 
-    sendRequest("req.project.delete");                                      
+    QJsonObject payload;
+    payload["id"] = projectId;
+    sendRequest("req.project.delete", payload);                                      
 }
 
 /* Envoie requete de liste des projets au serveur */
@@ -149,8 +153,96 @@ void ProjectRepository::sendRequest_projectlist() {
     if (m_webSocket.state() != QAbstractSocket::ConnectedState) {
     emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
     return;
+    }
+
+    sendRequest("req.project.list",QJsonObject{});                                  //payload vide                                  
 }
 
-    sendRequest("req.project.list");                                      
+
+/* Recois la reponse du serveur */
+void ProjectRepository::onTextMessageReceived(QString message) {
+
+    
+    QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8(), &parseErr);                    //convertir en json    
+    QJsonParseError parseErr;
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+        emit networkError("Message reçu invalide (JSON) : " + parseErr.errorString());
+        return;
+    }
+
+    QJsonObject root = doc.object();
+    QString type = root["type"].toString();
+    QJsonObject payload = root["payload"].toObject();
+
+    // Recevied message (for debugging)
+    std::cout << "Message du serveur : " << message.toStdString() << std::endl;
+
+
+    // ERREUR GENERIQUE PROJET
+    if (type == "err.project") {                                                                                            
+        const QString msg = payload.value("message").toString(root.value("message").toString("Erreur projet")); 
+        emit networkError(msg);
+        return;
+    }
+
+    // CREATE OK
+    if (type == "res.project.create_ok") {
+        const int projectId = payload.contains("projectId")
+            ? payload.value("projectId").toInt()                                        /// a mettre la bonne variable name de id cote serveur !!!
+            : payload.value("id").toInt();                                              /// a mettre la bonne variable name de id cote serveur !!!
+
+
+        emit projectCreated(projectId);                                                 // signal 
+        return;
+    }
+
+    // LIST OK
+    if (type == "res.project.list_ok") {
+        if (!payload.contains("projectList") || !payload.value("projectList").isArray()) {
+            emit networkError("Réponse list_ok invalide : projectList absent");
+            return;
+        }
+
+        const QJsonArray arr = payload.value("projectList").toArray();              //on recupere le tableau arr 
+
+        
+        projects.clear();                                                           // on reconstruit projects depuis la réponse
+
+        std::vector<ProjectMetaData> res;
+        res.reserve(arr.size());
+
+        for (const auto& data : arr) {
+            if (!data.isObject()) continue;
+            QJsonObject obj = data.toObject();
+
+            ProjectMetaData meta;
+            meta.id = obj.value("id").toInt();
+            meta.name = obj.value("name").toString().toStdString();
+            meta.width = obj.value("width").toInt();
+            meta.height = obj.value("height").toInt();
+
+            
+            projects.emplace(meta.id, meta);
+
+            res.push_back(meta);
+        }
+        
+        emit projectListReceived(res);;                                                           // signal 
+        return;
+
+    // DELETE OK
+    if (type == "res.project.deleted") {
+        const bool success = payload.value("success_state").toBool(false);
+
+        emit projectDeleted(success);                                                           // signal 
+        return;
+    }
+
+
+    // JOIN OK
+    if (type == "res.project.join") {
+        const bool success = payload.value("success_state").toBool(false);
+    }
+
 }
 

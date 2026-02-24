@@ -2,17 +2,18 @@
 #define PROJET_WINDOW_H
 
 #include <QMainWindow>
-#include <memory>  // pour stocker std::unique_ptr
 #include <QListWidgetItem>
 #include <QWebSocket>
+#include <memory>       // pour stocker std::unique_ptr
+#include <vector>
+
+#include "gestion_projets_basiques.hpp"
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
 class GestionProjets;
 }
 QT_END_NAMESPACE
-
-class ProjectRepository;
 
 class GestionProjets : public QMainWindow
 {
@@ -28,10 +29,11 @@ private slots:
 
     void on_btn_plist_clicked();
 
+    void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& projects);
+
     void on_listProjects_itemDoubleClicked(QListWidgetItem *item);
 
     void on_btn_pdelete_clicked();
-    void onTextMessageReceived(QString message);
 
 private:
     Ui::GestionProjets *ui;

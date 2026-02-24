@@ -6,6 +6,8 @@
 
 using ProjectId = std::string;          //pour lisibilite et clarte 
 
+signals:
+    void networkError(const QString& message);
 
 struct ProjectMetaData {                                                                //structure pour stocker les metadonnees d'un projet
     ProjectId id;
@@ -37,5 +39,23 @@ class ProjectRepository {
         /* Ouvre un projet */
         ProjectMetaData open_project(const ProjectId& id) const;
 
+
+
+        //*** Gestion des requetes ***/
+
+        /* Envoie une requete au serveur */
         void sendRequest(const QString& name);
+
+        /* Envoie requete de creation d'un projet au serveur */
+        void sendRequest_create();
+
+        /* Envoie requete de d'ouverture d'un projet au serveur */
+        void sendRequest_join();
+
+        /* Envoie requete de suppression d'un projet au serveur */
+        void sendRequest_delete();
+
+        /* Envoie requete de liste des projets au serveur */
+        void sendRequest_projectlist();
+
 };

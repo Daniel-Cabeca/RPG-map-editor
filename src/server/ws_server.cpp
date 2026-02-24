@@ -50,6 +50,17 @@ static std::string make_message(const char* type, const json& payload, const jso
     return j.dump();
 }
 
+struct ProjectMetaData{
+    int id;
+    std::string name;
+};
+
+void to_json(nlohmann::json& j, const ProjectMetaData& p) {
+    j = nlohmann::json{
+        {"id", p.id},
+        {"name", p.name}
+    };
+}
 // ============================================================================
 // DATABASE MANAGER (SQLite)
 // ============================================================================
@@ -199,7 +210,6 @@ public:
         return count;
     }
 
-    // 🆕 NOUVEAU : Récupère le serverSeq maximum pour un projet
     uint64_t get_max_server_seq(const std::string& project_id) {
         std::lock_guard<std::mutex> lock(db_mutex);
         if (!db) return 0;
@@ -273,6 +283,46 @@ public:
         sqlite3_finalize(stmt);
         return result;
         
+    }
+
+    std::vector<ProjectMetaData> get_project_list(){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        std::vector<ProjectMetaData> projectList;
+
+        const char* sql = "SELECT id,name FROM projects";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return projectList;
+
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            ProjectMetaData project;
+            
+            // Column 0 is 'id' (int)
+            project.id = sqlite3_column_int(stmt, 0);
+            
+            // Column 1 is 'name' (text)
+            const unsigned char* nameText = sqlite3_column_text(stmt, 1);
+            if (nameText) {
+                project.name = reinterpret_cast<const char*>(nameText);
+            }
+            projectList.push_back(project);
+        }
+
+        sqlite3_finalize(stmt);        
+        return projectList;
+    }
+
+    bool delete_project(int id){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        
+        const char* sql = "DELETE FROM projects WHERE id = ?;";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
+
+        sqlite3_bind_int(stmt, 1, id);
+        int rc = sqlite3_step(stmt);
+        
+        sqlite3_finalize(stmt);
+        return (rc == SQLITE_DONE);
     }
 };
 
@@ -351,7 +401,6 @@ static std::shared_ptr<ProjectState> get_project_state(const std::string& projec
 
     auto ps = std::make_shared<ProjectState>();
 
-    // 🆕 CORRECTIF : Restaurer serverSeq depuis la DB
     uint64_t max_seq = g_db->get_max_server_seq(projectId);
     ps->serverSeq = max_seq;
 
@@ -423,7 +472,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     if (userId > 0) {
                         send_to_session(session, make_message("res.auth.login_ok", json{{"userId", userId}}, reqId));
                     } else {
-                        send_to_session(session, make_message("err.auth", json{{"message","Invalid credentials"}}, reqId));
+                        send_to_session(session, make_message("err.auth", json{{"message","Information invalide"}}, reqId));
                     }
                     continue;
                 }
@@ -439,6 +488,25 @@ static void session_thread(std::shared_ptr<Session> session) {
                     }
                     continue;
                 }
+                
+                if (type == "req.project.list"){
+                    std::vector<ProjectMetaData> projectList = g_db->get_project_list();
+                    send_to_session(session,make_message("res.project.list_ok", json{ {"projectList",projectList} },reqId));
+                    continue;
+                }
+
+                if (type == "req.project.delete"){
+                    int id = payload.value("projectId",0);
+                    int success = g_db->delete_project(id);
+                    if (success){
+                        send_to_session(session,make_message("res.project.deleted",json{"success_state",success},reqId));
+                    }
+                    else{
+                        send_to_session(session, make_message("err.project", json{ {"message","Problem during deletion"} }, reqId));
+                    }
+                    continue;
+                }
+
                 if (type == "req.project.join") {
                     if (!payload.contains("projectId") || !payload["projectId"].is_string()) {
                         send_to_session(session, make_message(
@@ -483,7 +551,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     );
                     broadcast_to_room(projectId, evt, session->id);
 
-                    std::cout << "✅ Client " << session->id << " joined project " << projectId
+                    std::cout << "Client " << session->id << " joined project " << projectId
                         << " (currentSeq=" << ps->serverSeq << ", loaded " << history.size() << " events)\n";
                     continue;
                 }

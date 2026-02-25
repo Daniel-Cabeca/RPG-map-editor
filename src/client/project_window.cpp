@@ -92,7 +92,7 @@ GestionProjets::~GestionProjets()
     delete ui;
 }
 
-//when clicked send create request
+/* apres click, envoie create request */
 void GestionProjets::on_btn_pcreate_clicked()
 {
     bool ok = false;
@@ -105,12 +105,8 @@ void GestionProjets::on_btn_pcreate_clicked()
 
 }
 
-// void GestionProjets::on_btn_plist_clicked()
-// {
-//     repo->sendRequest_projectlist();
 
-// }
-
+/* Affiche la liste des projets */
 void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& projects)
 {
     // ===== QTableWidget =====
@@ -156,7 +152,7 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
 }
 
 
-/* when double clicked send join request */
+/* apres click, envoie join request */
 void GestionProjets::on_listProjects_itemDoubleClicked(QListWidgetItem *item)
 {
     int id = item->data(Qt::UserRole).toInt();
@@ -165,7 +161,7 @@ void GestionProjets::on_listProjects_itemDoubleClicked(QListWidgetItem *item)
     
 }
 
-/* when clicked send delete request */
+/* apres click, envoie delete request */
 void GestionProjets::on_btn_pdelete_clicked()
 {
     // Vérifier qu’un projet est sélectionné
@@ -192,6 +188,4 @@ void GestionProjets::on_btn_pdelete_clicked()
     
     repo->sendRequest_delete(id);
 }
-
-
 

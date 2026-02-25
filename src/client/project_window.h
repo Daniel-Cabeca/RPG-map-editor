@@ -27,8 +27,6 @@ public:
 private slots:
     void on_btn_pcreate_clicked();
 
-    //void on_btn_plist_clicked();
-
     void displayProjects(const std::vector<ProjectMetaData>& projects);
 
     void on_listProjects_itemDoubleClicked(QListWidgetItem *item);

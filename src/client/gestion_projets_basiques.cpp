@@ -14,93 +14,10 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonParseError>
-//std::invalid_argument    paramètres invalides
-//std::runtime_error       erreur I/O, fichier, JSON
-//std::logic_error         incohérence interne
-// methode what()          description de l'erreur
+
 
 
 namespace fs = boost::filesystem;
-
-
-
-
-// //Generateur de UUID
-// static ProjectId generate_uuid() {
-
-//     const auto new_id = boost::uuids::random_generator()();
-//     return boost::uuids::to_string(new_id);
-// };
-
-// /* Cree un nouveau projet*/
-// ProjectMetaData ProjectRepository::create_project(std::string name){
-
-
-// // 	if (width <= 0 || height <= 0) {                                                             //gestion erreur : largeur et hauteur doivent etre positives
-// //         throw std::runtime_error("Width and height must be positive");                              
-// //     }
-
-//     ProjectMetaData new_meta;
-//     new_meta.id = ;
-// //     new_meta.name = name;
-// //     new_meta.width = width;
-// //     new_meta.height = height;
-                                    
-// //     sendRequest_create(name);                                                   //envoie requete de creation au serveur
-
-    
-// //     projects.emplace(new_meta.id, new_meta);                                //projects = new_meta;
-    
-
-//     return new_meta;
-
-
-// };
-
-// /* Renvoie la liste des projets 
-// std::vector<ProjectMetaData> ProjectRepository::list_projects() const{
-//     std::vector<ProjectMetaData> res;
-//     sendRequest_projectlist();                                              //envoie requete de liste des projets au serveur
-
-//     // for(const std::pair<const ProjectId,ProjectMetaData> &p : projects){
-//     //     res.push_back(p.second);
-//     // }
-//     return res;
-// };
-
-// */
-
-// /* Regarde si un projet existe */               //potentiellement inutile
-// bool ProjectRepository::exists(const ProjectId& id) const{
-//     return projects.find(id) != projects.end();                                 //parcours unordered_map et trouve id
-// };
-
-// /* Supprime un projet */
-// bool ProjectRepository::remove_project(const ProjectId& id) {
-//     auto it = projects.find(id);                                            //utilisation iterateur car modifier dans une boucle -> comportement en cpp decourage       
-//     if (it == projects.end()) {                                             // it = id si trouvee
-//         return false;
-//     }
-
-//     sendRequest("req.project.delete");                                                  //envoie requete de suppression au serveur
-
-//     projects.erase(it);                                                                 //supprime les metadonnees
-
-//     return true;
-// };
-
-// /* Ouvre un projet */
-// ProjectMetaData ProjectRepository::open_project(const ProjectId& id) const {
-    
-//     if (!exists(id)) {
-//         throw std::invalid_argument("Project does not exist: " + id);
-//     }
-
-//     sendRequest_join();                                                             //envoie requete de join au serveur
-
-//     return projects.at(id);
-
-// };
 
 
 //*** Gestion des requetes ***/
@@ -169,7 +86,6 @@ void ProjectRepository::sendRequest_projectlist() {
     sendRequest("req.project.list",QJsonObject{});                                  //payload vide                                  
 }
 
-
 /* Recois la reponse du serveur */
 void ProjectRepository::onTextMessageReceived(QString message) {
 
@@ -196,21 +112,17 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         return;
     }
 
+
     // CREATE OK
     if (type == "res.project.create_ok") {
-        std::cout << "Projet " << " créé ! signal recu res.project.create_ok" << std::endl;                    //debug
-
 
         const int projectId = payload.contains("projectId");
-
-        std::cout << "Projet " << projectId << " créé ! (debug)" << std::endl;              //debug
         payload.value("projectId").toInt();                                       
 
-
         emit projectCreated(projectId);                                                 // signal 
-
         return;
     }
+
 
     // LIST OK
     if (type == "res.project.list_ok") {
@@ -246,6 +158,8 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         emit projectListReceived(res);;                                                           // signal 
         return;
     }
+
+
     // DELETE OK
     if (type == "res.project.deleted") {
         const bool success = payload.value("success_state").toBool(false);
@@ -258,7 +172,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // JOIN OK
     if (type == "res.project.join_ok") {
         
-        ProjectId id = payload.value("projectId").toInt();                                      // serv  envoye id
+        ProjectId id = payload.value("projectId").toInt();                                      // serv envoie id
         emit projectOpened(id);                                                                  // signal 
         return;
     }

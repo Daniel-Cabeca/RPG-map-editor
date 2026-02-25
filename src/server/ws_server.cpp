@@ -271,21 +271,7 @@ public:
     }
     int create_project(const std::string& name) {
         std::lock_guard<std::mutex> lock(db_mutex);
-
-
-        //////////////////////////////////////////////////////////////////debug
-
-        std::cout << "[DB] create_project(name='" << name << "')\n";    ///////////////////////////
-
-
         sqlite3_stmt* s = nullptr;
-        sqlite3_prepare_v2(db, "SELECT sql FROM sqlite_master WHERE type='table' AND name='projects';", -1, &s, nullptr);
-        if (sqlite3_step(s) == SQLITE_ROW) {
-            std::cout << "[DB] projects DDL: " << sqlite3_column_text(s, 0) << "\n";
-        }
-        sqlite3_finalize(s);
-
-///////////////////////////////////////////////////////////////////////////
 
         const char* sql = "INSERT INTO projects(name) VALUES (?)";
         sqlite3_stmt* stmt;
@@ -294,16 +280,15 @@ public:
 
         int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
 
-        //////////////////////////////////debug
-        std::cout << "[DB] stmt sql: " << sqlite3_sql(stmt) << "\n";
-std::cout << "[DB] param_count=" << sqlite3_bind_parameter_count(stmt) << "\n";
+        //////////////////////////////////////////////////////////////////debug mais sans ces lignes le serveur envoie un err.project
 
-int brc = sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
-std::cout << "[DB] bind rc=" << brc << "\n";
-if (brc != SQLITE_OK) {
-    std::cerr << "[DB] bind failed: " << sqlite3_errmsg(db) << "\n";
-}
-//////////////////////////////////////////////////////////////////////////
+        int brc = sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
+        std::cout << "[DB] bind rc=" << brc << "\n";
+        if (brc != SQLITE_OK) {
+            std::cerr << "[DB] bind failed: " << sqlite3_errmsg(db) << "\n";
+        }
+        // //////////////////////////////////////////////////////////////////////////
+
         if (rc != SQLITE_OK) {
             std::cerr << "[DB] prepare failed: " << sqlite3_errmsg(db) << "\n";
             return -1;
@@ -319,7 +304,6 @@ if (brc != SQLITE_OK) {
         int id = (int)sqlite3_last_insert_rowid(db);
         sqlite3_finalize(stmt);
 
-        std::cout << "[DB] inserted id=" << id << "\n";                 ///////////////////////////////////
         return id;
             
     }
@@ -520,9 +504,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                     std::string name = payload.value("name", "");
                     int projectId = g_db->create_project(name);
 
-
-                    std::cout << "CREATE name='" << name << "'\n";          ///////////////////////
-                    std::cout << "create_project returned: " << projectId << "\n";  ///////////////////////
+                    ///////////////////////DEBUG
+                    // std::cout << "CREATE name='" << name << "'\n";          
+                    // std::cout << "create_project returned: " << projectId << "\n";
+                    ///////////////////////
                     
                     if (projectId > 0) {
                         send_to_session(session, make_message("res.project.create_ok", json{ {"projectId", projectId} }, reqId));
@@ -558,7 +543,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     }
 
                     int projectIdInt = payload["projectId"].get<int>();
-                    std::string projectId = std::to_string(projectIdInt);                                                       //conversion inutile (faut tt changer en int !)
+                    std::string projectId = std::to_string(projectIdInt);                                                       //conversion inutile (faut tt changer en int !) le client gere : int projectId
 
                     send_to_session(session, make_message("res.project.join_ok", json{ {"projectId", projectIdInt} }, reqId));
 

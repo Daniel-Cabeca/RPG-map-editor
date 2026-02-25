@@ -37,25 +37,6 @@ class ProjectRepository : public QObject  {
     public:
         ProjectRepository(QWebSocket* ws, QObject* parent) : QObject(parent), m_webSocket(ws){}
 
-        // ProjectRepository(std::string path) : data_repository_path(std::move(path)) {} //move pour eviter la copie, constructeur pour path flexible
-
-        // /* Cree un nouveau projet*/
-        // ProjectMetaData create_project(std::string name, int width, int height);
-
-        // /* Renvoie la liste des projets */
-        // std::vector<ProjectMetaData> list_projects() const;
-
-        // /* Regarde si un projet existe */
-        // bool exists(const ProjectId& id) const;
-
-        // /* Supprime un projet */
-        // bool remove_project(const ProjectId& id);
-
-        // /* Ouvre un projet */
-        // ProjectMetaData open_project(const ProjectId& id) const;
-
-
-
         //*** Gestion des requetes ***/
 
         /* Envoie une requete au serveur */

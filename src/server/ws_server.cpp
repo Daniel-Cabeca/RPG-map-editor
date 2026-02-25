@@ -109,11 +109,11 @@ public:
             "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
             "  username TEXT UNIQUE COLLATE NOCASE,"
             "  password TEXT NOT NULL"
-            ");";
+            ");"
             // Creates project table in DB
             "CREATE TABLE IF NOT EXISTS projects ("
             "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "  name TEXT NOT NULL,"
+            "  name TEXT NOT NULL"
             ");";
 
         char* err_msg = nullptr;
@@ -271,18 +271,41 @@ public:
     }
     int create_project(const std::string& name) {
         std::lock_guard<std::mutex> lock(db_mutex);
-        const char* sql = "INSERT INTO projects(name) VALUE ?";
-        sqlite3_stmt* stmt;
-        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return -1;
+        sqlite3_stmt* s = nullptr;
 
-        sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
-        int result = -1;
-        if (sqlite3_step(stmt) == SQLITE_DONE) {
-            result = (int)sqlite3_last_insert_rowid(db);
+        const char* sql = "INSERT INTO projects(name) VALUES (?)";
+        sqlite3_stmt* stmt;
+
+        if (name.empty()) return -1;
+
+        int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
+
+        //////////////////////////////////////////////////////////////////debug mais sans ces lignes le serveur envoie un err.project
+
+        int brc = sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
+        std::cout << "[DB] bind rc=" << brc << "\n";
+        if (brc != SQLITE_OK) {
+            std::cerr << "[DB] bind failed: " << sqlite3_errmsg(db) << "\n";
         }
+        // //////////////////////////////////////////////////////////////////////////
+
+        if (rc != SQLITE_OK) {
+            std::cerr << "[DB] prepare failed: " << sqlite3_errmsg(db) << "\n";
+            return -1;
+        }
+
+        rc = sqlite3_step(stmt);
+        if (rc != SQLITE_DONE) {
+            std::cerr << "[DB] step failed: rc=" << rc << " msg=" << sqlite3_errmsg(db) << "\n";
+            sqlite3_finalize(stmt);
+            return -1;
+        }
+
+        int id = (int)sqlite3_last_insert_rowid(db);
         sqlite3_finalize(stmt);
-        return result;
-        
+
+        return id;
+            
     }
 
     std::vector<ProjectMetaData> get_project_list(){
@@ -480,6 +503,12 @@ static void session_thread(std::shared_ptr<Session> session) {
                 if (type == "req.project.create") {
                     std::string name = payload.value("name", "");
                     int projectId = g_db->create_project(name);
+
+                    ///////////////////////DEBUG
+                    // std::cout << "CREATE name='" << name << "'\n";          
+                    // std::cout << "create_project returned: " << projectId << "\n";
+                    ///////////////////////
+                    
                     if (projectId > 0) {
                         send_to_session(session, make_message("res.project.create_ok", json{ {"projectId", projectId} }, reqId));
                     }
@@ -499,7 +528,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     int id = payload.value("projectId",0);
                     int success = g_db->delete_project(id);
                     if (success){
-                        send_to_session(session,make_message("res.project.deleted",json{"success_state",success},reqId));
+                        send_to_session(session,make_message("res.project.deleted",json{ {"success_state",success} },reqId));
                     }
                     else{
                         send_to_session(session, make_message("err.project", json{ {"message","Problem during deletion"} }, reqId));
@@ -508,15 +537,15 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
                 if (type == "req.project.join") {
-                    if (!payload.contains("projectId") || !payload["projectId"].is_string()) {
-                        send_to_session(session, make_message(
-                            "err.invalid_payload",
-                            json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId missing"} },
-                            reqId));
+                    if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
+                        send_to_session(session, make_message("err.invalid_payload",json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId missing"} }, reqId));
                         continue;
                     }
 
-                    std::string projectId = payload["projectId"].get<std::string>();
+                    int projectIdInt = payload["projectId"].get<int>();
+                    std::string projectId = std::to_string(projectIdInt);                                                       //conversion inutile (faut tt changer en int !) le client gere : int projectId
+
+                    send_to_session(session, make_message("res.project.join_ok", json{ {"projectId", projectIdInt} }, reqId));
 
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -525,7 +554,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         g_rooms[projectId].insert(session->id);
                     }
 
-                    // 🆕 Charge/restore le ProjectState (qui restore serverSeq depuis DB)
+                    // Charge/restore le ProjectState (qui restore serverSeq depuis DB)
                     auto ps = get_project_state(projectId);
 
                     // Charger l'historique depuis la DB
@@ -535,7 +564,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         "res.project.joined",
                         json{
                             {"projectId", projectId},
-                            {"currentSeq", ps->serverSeq},  // 🆕 Envoie le bon seq
+                            {"currentSeq", ps->serverSeq},  // Envoie le bon seq
                             {"eventCount", history.size()}
                         },
                         reqId));

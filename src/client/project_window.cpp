@@ -7,9 +7,13 @@
 #include <QListWidgetItem>
 #include <QTableWidget>
 #include <QHeaderView>
+#include <QJsonObject>
+#include <QObject>
+#include <QString>
 
 #include "gestion_projets_basiques.hpp"
 #include "mainwindow.h"
+
 static QTableWidget* findProjectsTable(QWidget* root)
 {
     if (auto* t = root->findChild<QTableWidget*>("tableProjects")) return t;
@@ -25,14 +29,62 @@ static QListWidget* findProjectsList(QWidget* root)
     return nullptr;
 }
 
+
 GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
-    , repo(std::make_unique<ProjectRepository>("."))
+    , repo(std::make_unique<ProjectRepository>(m_webSocket, this))
     , m_webSocket(webSocket)
     , m_userId(userId) 
 {
+    repo->sendRequest_projectlist();                                                //refresh la liste
     ui->setupUi(this);
+
+    connect(repo.get(), &ProjectRepository::networkError, this, [this](const QString& msg){QMessageBox::warning(this, "Erreur", msg);});    //gestion d'erreur
+    connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived);
+    connect(repo.get(), &ProjectRepository::projectCreated, this, [this](const ProjectId& id){
+
+    //refresh la liste
+    repo->sendRequest_projectlist();
+
+    //popup
+    QMessageBox::information(this, "Succès", "Projet créé !");});
+
+
+
+    connect(repo.get(), &ProjectRepository::projectListReceived,this, [this](const std::vector<ProjectMetaData>& list){displayProjects(list);});
+
+    connect(repo.get(), &ProjectRepository::projectDeleted,
+            this, [this](bool success){
+                
+        repo->sendRequest_projectlist();
+
+        if (!success) {
+            QMessageBox::warning(this, "Suppression", "Suppression échouée.");
+            return;
+        }
+
+        //Refresh depuis le serveur
+        repo->sendRequest_projectlist();                                                    
+        QMessageBox::information(this, "Suppression", "Projet supprimé !");
+    });
+
+    connect(repo.get(), &ProjectRepository::projectOpened,
+            this, [this](int id){
+
+        // Ouvre l'éditeur puis permet de revenir au menu des projets.
+        MainWindow* mainWindow = new MainWindow(this);               //this = GestionProjets (parent)
+        mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
+
+        // Revenir ici quand l'éditeur se ferme
+        connect(mainWindow, &QObject::destroyed, this, [this]() {
+            this->show();
+        });
+
+        this->hide();
+        mainWindow->show();                                             //Ouvre une nouvelle fenêtre
+});
+
 }
 
 GestionProjets::~GestionProjets()
@@ -40,77 +92,38 @@ GestionProjets::~GestionProjets()
     delete ui;
 }
 
+/* apres click, envoie create request */
 void GestionProjets::on_btn_pcreate_clicked()
 {
     bool ok = false;
 
     // Nom
-    QString name = QInputDialog::getText(
-        this,
-        "",                 
-        "Nom du projet :",
-        QLineEdit::Normal,
-        "",
-        &ok
-        );
+    QString name = QInputDialog::getText(this,"", "Nom du projet :", QLineEdit::Normal,"", &ok);
     if (!ok || name.trimmed().isEmpty()) return;
 
-    // Width
-    int width = QInputDialog::getInt(
-        this,
-        "",
-        "Width :",
-        800,
-        1,
-        100000,
-        1,
-        &ok
-        );
-    if (!ok) return;
+        repo->sendRequest_create(name.toStdString());
 
-    // Height
-    int height = QInputDialog::getInt(
-        this,
-        "",
-        "Height :",
-        600,
-        1,
-        100000,
-        1,
-        &ok
-        );
-    if (!ok) return;
-
-    try {
-        repo->create_project(name.toStdString(), width, height);
-
-        
-        on_btn_plist_clicked();                                                     // refresh automatique après création
-
-        QMessageBox::information(this, "Projet : " + name, "Projet créé !");
-    } catch (const std::exception& e) {
-        QMessageBox::critical(this, "Erreur", e.what());
-    }
 }
 
-void GestionProjets::on_btn_plist_clicked()
-{
-    const auto projects = repo->list_projects();
 
+/* Affiche la liste des projets */
+void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& projects)
+{
     // ===== QTableWidget =====
     if (QTableWidget* table = findProjectsTable(this)) {
         table->clear();
-        table->setColumnCount(4);
-        table->setHorizontalHeaderLabels({"ID", "Nom", "Width", "Height"});
-        table->setRowCount(static_cast<int>(projects.size()));
+        table->setColumnCount(2);
+        table->setHorizontalHeaderLabels({"ID", "Nom"});
+        table->setRowCount((int)projects.size());
 
         for (int row = 0; row < (int)projects.size(); ++row) {
             const auto& p = projects[row];
 
-            table->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(p.id)));
-            table->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(p.name)));
-            table->setItem(row, 2, new QTableWidgetItem(QString::number(p.width)));
-            table->setItem(row, 3, new QTableWidgetItem(QString::number(p.height)));
+            table->setItem(row, 0,
+                new QTableWidgetItem(QString::number(p.id)));
+
+            table->setItem(row, 1,
+                new QTableWidgetItem(QString::number(p.id)));
         }
 
         table->resizeColumnsToContents();
@@ -122,12 +135,13 @@ void GestionProjets::on_btn_plist_clicked()
         list->clear();
 
         for (const auto& p : projects) {
-            QString display =
+            auto* item = new QListWidgetItem(
                 QString::fromStdString(p.name)
-                + " (" + QString::number(p.width) + "x" + QString::number(p.height) + ")";
+            );
 
-            auto* item = new QListWidgetItem(display);
-            item->setData(Qt::UserRole, QString::fromStdString(p.id)); // stocke l'id
+            // on stocke toujours l'id caché
+            item->setData(Qt::UserRole, p.id);
+
             list->addItem(item);
         }
     }
@@ -137,28 +151,17 @@ void GestionProjets::on_btn_plist_clicked()
     }
 }
 
+
+/* apres click, envoie join request */
 void GestionProjets::on_listProjects_itemDoubleClicked(QListWidgetItem *item)
 {
-    const QString id = item->data(Qt::UserRole).toString();
+    int id = item->data(Qt::UserRole).toInt();
+    repo->sendRequest_join(id);
 
-    try {
-
-        // Ouvre l'éditeur puis permet de revenir au menu des projets.
-        MainWindow* mainWindow = new MainWindow();
-        mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
-
-        // Revenir ici quand l'éditeur se ferme
-        connect(mainWindow, &QObject::destroyed, this, [this]() {
-            this->show();
-        });
-
-        this->hide();
-        mainWindow->show();
-    } catch (const std::exception& e) {
-        QMessageBox::critical(this, "Erreur", e.what());
-    }
+    
 }
 
+/* apres click, envoie delete request */
 void GestionProjets::on_btn_pdelete_clicked()
 {
     // Vérifier qu’un projet est sélectionné
@@ -169,7 +172,7 @@ void GestionProjets::on_btn_pdelete_clicked()
     }
 
     // Récupérer l’ID stocké
-    QString id = item->data(Qt::UserRole).toString();
+    int id = item->data(Qt::UserRole).toInt();
     QString label = item->text();
 
     // Demander confirmation
@@ -182,32 +185,7 @@ void GestionProjets::on_btn_pdelete_clicked()
 
     if (rep != QMessageBox::Yes) return;
 
-    //  Supprimer via le repo
-    try {
-
-        repo->remove_project(id.toStdString());
-
-        // Refresh
-        on_btn_plist_clicked();
-
-        QMessageBox::information(this, "Suppression", "Projet supprimé.");
-    } catch (const std::exception& e) {
-        QMessageBox::critical(this, "Erreur", e.what());
-    }
+    
+    repo->sendRequest_delete(id);
 }
 
-void GestionProjets::onTextMessageReceived(QString message) {
-    QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
-    if (doc.isNull() || !doc.isObject()) {
-        // Message is invalid (not JSON) (debug)
-        return;
-    }
-    QJsonObject root = doc.object();
-    QString type = root["type"].toString();
-    QJsonObject payload = root["payload"].toObject();
-    // Successfully signed up
-    if (type == "res.project.create_ok") {
-        
-    }
-
-}

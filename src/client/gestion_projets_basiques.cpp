@@ -12,151 +12,171 @@
 #include <stdexcept>
 #include <QJsonObject>
 #include <QJsonDocument>
-//std::invalid_argument    paramètres invalides
-//std::runtime_error       erreur I/O, fichier, JSON
-//std::logic_error         incohérence interne
-// methode what()          description de l'erreur
+#include <QJsonArray>
+#include <QJsonParseError>
+
 
 
 namespace fs = boost::filesystem;
 
-//Generateur de UUID
-static ProjectId generate_uuid() {
 
-    const auto new_id = boost::uuids::random_generator()();
-    return boost::uuids::to_string(new_id);
-};
+//*** Gestion des requetes ***/
 
-/* Cree un nouveau projet*/
-ProjectMetaData ProjectRepository::create_project(std::string name, int width, int height){
-
-
-	if (width <= 0 || height <= 0) {                                                             //gestion erreur : largeur et hauteur doivent etre positives
-        throw std::runtime_error("Width and height must be positive");                              
-    }
-
-    ProjectMetaData new_meta;
-    new_meta.id = generate_uuid();
-    new_meta.name = name;
-    new_meta.width = width;
-    new_meta.height = height;
-
-    try{
-    
-    // assigner les données du projet               
-        nlohmann::json j;
-        j["id"] = new_meta.id;
-        j["name"] = new_meta.name;
-        j["width"] = new_meta.width;
-        j["height"] = new_meta.height;
-
-        fs::path dir = fs::path(data_repository_path) / "projects";             //data_repository_path==string, dir = repertoire            a modifier, seulement metadonnees en .json
-        fs::create_directories(dir);                                           //creer ou verifie que le repertoire existe
-        fs::path file_path = dir / (new_meta.id + ".json");                     // path/id.json
-        std::string filename = file_path.string();
-
-         std::ofstream out(filename);                                    //filename car ofstream sonctructeur n'accepte pas de boost::fs::path object directement
-
-            if (!out) {
-                throw std::runtime_error("Unable to open file for writing: " + file_path.string());
-            }
-    
-    out << j.dump(2);                                                       //dump convertit en json, 2 = indentation
-
-    projects.emplace(new_meta.id, new_meta);                                //projects = new_meta;
-    
-    }
-    
-    catch (const fs::filesystem_error& e) {
-        throw std::runtime_error(std::string("Filesystem error: ") + e.what());
-    }
-    catch (const nlohmann::json::exception& e) {
-        throw std::runtime_error(std::string("JSON error: ") + e.what());
-    }
-
-    return new_meta;
-
-
-};
-
-/* Renvoie la liste des projets */
-std::vector<ProjectMetaData> ProjectRepository::list_projects() const{
-    std::vector<ProjectMetaData> res;
-    for(const std::pair<const ProjectId,ProjectMetaData> &p : projects){
-        res.push_back(p.second);
-    }
-    return res;
-};
-
-/* Regarde si un projet existe */
-bool ProjectRepository::exists(const ProjectId& id) const{
-    return projects.find(id) != projects.end();                                 //parcours unordered_map et trouve id
-};
-
-/* Supprime un projet */
-bool ProjectRepository::remove_project(const ProjectId& id) {
-    auto it = projects.find(id);                                            //utilisation iterateur car modifier dans une boucle -> comportement en cpp decourage       
-    if (it == projects.end()) {                                             // it = id si trouvee
-        return false;
-    }
-
-    fs::path file_path = fs::path(data_repository_path) / "projects" / (id + ".json");
-    if (!fs::remove(file_path)) {                                                       //supprime le fichier json
-        return false;
-    }
-
-    projects.erase(it);                                                                 //supprime les metadonnees
-
-    return true;
-};
-
-void ProjectRepository::sendRequest(const QString& name) {
-    QJsonObject payload;
-    payload["name"] = name;
+/* Envoie une requete au serveur */
+void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payload) {
+    if (!m_webSocket) {
+    emit networkError("WebSocket null");
+    return;
+}
     QJsonObject root;
-    root["type"] = "req.project.create";
+    root["type"] = type;
     root["payload"] = payload;
     root["requestId"] = 1;
 
+
     QJsonDocument doc(root);
-    //m_webSocket.sendTextMessage(doc.toJson(QJsonDocument::Compact));
+    m_webSocket->sendTextMessage(doc.toJson(QJsonDocument::Compact));
 }
 
-/* Ouvre un projet */
-ProjectMetaData ProjectRepository::open_project(const ProjectId& id) const {
-    
-    if (!exists(id)) {
-        throw std::invalid_argument("Project does not exist: " + id);
+/* Envoie requete de creation d'un projet au serveur */
+void ProjectRepository::sendRequest_create(std::string name) {
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+    emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+    return;
     }
 
-    fs::path file_path = fs::path(data_repository_path) / "projects" / (id + ".json");                      //ouvre fichier json(metadonnees) A MODIFIER!
+    
+    QJsonObject payload;                                                               //donnees de la requete
+    payload["name"] = QString::fromStdString(name);
 
-    try {
-        std::ifstream in(file_path.string());
-        if (!in) {
-            throw std::runtime_error("Unable to open file: " + file_path.string());
+    sendRequest("req.project.create",payload);                                      
+}
+
+/* Envoie requete de d'ouverture d'un projet au serveur */
+void ProjectRepository::sendRequest_join(const ProjectId projectId) {
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+    emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+    return;
+    }
+
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    sendRequest("req.project.join", payload);                                      
+}
+
+/* Envoie requete de suppression d'un projet au serveur */
+void ProjectRepository::sendRequest_delete(const ProjectId projectId) {
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+    emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+    return;
+    }
+
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    sendRequest("req.project.delete", payload);                                      
+}
+
+/* Envoie requete de liste des projets au serveur */
+void ProjectRepository::sendRequest_projectlist() {
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+    emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+    return;
+    }
+
+    sendRequest("req.project.list",QJsonObject{});                                  //payload vide                                  
+}
+
+/* Recois la reponse du serveur */
+void ProjectRepository::onTextMessageReceived(QString message) {
+
+    QJsonParseError parseErr;
+    QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8(), &parseErr);                    //convertir en json    
+
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+        emit networkError("Message reçu invalide (JSON) : " + parseErr.errorString());
+        return;
+    }
+
+    QJsonObject root = doc.object();
+    QString type = root["type"].toString();
+    QJsonObject payload = root["payload"].toObject();
+
+    // Recevied message (for debugging)
+    std::cout << "Message du serveur : " << message.toStdString() << std::endl;
+
+
+    // ERREUR GENERIQUE PROJET
+    if (type == "err.project") {                                                                                            
+        const QString msg = payload.value("message").toString(root.value("message").toString("Erreur projet")); 
+        emit networkError(msg);
+        return;
+    }
+
+
+    // CREATE OK
+    if (type == "res.project.create_ok") {
+
+        const int projectId = payload.contains("projectId");
+        payload.value("projectId").toInt();                                       
+
+        emit projectCreated(projectId);                                                 // signal 
+        return;
+    }
+
+
+    // LIST OK
+    if (type == "res.project.list_ok") {
+        if (!payload.contains("projectList") || !payload.value("projectList").isArray()) {
+            emit networkError("Réponse list_ok invalide : projectList absent");
+            return;
         }
 
-		nlohmann::json j;                                                                               // pour reconstruire l'objet a partir du json
-        in >> j;
-    }
-    catch (const nlohmann::json::exception& e) {
-        throw std::runtime_error(std::string("Invalid JSON format: ") + e.what());
-    }
-    catch (const fs::filesystem_error& e) {
-        throw std::runtime_error(std::string("Filesystem error: ") + e.what());
+        const QJsonArray arr = payload.value("projectList").toArray();              //on recupere le tableau arr 
+
+        
+        projects.clear();                                                           // on reconstruit projects depuis la réponse
+
+        std::vector<ProjectMetaData> res;
+        res.reserve(arr.size());
+
+        for (const auto& data : arr) {
+            if (!data.isObject()) continue;
+            QJsonObject obj = data.toObject();
+
+            ProjectMetaData meta;
+            meta.id = obj.value("id").toInt();
+            meta.name = obj.value("name").toString().toStdString();
+            meta.width = obj.value("width").toInt();
+            meta.height = obj.value("height").toInt();
+
+            
+            projects.emplace(meta.id, meta);
+
+            res.push_back(meta);
+        }
+        
+        emit projectListReceived(res);;                                                           // signal 
+        return;
     }
 
-/*
-    //reconstruire l'objet      
-    ProjectMetaData new_meta;
-    new_meta.id = j["id"];
-    new_meta.name = j["name"];
-    new_meta.width = j["width"];
-    new_meta.height = j["height"];
 
-*/
+    // DELETE OK
+    if (type == "res.project.deleted") {
+        const bool success = payload.value("success_state").toBool(false);
 
-    //return j;
-};
+        emit projectDeleted(success);                                                           // signal 
+        return;
+    }
+
+
+    // JOIN OK
+    if (type == "res.project.join_ok") {
+        
+        ProjectId id = payload.value("projectId").toInt();                                      // serv envoie id
+        emit projectOpened(id);                                                                  // signal 
+        return;
+    }
+
+
+}
 

@@ -2,9 +2,14 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include <QString>
 
-using ProjectId = std::string;          //pour lisibilite et clarte 
+#include <QString>
+#include <QObject>
+#include <QJsonObject>
+#include <QWebSocket>
+#include <QAbstractSocket>  
+
+using ProjectId = int;          //pour lisibilite et clarte 
 
 
 struct ProjectMetaData {                                                                //structure pour stocker les metadonnees d'un projet
@@ -14,28 +19,41 @@ struct ProjectMetaData {                                                        
     int height = 0;
 };
 
-class ProjectRepository {
+class ProjectRepository : public QObject  {
+    Q_OBJECT
 
-    std::string data_repository_path;                                                  // on s'attende a avoir un repertoire connu par le serveur
-    std::unordered_map<ProjectId, ProjectMetaData> projects;                          //unordered_map car l'ordre n'importe pas (metadonnees)
+    signals:
+        void networkError(const QString& message);
+        void projectCreated(ProjectId id);
+        void projectListReceived(const std::vector<ProjectMetaData>& list);
+        void projectDeleted(bool success);
+        void projectOpened(ProjectId id);
+
+    private:
+        std::string data_repository_path;                                                  // on s'attende a avoir un repertoire connu par le serveur
+        std::unordered_map<ProjectId, ProjectMetaData> projects;                          //unordered_map car l'ordre n'importe pas (metadonnees)
+        QWebSocket* m_webSocket = nullptr;
 
     public:
-        ProjectRepository(std::string path) : data_repository_path(std::move(path)) {} //move pour eviter la copie, constructeur pour path flexible
+        ProjectRepository(QWebSocket* ws, QObject* parent) : QObject(parent), m_webSocket(ws){}
 
-        /* Cree un nouveau projet*/
-        ProjectMetaData create_project(std::string name, int width, int height);
+        //*** Gestion des requetes ***/
 
-        /* Renvoie la liste des projets */
-        std::vector<ProjectMetaData> list_projects() const;
+        /* Envoie une requete au serveur */
+        void sendRequest(const QString& name, const QJsonObject& payload);
 
-        /* Regarde si un projet existe */
-        bool exists(const ProjectId& id) const;
+        /* Envoie requete de creation d'un projet au serveur */
+        void sendRequest_create(std::string name);
 
-        /* Supprime un projet */
-        bool remove_project(const ProjectId& id);
+        /* Envoie requete de d'ouverture d'un projet au serveur */
+        void sendRequest_join(const ProjectId projectId);
 
-        /* Ouvre un projet */
-        ProjectMetaData open_project(const ProjectId& id) const;
+        /* Envoie requete de suppression d'un projet au serveur */
+        void sendRequest_delete(const ProjectId projectId);
 
-        void sendRequest(const QString& name);
+        /* Envoie requete de liste des projets au serveur */
+        void sendRequest_projectlist();
+
+        /* Traitement des messages recus */
+        void onTextMessageReceived(QString message);
 };

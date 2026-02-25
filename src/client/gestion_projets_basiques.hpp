@@ -24,7 +24,7 @@ class ProjectRepository : public QObject  {
 
     signals:
         void networkError(const QString& message);
-        void projectCreated(int projectId);
+        void projectCreated(ProjectId id);
         void projectListReceived(const std::vector<ProjectMetaData>& list);
         void projectDeleted(bool success);
         void projectOpened(ProjectId id);

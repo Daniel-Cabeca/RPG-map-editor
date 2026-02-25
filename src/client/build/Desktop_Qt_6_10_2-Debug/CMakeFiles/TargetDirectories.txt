@@ -1,0 +1,9 @@
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/main.dir
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/edit_cache.dir
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/rebuild_cache.dir
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/list_install_components.dir
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/install.dir
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/install/local.dir
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/install/strip.dir
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/main_autogen_timestamp_deps.dir
+/home/g4me/Code/C++/f209/group-2/src/client/build/Desktop_Qt_6_10_2-Debug/CMakeFiles/main_autogen.dir

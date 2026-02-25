@@ -37,11 +37,12 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     , m_webSocket(webSocket)
     , m_userId(userId) 
 {
+    repo->sendRequest_projectlist();                                                //refresh la liste
     ui->setupUi(this);
 
     connect(repo.get(), &ProjectRepository::networkError, this, [this](const QString& msg){QMessageBox::warning(this, "Erreur", msg);});    //gestion d'erreur
     connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived);
-    connect(repo.get(), &ProjectRepository::projectCreated, this, [this](){
+    connect(repo.get(), &ProjectRepository::projectCreated, this, [this](const ProjectId& id){
 
     //refresh la liste
     repo->sendRequest_projectlist();
@@ -55,6 +56,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
     connect(repo.get(), &ProjectRepository::projectDeleted,
             this, [this](bool success){
+                
+        repo->sendRequest_projectlist();
 
         if (!success) {
             QMessageBox::warning(this, "Suppression", "Suppression échouée.");
@@ -102,11 +105,11 @@ void GestionProjets::on_btn_pcreate_clicked()
 
 }
 
-void GestionProjets::on_btn_plist_clicked()
-{
-    repo->sendRequest_projectlist();
+// void GestionProjets::on_btn_plist_clicked()
+// {
+//     repo->sendRequest_projectlist();
 
-}
+// }
 
 void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& projects)
 {

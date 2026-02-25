@@ -22,6 +22,9 @@
 
 namespace fs = boost::filesystem;
 
+
+
+
 // //Generateur de UUID
 // static ProjectId generate_uuid() {
 
@@ -30,23 +33,23 @@ namespace fs = boost::filesystem;
 // };
 
 // /* Cree un nouveau projet*/
-// ProjectMetaData ProjectRepository::create_project(std::string name, int width, int height){
+// ProjectMetaData ProjectRepository::create_project(std::string name){
 
 
-// 	if (width <= 0 || height <= 0) {                                                             //gestion erreur : largeur et hauteur doivent etre positives
-//         throw std::runtime_error("Width and height must be positive");                              
-//     }
+// // 	if (width <= 0 || height <= 0) {                                                             //gestion erreur : largeur et hauteur doivent etre positives
+// //         throw std::runtime_error("Width and height must be positive");                              
+// //     }
 
 //     ProjectMetaData new_meta;
-//     //new_meta.id = generate_uuid();
-//     new_meta.name = name;
-//     new_meta.width = width;
-//     new_meta.height = height;
+//     new_meta.id = ;
+// //     new_meta.name = name;
+// //     new_meta.width = width;
+// //     new_meta.height = height;
                                     
-//     sendRequest_create(name);                                                   //envoie requete de creation au serveur
+// //     sendRequest_create(name);                                                   //envoie requete de creation au serveur
 
     
-//     projects.emplace(new_meta.id, new_meta);                                //projects = new_meta;
+// //     projects.emplace(new_meta.id, new_meta);                                //projects = new_meta;
     
 
 //     return new_meta;
@@ -104,11 +107,15 @@ namespace fs = boost::filesystem;
 
 /* Envoie une requete au serveur */
 void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payload) {
-
+    if (!m_webSocket) {
+    emit networkError("WebSocket null");
+    return;
+}
     QJsonObject root;
     root["type"] = type;
     root["payload"] = payload;
     root["requestId"] = 1;
+
 
     QJsonDocument doc(root);
     m_webSocket->sendTextMessage(doc.toJson(QJsonDocument::Compact));
@@ -136,7 +143,7 @@ void ProjectRepository::sendRequest_join(const ProjectId projectId) {
     }
 
     QJsonObject payload;
-    payload["id"] = projectId;
+    payload["projectId"] = projectId;
     sendRequest("req.project.join", payload);                                      
 }
 
@@ -148,7 +155,7 @@ void ProjectRepository::sendRequest_delete(const ProjectId projectId) {
     }
 
     QJsonObject payload;
-    payload["id"] = projectId;
+    payload["projectId"] = projectId;
     sendRequest("req.project.delete", payload);                                      
 }
 
@@ -191,12 +198,17 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
     // CREATE OK
     if (type == "res.project.create_ok") {
-        const int projectId = payload.contains("projectId")
-            ? payload.value("projectId").toInt()                                        /// a mettre la bonne variable name de id cote serveur !!!
-            : payload.value("id").toInt();                                              /// a mettre la bonne variable name de id cote serveur !!!
+        std::cout << "Projet " << " créé ! signal recu res.project.create_ok" << std::endl;                    //debug
+
+
+        const int projectId = payload.contains("projectId");
+
+        std::cout << "Projet " << projectId << " créé ! (debug)" << std::endl;              //debug
+        payload.value("projectId").toInt();                                       
 
 
         emit projectCreated(projectId);                                                 // signal 
+
         return;
     }
 
@@ -244,10 +256,9 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
 
     // JOIN OK
-    if (type == "res.project.join") {
-        const bool success = payload.value("success_state").toBool(false);
-
-        ProjectId id = payload.value("projectId").toInt();                                                      // !!! serv doit envoyer id
+    if (type == "res.project.join_ok") {
+        
+        ProjectId id = payload.value("projectId").toInt();                                      // serv  envoye id
         emit projectOpened(id);                                                                  // signal 
         return;
     }

@@ -27,7 +27,7 @@ public:
 private slots:
     void on_btn_pcreate_clicked();
 
-    void on_btn_plist_clicked();
+    //void on_btn_plist_clicked();
 
     void displayProjects(const std::vector<ProjectMetaData>& projects);
 
@@ -37,8 +37,9 @@ private slots:
 
 private:
     Ui::GestionProjets *ui;
-    std::unique_ptr<ProjectRepository> repo;                        // pour utiliser les methode de ProjectRepository + unique_ptr pour eviter copie
     QWebSocket* m_webSocket;                                        // Pour communiquer avec le serveur
+    std::unique_ptr<ProjectRepository> repo;                        // pour utiliser les methode de ProjectRepository + unique_ptr pour eviter copie
+
     int m_userId;
 };
 

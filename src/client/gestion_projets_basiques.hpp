@@ -18,10 +18,9 @@ class ProjectRepository {
 
     std::string data_repository_path;                                                  // on s'attende a avoir un repertoire connu par le serveur
     std::unordered_map<ProjectId, ProjectMetaData> projects;                          //unordered_map car l'ordre n'importe pas (metadonnees)
-    void load_from_disk();
 
     public:
-        ProjectRepository(std::string path) : data_repository_path(std::move(path)) {load_from_disk();} //move pour eviter la copie, constructeur pour path flexible
+        ProjectRepository(std::string path) : data_repository_path(std::move(path)) {} //move pour eviter la copie, constructeur pour path flexible
 
         /* Cree un nouveau projet*/
         ProjectMetaData create_project(std::string name, int width, int height);

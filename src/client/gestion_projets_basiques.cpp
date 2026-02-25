@@ -27,38 +27,6 @@ static ProjectId generate_uuid() {
     return boost::uuids::to_string(new_id);
 };
 
-void ProjectRepository::load_from_disk() {
-    projects.clear();
-
-    fs::path dir = fs::path(data_repository_path) / "projects";
-    if (!fs::exists(dir) || !fs::is_directory(dir)) return;
-
-    for (auto& entry : fs::directory_iterator(dir)) {
-        if (!fs::is_regular_file(entry.path())) continue;
-        if (entry.path().extension() != ".json") continue;
-
-        try {
-            std::ifstream in(entry.path().string());
-            if (!in) continue;
-
-            nlohmann::json j;
-            in >> j;
-
-            ProjectMetaData meta;
-            meta.id = j.value("id", "");
-            meta.name = j.value("name", "");
-            meta.width = j.value("width", 0);
-            meta.height = j.value("height", 0);
-
-            if (!meta.id.empty() && meta.width > 0 && meta.height > 0) {
-                projects[meta.id] = meta;
-            }
-        } catch (...) {
-            // ignore fichier corrompu
-        }
-    }
-}
-
 /* Cree un nouveau projet*/
 ProjectMetaData ProjectRepository::create_project(std::string name, int width, int height){
 

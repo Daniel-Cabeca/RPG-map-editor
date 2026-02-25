@@ -7,6 +7,8 @@
 #include <QListWidgetItem>
 #include <QTableWidget>
 #include <QHeaderView>
+#include <QStandardPaths>
+#include <QDir>
 
 #include "gestion_projets_basiques.hpp"
 #include "mainwindow.h"
@@ -28,11 +30,16 @@ static QListWidget* findProjectsList(QWidget* root)
 GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
-    , repo(std::make_unique<ProjectRepository>("."))
+    , repo([&]{
+         const QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+         QDir().mkpath(base);                 // crée le dossier si besoin
+         return std::make_unique<ProjectRepository>(base.toStdString());
+      }())
     , m_webSocket(webSocket)
     , m_userId(userId) 
 {
     ui->setupUi(this);
+    refreshProjects(false);
 }
 
 GestionProjets::~GestionProjets()
@@ -85,7 +92,7 @@ void GestionProjets::on_btn_pcreate_clicked()
         repo->create_project(name.toStdString(), width, height);
 
         
-        on_btn_plist_clicked();                                                     // refresh automatique après création
+        refreshProjects(false);                                                     // refresh automatique après création
 
         QMessageBox::information(this, "Projet : " + name, "Projet créé !");
     } catch (const std::exception& e) {
@@ -93,7 +100,7 @@ void GestionProjets::on_btn_pcreate_clicked()
     }
 }
 
-void GestionProjets::on_btn_plist_clicked()
+void GestionProjets::refreshProjects(bool showEmptyPopup)
 {
     const auto projects = repo->list_projects();
 
@@ -127,14 +134,18 @@ void GestionProjets::on_btn_plist_clicked()
                 + " (" + QString::number(p.width) + "x" + QString::number(p.height) + ")";
 
             auto* item = new QListWidgetItem(display);
-            item->setData(Qt::UserRole, QString::fromStdString(p.id)); // stocke l'id
+            item->setData(Qt::UserRole, QString::fromStdString(p.id));
             list->addItem(item);
         }
     }
 
-    if (projects.empty()) {
+    if (showEmptyPopup && projects.empty()) {
         QMessageBox::information(this, "Liste", "Aucun projet trouvé.");
     }
+}
+
+void GestionProjets::on_btn_plist_clicked() {
+    refreshProjects(true);
 }
 
 void GestionProjets::on_listProjects_itemDoubleClicked(QListWidgetItem *item)
@@ -188,7 +199,7 @@ void GestionProjets::on_btn_pdelete_clicked()
         repo->remove_project(id.toStdString());
 
         // Refresh
-        on_btn_plist_clicked();
+        refreshProjects(false);
 
         QMessageBox::information(this, "Suppression", "Projet supprimé.");
     } catch (const std::exception& e) {

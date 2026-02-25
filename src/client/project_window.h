@@ -25,15 +25,13 @@ public:
 
 private slots:
     void on_btn_pcreate_clicked();
-
     void on_btn_plist_clicked();
-
     void on_listProjects_itemDoubleClicked(QListWidgetItem *item);
-
     void on_btn_pdelete_clicked();
     void onTextMessageReceived(QString message);
 
 private:
+    void refreshProjects(bool showEmptyPopup);
     Ui::GestionProjets *ui;
     std::unique_ptr<ProjectRepository> repo;                        // pour utiliser les methode de ProjectRepository + unique_ptr pour eviter copie
     QWebSocket* m_webSocket;                                        // Pour communiquer avec le serveur

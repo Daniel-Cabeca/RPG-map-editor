@@ -14,6 +14,9 @@
 #include "gestion_projets_basiques.hpp"
 #include "mainwindow.h"
 
+
+
+/////////////fonctions pour lister les projets/////////////////
 static QTableWidget* findProjectsTable(QWidget* root)
 {
     if (auto* t = root->findChild<QTableWidget*>("tableProjects")) return t;
@@ -28,7 +31,7 @@ static QListWidget* findProjectsList(QWidget* root)
     if (auto* l = root->findChild<QListWidget*>("lstProjects")) return l;
     return nullptr;
 }
-
+///////////////////////////////////////////////////////////////
 
 GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent)
     : QMainWindow(parent)
@@ -41,7 +44,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     ui->setupUi(this);
 
     connect(repo.get(), &ProjectRepository::networkError, this, [this](const QString& msg){QMessageBox::warning(this, "Erreur", msg);});    //gestion d'erreur
-    connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived);
+    connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived, Qt::UniqueConnection);
     connect(repo.get(), &ProjectRepository::projectCreated, this, [this](const ProjectId& id){
 
     //refresh la liste
@@ -56,8 +59,6 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
     connect(repo.get(), &ProjectRepository::projectDeleted,
             this, [this](bool success){
-                
-        repo->sendRequest_projectlist();
 
         if (!success) {
             QMessageBox::warning(this, "Suppression", "Suppression échouée.");

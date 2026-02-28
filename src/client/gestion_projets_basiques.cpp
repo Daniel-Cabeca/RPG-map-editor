@@ -1,10 +1,6 @@
 #include <iostream>
 #include "gestion_projets_basiques.hpp"
 
-#include <boost/uuid/uuid.hpp>
-#include <boost/uuid/uuid_generators.hpp>
-#include <boost/uuid/uuid_io.hpp>
-
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <boost/filesystem.hpp>
@@ -101,9 +97,6 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     QString type = root["type"].toString();
     QJsonObject payload = root["payload"].toObject();
 
-    // Recevied message (for debugging)
-    std::cout << "Message du serveur : " << message.toStdString() << std::endl;
-
 
     // ERREUR GENERIQUE PROJET
     if (type == "err.project") {                                                                                            
@@ -162,7 +155,10 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
     // DELETE OK
     if (type == "res.project.deleted") {
-        const bool success = payload.value("success_state").toBool(false);
+        const int state = payload.value("success_state").toInt(0);
+        const bool success = (state == 1);
+
+        qDebug() << "Parsed delete success =" << success;
 
         emit projectDeleted(success);                                                           // signal 
         return;
@@ -176,7 +172,6 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         emit projectOpened(id);                                                                  // signal 
         return;
     }
-
 
 }
 

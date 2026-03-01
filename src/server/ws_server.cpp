@@ -1,20 +1,25 @@
-#include <boost/asio.hpp>
-#include <boost/beast.hpp>
-#include <nlohmann/json.hpp>
-#include <sqlite3.h>
-
 #include <iostream>
-#include <string>
-#include <unordered_map>
-#include <unordered_set>
-#include <memory>
-#include <mutex>
-#include <atomic>
-#include <thread>
-#include <vector>
-#include <chrono>
 #include <sstream>
 #include <iomanip>
+#include <chrono>
+#include <ctime>
+
+#include <thread>
+#include <mutex>
+#include <atomic>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+#include <memory>
+#include <string>
+#include <algorithm>
+#include <cctype>
+
+#include <sqlite3.h>
+#include <nlohmann/json.hpp>
+#include <boost/beast/core.hpp>
+#include <boost/beast/websocket.hpp>
+#include <boost/asio/ip/tcp.hpp>
 
 namespace asio = boost::asio;
 namespace beast = boost::beast;
@@ -43,24 +48,53 @@ static std::string current_timestamp_iso8601() {
 
 static std::string make_message(const char* type, const json& payload, const json& requestId = nullptr) {
     json j;
-    j["type"] = type;
+    j["type"]      = type;
     j["requestId"] = requestId;
     j["timestamp"] = current_timestamp_iso8601();
-    j["payload"] = payload;
+    j["payload"]   = payload;
     return j.dump();
 }
 
-struct ProjectMetaData{
+// Hachage FNV-1a 64-bit — pas besoin d'OpenSSL, pur C++17
+// Les mots de passe ne sont JAMAIS stockés en clair
+static std::string hash_password(const std::string& password) {
+    uint64_t hash = 14695981039346656037ULL;
+    for (unsigned char c : password) {
+        hash ^= c;
+        hash *= 1099511628211ULL;
+    }
+    std::ostringstream oss;
+    oss << std::hex << std::setw(16) << std::setfill('0') << hash;
+    return oss.str();
+}
+
+// Username : 3–15 chars, alphanumérique + underscore, insensible à la casse
+static bool validate_username(const std::string& username) {
+    if (username.size() < 3 || username.size() > 15) return false;
+    for (char c : username) {
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') return false;
+    }
+    return true;
+}
+
+// Password : min 4 chars, pas de caractères de contrôle
+static bool validate_password(const std::string& password) {
+    if (password.size() < 4) return false;
+    for (char c : password) {
+        if (std::iscntrl(static_cast<unsigned char>(c))) return false;
+    }
+    return true;
+}
+
+struct ProjectMetaData {
     int id;
     std::string name;
 };
 
 void to_json(nlohmann::json& j, const ProjectMetaData& p) {
-    j = nlohmann::json{
-        {"id", p.id},
-        {"name", p.name}
-    };
+    j = nlohmann::json{ {"id", p.id}, {"name", p.name} };
 }
+
 // ============================================================================
 // DATABASE MANAGER (SQLite)
 // ============================================================================
@@ -69,6 +103,17 @@ class DatabaseManager {
 private:
     sqlite3* db = nullptr;
     std::mutex db_mutex;
+
+    bool exec_sql(const char* sql) {
+        char* err_msg = nullptr;
+        int rc = sqlite3_exec(db, sql, nullptr, nullptr, &err_msg);
+        if (rc != SQLITE_OK) {
+            std::cerr << "SQL error: " << err_msg << "\n";
+            sqlite3_free(err_msg);
+            return false;
+        }
+        return true;
+    }
 
 public:
     DatabaseManager(const std::string& db_path) {
@@ -91,70 +136,62 @@ public:
 
     void init_tables() {
         std::lock_guard<std::mutex> lock(db_mutex);
-        const char* sql =
-            "CREATE TABLE IF NOT EXISTS events ("
-            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "  project_id TEXT NOT NULL,"
-            "  layer_id TEXT,"
-            "  event_type TEXT NOT NULL,"
-            "  payload TEXT NOT NULL,"
-            "  server_seq INTEGER NOT NULL,"
-            "  timestamp TEXT NOT NULL"
-            ");"
-            "CREATE INDEX IF NOT EXISTS idx_project ON events(project_id);"
-            "CREATE INDEX IF NOT EXISTS idx_seq ON events(server_seq);"
-
-            //  Creates user table in DB
+        // Chaque CREATE séparé pour garantir l'exécution complète
+        exec_sql(
             "CREATE TABLE IF NOT EXISTS users ("
-            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "  username TEXT UNIQUE COLLATE NOCASE,"
-            "  password TEXT NOT NULL"
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " username TEXT UNIQUE COLLATE NOCASE,"
+            " password TEXT NOT NULL"
             ");"
-            // Creates project table in DB
+        );
+        exec_sql(
             "CREATE TABLE IF NOT EXISTS projects ("
-            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "  name TEXT NOT NULL"
-            ");";
-
-        char* err_msg = nullptr;
-        int rc = sqlite3_exec(db, sql, nullptr, nullptr, &err_msg);
-        if (rc != SQLITE_OK) {
-            std::cerr << "SQL error (init_tables): " << err_msg << "\n";
-            sqlite3_free(err_msg);
-        }
-        else {
-            std::cout << " Tables initialized.\n";
-        }
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " name TEXT NOT NULL"
+            ");"
+        );
+        exec_sql(
+            "CREATE TABLE IF NOT EXISTS events ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " project_id TEXT NOT NULL,"
+            " layer_id TEXT,"
+            " event_type TEXT NOT NULL,"
+            " payload TEXT NOT NULL,"
+            " server_seq INTEGER NOT NULL,"
+            " timestamp TEXT NOT NULL"
+            ");"
+        );
+        exec_sql("CREATE INDEX IF NOT EXISTS idx_project ON events(project_id);");
+        exec_sql("CREATE INDEX IF NOT EXISTS idx_seq    ON events(server_seq);");
+        std::cout << " Tables initialized.\n";
     }
 
     void save_event(const std::string& project_id,
-        const std::string& layer_id,
-        const std::string& event_type,
-        const std::string& payload_json,
-        uint64_t server_seq,
-        const std::string& timestamp) {
+                    const std::string& layer_id,
+                    const std::string& event_type,
+                    const std::string& payload_json,
+                    uint64_t server_seq,
+                    const std::string& timestamp) {
         std::lock_guard<std::mutex> lock(db_mutex);
         if (!db) return;
 
-        const char* sql = "INSERT INTO events (project_id, layer_id, event_type, payload, server_seq, timestamp) "
+        const char* sql =
+            "INSERT INTO events (project_id, layer_id, event_type, payload, server_seq, timestamp) "
             "VALUES (?, ?, ?, ?, ?, ?);";
         sqlite3_stmt* stmt = nullptr;
-
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
             std::cerr << "Failed to prepare statement: " << sqlite3_errmsg(db) << "\n";
             return;
         }
-
-        sqlite3_bind_text(stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 2, layer_id.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 3, event_type.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 4, payload_json.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text (stmt, 1, project_id.c_str(),   -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text (stmt, 2, layer_id.c_str(),     -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text (stmt, 3, event_type.c_str(),   -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text (stmt, 4, payload_json.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int64(stmt, 5, server_seq);
-        sqlite3_bind_text(stmt, 6, timestamp.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text (stmt, 6, timestamp.c_str(),    -1, SQLITE_TRANSIENT);
 
-        if (sqlite3_step(stmt) != SQLITE_DONE) {
+        if (sqlite3_step(stmt) != SQLITE_DONE)
             std::cerr << "Failed to insert event: " << sqlite3_errmsg(db) << "\n";
-        }
 
         sqlite3_finalize(stmt);
     }
@@ -164,28 +201,26 @@ public:
         std::vector<json> events;
         if (!db) return events;
 
-        const char* sql = "SELECT event_type, payload, server_seq, timestamp FROM events "
+        const char* sql =
+            "SELECT event_type, payload, server_seq, timestamp FROM events "
             "WHERE project_id = ? AND server_seq > ? ORDER BY server_seq ASC;";
         sqlite3_stmt* stmt = nullptr;
-
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
             std::cerr << "Failed to prepare SELECT: " << sqlite3_errmsg(db) << "\n";
             return events;
         }
-
-        sqlite3_bind_text(stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text (stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int64(stmt, 2, after_seq);
 
         while (sqlite3_step(stmt) == SQLITE_ROW) {
             json evt;
-            evt["type"] = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
-            std::string payload_str = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
-            evt["payload"] = json::parse(payload_str);
+            evt["type"]      = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+            std::string ps   = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+            evt["payload"]   = json::parse(ps);
             evt["serverSeq"] = sqlite3_column_int64(stmt, 2);
             evt["timestamp"] = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3));
             events.push_back(evt);
         }
-
         sqlite3_finalize(stmt);
         return events;
     }
@@ -193,19 +228,12 @@ public:
     int count_events(const std::string& project_id) {
         std::lock_guard<std::mutex> lock(db_mutex);
         if (!db) return 0;
-
         const char* sql = "SELECT COUNT(*) FROM events WHERE project_id = ?;";
         sqlite3_stmt* stmt = nullptr;
-
-        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-            return 0;
-        }
-
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return 0;
         sqlite3_bind_text(stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
         int count = 0;
-        if (sqlite3_step(stmt) == SQLITE_ROW) {
-            count = sqlite3_column_int(stmt, 0);
-        }
+        if (sqlite3_step(stmt) == SQLITE_ROW) count = sqlite3_column_int(stmt, 0);
         sqlite3_finalize(stmt);
         return count;
     }
@@ -213,137 +241,106 @@ public:
     uint64_t get_max_server_seq(const std::string& project_id) {
         std::lock_guard<std::mutex> lock(db_mutex);
         if (!db) return 0;
-
         const char* sql = "SELECT MAX(server_seq) FROM events WHERE project_id = ?;";
         sqlite3_stmt* stmt = nullptr;
-
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
             std::cerr << "Failed to prepare MAX query: " << sqlite3_errmsg(db) << "\n";
             return 0;
         }
-
         sqlite3_bind_text(stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
-
         uint64_t max_seq = 0;
-        if (sqlite3_step(stmt) == SQLITE_ROW) {
-            if (sqlite3_column_type(stmt, 0) != SQLITE_NULL) {
+        if (sqlite3_step(stmt) == SQLITE_ROW)
+            if (sqlite3_column_type(stmt, 0) != SQLITE_NULL)
                 max_seq = sqlite3_column_int64(stmt, 0);
-            }
-        }
-
-
         sqlite3_finalize(stmt);
         return max_seq;
     }
 
-    int signup_user(const std::string& username,const std::string& password){
+    // Retourne id > 0 si ok, -2 si username déjà pris, -1 si erreur interne
+    int signup_user(const std::string& username, const std::string& password) {
         std::lock_guard<std::mutex> lock(db_mutex);
         const char* sql = "INSERT INTO users(username, password) VALUES (?, ?);";
-        sqlite3_stmt* stmt;
-        if (sqlite3_prepare_v2(db,sql,-1,&stmt, nullptr) != SQLITE_OK) return -1;
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return -1;
 
+        std::string hashed = hash_password(password);
         sqlite3_bind_text(stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 2, password.c_str(), -1, SQLITE_TRANSIENT); 
+        sqlite3_bind_text(stmt, 2, hashed.c_str(),   -1, SQLITE_TRANSIENT);
 
         int result = -1;
-        if (sqlite3_step(stmt) == SQLITE_DONE) {
-            result = (int)sqlite3_last_insert_rowid(db);
-        }
+        int rc = sqlite3_step(stmt);
+        if      (rc == SQLITE_DONE)       result = (int)sqlite3_last_insert_rowid(db);
+        else if (rc == SQLITE_CONSTRAINT) result = -2; // username déjà pris
         sqlite3_finalize(stmt);
         return result;
     }
-    int login_user(const std::string& username, const std::string& password){
+
+    // Retourne id > 0 si ok, -1 si identifiants incorrects
+    int login_user(const std::string& username, const std::string& password) {
         std::lock_guard<std::mutex> lock(db_mutex);
         const char* sql = "SELECT id FROM users WHERE username = ? AND password = ?;";
-        sqlite3_stmt* stmt;
+        sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return -1;
 
+        std::string hashed = hash_password(password);
         sqlite3_bind_text(stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 2, password.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 2, hashed.c_str(),   -1, SQLITE_TRANSIENT);
 
         int id = -1;
-        if (sqlite3_step(stmt) == SQLITE_ROW) {
-            id = sqlite3_column_int(stmt, 0);
-        }
-
+        if (sqlite3_step(stmt) == SQLITE_ROW) id = sqlite3_column_int(stmt, 0);
         sqlite3_finalize(stmt);
         return id;
     }
+
     int create_project(const std::string& name) {
         std::lock_guard<std::mutex> lock(db_mutex);
-        sqlite3_stmt* s = nullptr;
-
-        const char* sql = "INSERT INTO projects(name) VALUES (?)";
-        sqlite3_stmt* stmt;
-
         if (name.empty()) return -1;
 
-        int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
-
-        //////////////////////////////////////////////////////////////////debug mais sans ces lignes le serveur envoie un err.project
-
-        int brc = sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
-        std::cout << "[DB] bind rc=" << brc << "\n";
-        if (brc != SQLITE_OK) {
-            std::cerr << "[DB] bind failed: " << sqlite3_errmsg(db) << "\n";
-        }
-        // //////////////////////////////////////////////////////////////////////////
-
-        if (rc != SQLITE_OK) {
+        const char* sql = "INSERT INTO projects(name) VALUES (?);";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
             std::cerr << "[DB] prepare failed: " << sqlite3_errmsg(db) << "\n";
             return -1;
         }
-
-        rc = sqlite3_step(stmt);
-        if (rc != SQLITE_DONE) {
-            std::cerr << "[DB] step failed: rc=" << rc << " msg=" << sqlite3_errmsg(db) << "\n";
+        if (sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK) {
+            std::cerr << "[DB] bind failed: " << sqlite3_errmsg(db) << "\n";
             sqlite3_finalize(stmt);
             return -1;
         }
-
+        if (sqlite3_step(stmt) != SQLITE_DONE) {
+            std::cerr << "[DB] step failed: " << sqlite3_errmsg(db) << "\n";
+            sqlite3_finalize(stmt);
+            return -1;
+        }
         int id = (int)sqlite3_last_insert_rowid(db);
         sqlite3_finalize(stmt);
-
         return id;
-            
     }
 
-    std::vector<ProjectMetaData> get_project_list(){
+    std::vector<ProjectMetaData> get_project_list() {
         std::lock_guard<std::mutex> lock(db_mutex);
         std::vector<ProjectMetaData> projectList;
-
-        const char* sql = "SELECT id,name FROM projects";
-        sqlite3_stmt* stmt;
+        const char* sql = "SELECT id, name FROM projects;";
+        sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return projectList;
-
         while (sqlite3_step(stmt) == SQLITE_ROW) {
             ProjectMetaData project;
-            
-            // Column 0 is 'id' (int)
             project.id = sqlite3_column_int(stmt, 0);
-            
-            // Column 1 is 'name' (text)
             const unsigned char* nameText = sqlite3_column_text(stmt, 1);
-            if (nameText) {
-                project.name = reinterpret_cast<const char*>(nameText);
-            }
+            if (nameText) project.name = reinterpret_cast<const char*>(nameText);
             projectList.push_back(project);
         }
-
-        sqlite3_finalize(stmt);        
+        sqlite3_finalize(stmt);
         return projectList;
     }
 
-    bool delete_project(int id){
+    bool delete_project(int id) {
         std::lock_guard<std::mutex> lock(db_mutex);
-        
         const char* sql = "DELETE FROM projects WHERE id = ?;";
-        sqlite3_stmt* stmt;
+        sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
-
         sqlite3_bind_int(stmt, 1, id);
         int rc = sqlite3_step(stmt);
-        
         sqlite3_finalize(stmt);
         return (rc == SQLITE_DONE);
     }
@@ -362,6 +359,11 @@ struct Session : std::enable_shared_from_this<Session> {
     std::mutex writeMutex;
     ws::stream<tcp::socket> wss;
 
+    // État d'authentification — false par défaut à la connexion
+    bool isAuthenticated = false;
+    int  userId   = -1;
+    std::string username;
+
     explicit Session(tcp::socket&& socket) : wss(std::move(socket)) {}
 };
 
@@ -374,24 +376,21 @@ static void send_to_session(const std::shared_ptr<Session>& s, const std::string
 }
 
 static std::unordered_map<std::string, std::unordered_set<ConnId>> g_rooms;
-static std::unordered_map<ConnId, std::shared_ptr<Session>> g_sessions;
+static std::unordered_map<ConnId, std::shared_ptr<Session>>        g_sessions;
 static std::mutex g_stateMutex;
 
 static void broadcast_to_room(const std::string& projectId, const std::string& msg, ConnId exceptId = 0) {
     std::vector<std::shared_ptr<Session>> targets;
-
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
         auto it = g_rooms.find(projectId);
         if (it == g_rooms.end()) return;
-
         for (ConnId cid : it->second) {
             if (cid == exceptId) continue;
             auto sit = g_sessions.find(cid);
             if (sit != g_sessions.end()) targets.push_back(sit->second);
         }
     }
-
     for (auto& s : targets) send_to_session(s, msg);
 }
 
@@ -410,7 +409,7 @@ static void leave_current_room_locked(const std::shared_ptr<Session>& session) {
 // ============================================================================
 
 struct ProjectState {
-    std::mutex mtx;
+    std::mutex    mtx;
     std::uint64_t serverSeq = 0;
 };
 
@@ -421,16 +420,10 @@ static std::shared_ptr<ProjectState> get_project_state(const std::string& projec
     std::lock_guard<std::mutex> lk(g_projectsMutex);
     auto it = g_projects.find(projectId);
     if (it != g_projects.end()) return it->second;
-
     auto ps = std::make_shared<ProjectState>();
-
-    uint64_t max_seq = g_db->get_max_server_seq(projectId);
-    ps->serverSeq = max_seq;
-
+    ps->serverSeq = g_db->get_max_server_seq(projectId);
     g_projects[projectId] = ps;
-
-    std::cout << "Restored project " << projectId << " with serverSeq=" << max_seq << "\n";
-
+    std::cout << "Restored project " << projectId << " with serverSeq=" << ps->serverSeq << "\n";
     return ps;
 }
 
@@ -446,7 +439,7 @@ static void session_thread(std::shared_ptr<Session> session) {
 
         for (;;) {
             beast::flat_buffer buffer;
-            beast::error_code ec;
+            beast::error_code  ec;
 
             session->wss.read(buffer, ec);
             if (ec == ws::error::closed) {
@@ -462,90 +455,163 @@ static void session_thread(std::shared_ptr<Session> session) {
             std::cout << "RECV (connId=" << session->id << "): " << raw << "\n";
 
             try {
-                json in = json::parse(raw);
+                json in    = json::parse(raw);
                 json reqId = in.contains("requestId") ? in["requestId"] : nullptr;
 
                 if (!in.contains("type") || !in["type"].is_string()) {
-                    send_to_session(session, make_message(
-                        "err.invalid_payload",
+                    send_to_session(session, make_message("err.invalid_payload",
                         json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","Missing/invalid type"} },
                         reqId));
                     continue;
                 }
 
-                std::string type = in["type"].get<std::string>();
-                json payload = in.value("payload", json::object());
+                std::string type    = in["type"].get<std::string>();
+                json        payload = in.value("payload", json::object());
 
-                // ---- JOIN PROJECT ----
-                if (type == "req.auth.signup"){
-                    std::string user =  payload.value("username", "");
-                    std::string pass = payload.value("password", "");
-                    int userId = g_db->signup_user(user, pass);
-                    if (userId > 0) {
-                        send_to_session(session, make_message("res.auth.signup_ok", json{{"userId", userId}}, reqId));
-                    } else {
-                        send_to_session(session, make_message("err.auth", json{{"message","Username already taken"}}, reqId));
-                    }
-                    continue;
-                }
-                if (type == "req.auth.login"){
+                // ----------------------------------------------------------------
+                // SIGNUP
+                // ----------------------------------------------------------------
+                if (type == "req.auth.signup") {
                     std::string user = payload.value("username", "");
                     std::string pass = payload.value("password", "");
-                    int userId = g_db->login_user(user, pass);
-                    if (userId > 0) {
-                        send_to_session(session, make_message("res.auth.login_ok", json{{"userId", userId}}, reqId));
-                    } else {
-                        send_to_session(session, make_message("err.auth", json{{"message","Information invalide"}}, reqId));
-                    }
-                    continue;
-                }
 
-                if (type == "req.project.create") {
-                    std::string name = payload.value("name", "");
-                    int projectId = g_db->create_project(name);
-
-                    ///////////////////////DEBUG
-                    // std::cout << "CREATE name='" << name << "'\n";          
-                    // std::cout << "create_project returned: " << projectId << "\n";
-                    ///////////////////////
-                    
-                    if (projectId > 0) {
-                        send_to_session(session, make_message("res.project.create_ok", json{ {"projectId", projectId} }, reqId));
+                    if (!validate_username(user)) {
+                        send_to_session(session, make_message("err.auth",
+                            json{ {"code","ERR_INVALID_USERNAME"},
+                                  {"message","Le pseudonyme doit faire entre 3 et 15 caracteres (lettres, chiffres, _)"} },
+                            reqId));
+                        continue;
                     }
-                    else {
-                        send_to_session(session, make_message("err.project", json{ {"message","Problem during creation"} }, reqId));
-                    }
-                    continue;
-                }
-                
-                if (type == "req.project.list"){
-                    std::vector<ProjectMetaData> projectList = g_db->get_project_list();
-                    send_to_session(session,make_message("res.project.list_ok", json{ {"projectList",projectList} },reqId));
-                    continue;
-                }
-
-                if (type == "req.project.delete"){
-                    int id = payload.value("projectId",0);
-                    int success = g_db->delete_project(id);
-                    if (success){
-                        send_to_session(session,make_message("res.project.deleted",json{ {"success_state",success} },reqId));
-                    }
-                    else{
-                        send_to_session(session, make_message("err.project", json{ {"message","Problem during deletion"} }, reqId));
-                    }
-                    continue;
-                }
-
-                if (type == "req.project.join") {
-                    if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
-                        send_to_session(session, make_message("err.invalid_payload",json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId missing"} }, reqId));
+                    if (!validate_password(pass)) {
+                        send_to_session(session, make_message("err.auth",
+                            json{ {"code","ERR_INVALID_PASSWORD"},
+                                  {"message","Le mot de passe doit faire au moins 4 caracteres"} },
+                            reqId));
                         continue;
                     }
 
-                    int projectIdInt = payload["projectId"].get<int>();
-                    std::string projectId = std::to_string(projectIdInt);                                                       //conversion inutile (faut tt changer en int !) le client gere : int projectId
+                    int userId = g_db->signup_user(user, pass);
+                    if (userId > 0) {
+                        send_to_session(session, make_message("res.auth.signup_ok",
+                            json{ {"userId", userId} }, reqId));
+                    } else if (userId == -2) {
+                        send_to_session(session, make_message("err.auth",
+                            json{ {"code","ERR_USERNAME_EXISTS"},
+                                  {"message","Ce pseudonyme est deja pris"} }, reqId));
+                    } else {
+                        send_to_session(session, make_message("err.auth",
+                            json{ {"code","ERR_SERVER_ERROR"},
+                                  {"message","Erreur interne lors de l'inscription"} }, reqId));
+                    }
+                    continue;
+                }
 
-                    send_to_session(session, make_message("res.project.join_ok", json{ {"projectId", projectIdInt} }, reqId));
+                // ----------------------------------------------------------------
+                // LOGIN
+                // ----------------------------------------------------------------
+                if (type == "req.auth.login") {
+                    std::string user = payload.value("username", "");
+                    std::string pass = payload.value("password", "");
+
+                    // Validation de format avant même d'interroger la DB
+                    if (!validate_username(user) || !validate_password(pass)) {
+                        send_to_session(session, make_message("err.auth",
+                            json{ {"code","ERR_AUTH_FAILED"},
+                                  {"message","Identifiants invalides"} }, reqId));
+                        continue;
+                    }
+
+                    int userId = g_db->login_user(user, pass);
+                    if (userId > 0) {
+                        session->isAuthenticated = true;
+                        session->userId          = userId;
+                        session->username        = user;
+                        send_to_session(session, make_message("res.auth.login_ok",
+                            json{ {"userId", userId} }, reqId));
+                    } else {
+                        send_to_session(session, make_message("err.auth",
+                            json{ {"code","ERR_AUTH_FAILED"},
+                                  {"message","Identifiants invalides"} }, reqId));
+                    }
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // VÉRIFICATION AUTH — toutes les opérations suivantes l'exigent
+                // ----------------------------------------------------------------
+                if (!session->isAuthenticated) {
+                    send_to_session(session, make_message("err.operation_failed",
+                        json{ {"code","ERR_UNAUTHORIZED"},
+                              {"message","Authentification requise"} }, reqId));
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // CREATE PROJECT
+                // ----------------------------------------------------------------
+                if (type == "req.project.create") {
+                    std::string name = payload.value("name", "");
+                    if (name.empty() || name.size() > 100) {
+                        send_to_session(session, make_message("err.project",
+                            json{ {"message","Nom de projet invalide (1-100 caracteres)"} }, reqId));
+                        continue;
+                    }
+                    int projectId = g_db->create_project(name);
+                    if (projectId > 0) {
+                        send_to_session(session, make_message("res.project.create_ok",
+                            json{ {"projectId", projectId} }, reqId));
+                    } else {
+                        send_to_session(session, make_message("err.project",
+                            json{ {"message","Erreur lors de la creation du projet"} }, reqId));
+                    }
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // LIST PROJECTS
+                // ----------------------------------------------------------------
+                if (type == "req.project.list") {
+                    auto projectList = g_db->get_project_list();
+                    send_to_session(session, make_message("res.project.list_ok",
+                        json{ {"projectList", projectList} }, reqId));
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // DELETE PROJECT
+                // ----------------------------------------------------------------
+                if (type == "req.project.delete") {
+                    if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
+                        send_to_session(session, make_message("err.invalid_payload",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","projectId manquant ou invalide"} }, reqId));
+                        continue;
+                    }
+                    int id = payload["projectId"].get<int>();
+                    bool ok = g_db->delete_project(id);
+                    if (ok) {
+                        send_to_session(session, make_message("res.project.deleted",
+                            json{ {"success_state", true} }, reqId));
+                    } else {
+                        send_to_session(session, make_message("err.project",
+                            json{ {"message","Erreur lors de la suppression"} }, reqId));
+                    }
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // JOIN PROJECT
+                // ----------------------------------------------------------------
+                if (type == "req.project.join") {
+                    if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
+                        send_to_session(session, make_message("err.invalid_payload",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","payload.projectId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    int projectIdInt      = payload["projectId"].get<int>();
+                    std::string projectId = std::to_string(projectIdInt);
 
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -554,38 +620,38 @@ static void session_thread(std::shared_ptr<Session> session) {
                         g_rooms[projectId].insert(session->id);
                     }
 
-                    // Charge/restore le ProjectState (qui restore serverSeq depuis DB)
                     auto ps = get_project_state(projectId);
+                    auto history = g_db->load_events(projectId);
 
-                    // Charger l'historique depuis la DB
-                    std::vector<json> history = g_db->load_events(projectId);
+                    send_to_session(session, make_message("res.project.join_ok",
+                        json{ {"projectId", projectIdInt} }, reqId));
 
-                    send_to_session(session, make_message(
-                        "res.project.joined",
-                        json{
-                            {"projectId", projectId},
-                            {"currentSeq", ps->serverSeq},  // Envoie le bon seq
-                            {"eventCount", history.size()}
-                        },
-                        reqId));
+                    send_to_session(session, make_message("res.project.joined",
+                        json{ {"projectId",  projectId},
+                              {"currentSeq", ps->serverSeq},
+                              {"eventCount", history.size()} }, reqId));
 
-                    // Envoyer l'historique des événements
-                    for (const auto& evt : history) {
+                    for (const auto& evt : history)
                         send_to_session(session, evt.dump());
-                    }
 
-                    std::string evt = make_message(
-                        "evt.presence.join",
-                        json{ {"projectId", projectId}, {"connId", session->id} }
-                    );
-                    broadcast_to_room(projectId, evt, session->id);
+                    broadcast_to_room(projectId, make_message("evt.presence.join",
+                        json{ {"projectId", projectId},
+                              {"connId",    session->id},
+                              {"userId",    session->userId},
+                              {"username",  session->username} }
+                    ), session->id);
 
-                    std::cout << "Client " << session->id << " joined project " << projectId
-                        << " (currentSeq=" << ps->serverSeq << ", loaded " << history.size() << " events)\n";
+                    std::cout << "Client " << session->id
+                              << " (user=" << session->username << ")"
+                              << " joined project " << projectId
+                              << " (seq=" << ps->serverSeq
+                              << ", history=" << history.size() << " events)\n";
                     continue;
                 }
 
-                // ---- PIXEL BRUSH STROKE ----
+                // ----------------------------------------------------------------
+                // PIXEL BRUSH STROKE
+                // ----------------------------------------------------------------
                 if (type == "req.pixel.brush.stroke") {
                     std::string projectId;
                     {
@@ -594,70 +660,60 @@ static void session_thread(std::shared_ptr<Session> session) {
                     }
 
                     if (projectId.empty()) {
-                        send_to_session(session, make_message(
-                            "err.operation_failed",
-                            json{ {"code","ERR_UNAUTHORIZED"}, {"message","Join a project first"} },
-                            reqId));
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_UNAUTHORIZED"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
                         continue;
                     }
 
                     auto ps = get_project_state(projectId);
                     std::uint64_t seq = 0;
-                    std::string timestamp = current_timestamp_iso8601();
-
+                    std::string   timestamp = current_timestamp_iso8601();
                     {
                         std::lock_guard<std::mutex> lk(ps->mtx);
                         ps->serverSeq += 1;
                         seq = ps->serverSeq;
                     }
 
-                    // Extraire layerId si présent
                     std::string layerId = payload.value("layerId", "default_layer");
-
-                    // Sauvegarder dans SQLite
                     g_db->save_event(projectId, layerId, "pixel.brush.stroke", payload.dump(), seq, timestamp);
 
-                    // Broadcast l'événement
-                    std::string evt = make_message(
-                        "evt.pixel.stroke.applied",
-                        json{
-                            {"projectId", projectId},
-                            {"serverSeq", seq},
-                            {"fromConnId", session->id},
-                            {"stroke", payload}
-                        }
-                    );
-                    broadcast_to_room(projectId, evt, session->id);
+                    broadcast_to_room(projectId, make_message("evt.pixel.stroke.applied",
+                        json{ {"projectId",  projectId},
+                              {"serverSeq",  seq},
+                              {"fromConnId", session->id},
+                              {"userId",     session->userId},
+                              {"stroke",     payload} }
+                    ), session->id);
 
-                    send_to_session(session, make_message(
-                        "res.pixel.stroke.accepted",
-                        json{ {"ok", true}, {"serverSeq", seq} },
-                        reqId));
+                    send_to_session(session, make_message("res.pixel.stroke.accepted",
+                        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
 
-                    std::cout << "Saved stroke event (seq=" << seq << ") for project " << projectId << "\n";
+                    std::cout << "Saved stroke (seq=" << seq << ") project=" << projectId << "\n";
                     continue;
                 }
 
-                // Unknown type
-                send_to_session(session, make_message(
-                    "res.ping",
-                    json{ {"ok", true}, {"note","unknown type"} },
-                    reqId));
+                // ----------------------------------------------------------------
+                // Type inconnu
+                // ----------------------------------------------------------------
+                send_to_session(session, make_message("err.invalid_payload",
+                    json{ {"code","ERR_INVALID_PAYLOAD"},
+                          {"message","Type de message inconnu: " + type} }, reqId));
 
-            }
-            catch (const std::exception& e) {
-                send_to_session(session, make_message(
-                    "err.invalid_payload",
-                    json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","Invalid JSON"}, {"details", e.what()} }
+            } catch (const std::exception& e) {
+                send_to_session(session, make_message("err.invalid_payload",
+                    json{ {"code","ERR_INVALID_PAYLOAD"},
+                          {"message","JSON invalide"},
+                          {"details", e.what()} }
                 ));
             }
         }
-    }
-    catch (const std::exception& e) {
+
+    } catch (const std::exception& e) {
         std::cerr << "Session exception (connId=" << session->id << "): " << e.what() << "\n";
     }
 
-    // Cleanup
+    // ---- Nettoyage à la déconnexion ----
     std::string leftProject;
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -667,11 +723,13 @@ static void session_thread(std::shared_ptr<Session> session) {
     }
 
     if (!leftProject.empty()) {
-        std::string evt = make_message(
-            "evt.presence.leave",
-            json{ {"projectId", leftProject}, {"connId", session->id}, {"reason","disconnect"} }
-        );
-        broadcast_to_room(leftProject, evt, session->id);
+        broadcast_to_room(leftProject, make_message("evt.presence.leave",
+            json{ {"projectId", leftProject},
+                  {"connId",    session->id},
+                  {"userId",    session->userId},
+                  {"username",  session->username},
+                  {"reason",    "disconnect"} }
+        ), session->id);
     }
 
     std::cout << "Session ended (connId=" << session->id << ")\n";
@@ -687,15 +745,14 @@ static void autosave_thread() {
     std::cout << " Autosave thread started (every 60 seconds)\n";
     while (g_autosave_running) {
         std::this_thread::sleep_for(std::chrono::seconds(60));
-
         if (!g_autosave_running) break;
 
-        // Compter les événements par projet
         std::lock_guard<std::mutex> lk(g_projectsMutex);
         for (const auto& [projectId, ps] : g_projects) {
             int count = g_db->count_events(projectId);
             std::cout << " Autosave: project " << projectId
-                << " has " << count << " events (currentSeq=" << ps->serverSeq << ")\n";
+                      << " has " << count << " events"
+                      << " (currentSeq=" << ps->serverSeq << ")\n";
         }
     }
     std::cout << "Autosave thread stopped\n";
@@ -707,16 +764,13 @@ static void autosave_thread() {
 
 int main() {
     try {
-        // Initialize database
         g_db = std::make_unique<DatabaseManager>("project_data.db");
 
-        // Start autosave thread
         std::thread autosave_worker(autosave_thread);
 
         asio::io_context ioc;
-
-        tcp::endpoint ep{ tcp::v4(), 9002 };
-        tcp::acceptor acceptor{ ioc };
+        tcp::endpoint    ep{ tcp::v4(), 9002 };
+        tcp::acceptor    acceptor{ ioc };
         acceptor.open(ep.protocol());
         acceptor.set_option(asio::socket_base::reuse_address(true));
         acceptor.bind(ep);
@@ -732,11 +786,11 @@ int main() {
             acceptor.accept(socket);
 
             std::cout << " TCP client connected from "
-                << socket.remote_endpoint().address().to_string()
-                << ":" << socket.remote_endpoint().port() << "\n";
+                      << socket.remote_endpoint().address().to_string()
+                      << ":" << socket.remote_endpoint().port() << "\n";
 
-            auto session = std::make_shared<Session>(std::move(socket));
-            session->id = nextConnId++;
+            auto session   = std::make_shared<Session>(std::move(socket));
+            session->id    = nextConnId++;
 
             {
                 std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -749,8 +803,7 @@ int main() {
         g_autosave_running = false;
         autosave_worker.join();
 
-    }
-    catch (const std::exception& e) {
+    } catch (const std::exception& e) {
         std::cerr << " Fatal server error: " << e.what() << "\n";
         return 1;
     }

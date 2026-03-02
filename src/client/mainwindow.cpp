@@ -468,9 +468,9 @@ void MainWindow::receivePoints(const QVariantMap &strokeData) {
         }
     }
 
->>>>>>> linked-v2-completed
     update();
 }
+
 QPoint MainWindow::screenToWorld(const QPoint& p) {
     return (m_camera + p / m_zoom).toPoint();
 }

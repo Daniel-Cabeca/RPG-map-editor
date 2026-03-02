@@ -380,11 +380,7 @@ static void send_to_session(const std::shared_ptr<Session>& s, const std::string
 }
 
 static std::unordered_map<std::string, std::unordered_set<ConnId>> g_rooms;
-<<<<<<< HEAD
-static std::unordered_map<ConnId, std::shared_ptr<Session>>        g_sessions;
-=======
 static std::unordered_map<ConnId, std::shared_ptr<Session>> g_sessions;
->>>>>>> linked-v2-completed
 static std::mutex g_stateMutex;
 
 static void broadcast_to_room(const std::string& projectId, const std::string& msg, ConnId exceptId = 0) {

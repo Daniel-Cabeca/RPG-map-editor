@@ -73,8 +73,10 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
             this, [this](int id){
 
         // Ouvre l'éditeur puis permet de revenir au menu des projets.
-        MainWindow* mainWindow = new MainWindow(this);               //this = GestionProjets (parent)
+
+        MainWindow* mainWindow = new MainWindow(this);        //this = GestionProjets (parent)
         mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
+        mainWindow->setWs(m_webSocket); //transmet le websocket actif
 
         // Revenir ici quand l'éditeur se ferme
         connect(mainWindow, &QObject::destroyed, this, [this]() {

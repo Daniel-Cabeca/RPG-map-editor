@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Find Qt packages
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets WebSockets)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets WebSockets)
-find_package(Boost CONFIG REQUIRED COMPONENTS filesystem system)    
+
 
 set(PROJECT_SOURCES
         main.cpp
@@ -29,9 +29,7 @@ set(PROJECT_SOURCES
         outilbrosse.cpp outilbrosse.h
         outilgomme.cpp outilgomme.h
         minimap.h minimap.cpp
-        WsClient.h WsClient.cpp
 
-)
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(main
@@ -40,7 +38,6 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         gestion_projets_basiques.cpp
         gestion_projets_basiques.hpp
         toolmanager.cpp toolmanager.h
-        WsClient.cpp WsClient.h
         minimap.h minimap.cpp
 
     )
@@ -56,8 +53,6 @@ endif()
 target_link_libraries(main PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::WebSockets
-    Boost::filesystem
-    Boost::system
 )
 
 if(${QT_VERSION} VERSION_LESS 6.1.0)

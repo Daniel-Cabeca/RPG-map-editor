@@ -1,23 +1,10 @@
 #include <iostream>
 #include "gestion_projets_basiques.hpp"
 
-#include <boost/uuid/uuid.hpp>
-#include <boost/uuid/uuid_generators.hpp>
-#include <boost/uuid/uuid_io.hpp>
-
-#include <nlohmann/json.hpp>
-#include <fstream>
-#include <boost/filesystem.hpp>
-
-#include <stdexcept>
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonParseError>
-
-
-
-namespace fs = boost::filesystem;
 
 
 //*** Gestion des requetes ***/

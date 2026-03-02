@@ -9,6 +9,9 @@
 #include <QVector>
 #include <QKeyEvent>
 
+
+int REFRESH_RATE = 50; //refresh rate de la synchronisation en ms
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
@@ -52,8 +55,10 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(ui->layerList, &QListWidget::itemChanged, this, &MainWindow::onLayerVisibilityChanged);
 
-    m_wsClient = new WsClient(this);
-    connect(m_wsClient, &WsClient::strokeReceived, this, &MainWindow::receivePoints);
+
+    m_timerReseau = new QTimer(this); //timer pour refresh
+    m_timerReseau->setInterval(REFRESH_RATE);
+    connect(m_timerReseau, &QTimer::timeout, this, &MainWindow::envoyerTraitEnCours);
 
     updateLayerDisplay();
 
@@ -115,18 +120,22 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
             int offsetX = m_offsetX;
             int offsetY = m_offsetY;
 
-            // 1. On vérifie que la souris clique bien dans la zone à droite des menus
             if (event->pos().x() >= offsetX && event->pos().y() >= offsetY) {
-
                 QPoint posSurViewport = event->pos() - QPoint(offsetX, offsetY);
                 QPoint worldPos = screenToWorld(posSurViewport);
 
-                // 2. On vérifie que le curseur est bien AU DESSUS de la feuille blanche
-                if (worldPos.x() >= 0 && worldPos.x() < 1500 &&
-                    worldPos.y() >= 0 && worldPos.y() < 1500) {
+                if (worldPos.x() >= 0 && worldPos.x() < 1500 && worldPos.y() >= 0 && worldPos.y() < 1500) {
+
+                    m_pointsTraitCourant.clear();
+
+                    m_timerReseau->start();
 
                     currentTool->setDernierePosition(worldPos);
-                    currentTool->appliquer(worldPos, *couche_active);
+
+                    QVector<QPoint> pts = currentTool->appliquer(worldPos, *couche_active);
+
+                    m_pointsTraitCourant.append(pts);
+                    
                     update();
                 }
             }
@@ -143,22 +152,38 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
             int offsetX = m_offsetX;
             int offsetY = m_offsetY;
 
-            // Mêmes vérifications pour le mouvement
-            if (event->pos().x() >= offsetX && event->pos().y() >= offsetY) {
 
+            if (event->pos().x() >= offsetX && event->pos().y() >= offsetY) {
                 QPoint posSurViewport = event->pos() - QPoint(offsetX, offsetY);
                 QPoint worldPos = screenToWorld(posSurViewport);
 
-                if (worldPos.x() >= 0 && worldPos.x() < 1500 &&
-                    worldPos.y() >= 0 && worldPos.y() < 1500) {
+                if (worldPos.x() >= 0 && worldPos.x() < 1500 && worldPos.y() >= 0 && worldPos.y() < 1500) {
 
-                    currentTool->appliquer(worldPos, *activeLayer);
+                    QVector<QPoint> pts = currentTool->appliquer(worldPos, *activeLayer);
+
+                    m_pointsTraitCourant.append(pts);
+
                     update();
                 }
             }
         }
     }
 }
+
+
+void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
+    if (event->button() == Qt::LeftButton) {
+
+        m_timerReseau->stop();
+
+        //Envoyer la toute fin du trait
+        if (!m_pointsTraitCourant.isEmpty()) {
+            sendPoints(m_pointsTraitCourant);
+            m_pointsTraitCourant.clear();
+        }
+    }
+}
+
 void MainWindow::paintEvent(QPaintEvent *event) {
     QPainter painter(this);
 
@@ -181,7 +206,7 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 
     QRectF documentRect(0, 0, 1500, 1500);
 
-    // Génération ultra-rapide d'un motif de damier
+    // Génération d'un motif de damier
     static QPixmap checker(32, 32);
     static bool checkerInit = false;
     if (!checkerInit) {
@@ -209,11 +234,21 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 }
 void MainWindow::choix_brosse() {
     toolManager.setActiveTool(toolManager.getTools()[0]);  // Index 0 = Brosse
+
+
+    int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
+    ui->sliderTaille->setValue(tailleActuelle);
+
     update_curseur();
 }
 
 void MainWindow::choix_gomme() {
     toolManager.setActiveTool(toolManager.getTools()[1]);  // Index 1 = Gomme
+
+
+    int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
+    ui->sliderTaille->setValue(tailleActuelle);
+
     update_curseur();
 }
 
@@ -326,77 +361,127 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 }
 
 void MainWindow::sendPoints(const QVector<QPoint>& points) {
-    if (!m_wsClient || !m_wsClient->connected()) return;
+
+    if (!m_ws || !m_ws->isValid()) return;
 
     outil* outil_actuel = toolManager.getActiveTool();
     Couche* couche_active = layer_manager.getActiveLayer();
     if (!outil_actuel || !couche_active) return;
 
+    //Préparer le tableau de points (x,y)
     QJsonArray pointsArray;
-    QString currentTime = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     for (const QPoint& p : points) {
         QJsonObject pointObj;
-        pointObj["x"] = static_cast<double>(p.x());
-        pointObj["y"] = static_cast<double>(p.y());
-        pointObj["pressure"] = 1.0; // Valeur par défaut
-        pointObj["time"] = currentTime;
+        pointObj["x"] = p.x();
+        pointObj["y"] = p.y();
         pointsArray.append(pointObj);
     }
 
-    // 2. Configuration de la couleur [cite: 283]
+    //couleur paquée en rgba
     QJsonObject colorObj;
+
+    //pour la brush size et forme
+    QJsonObject brushObj;
+    brushObj["size"] = outil_actuel->getTailleCurseur();
+    QString shapeStr = "round"; // Forme par défaut
+
     if (outilbrosse* b = dynamic_cast<outilbrosse*>(outil_actuel)) {
+
+        brushObj["type"] = "brush";
+
         QColor c = b->getCouleur();
         colorObj["r"] = c.red();
         colorObj["g"] = c.green();
         colorObj["b"] = c.blue();
-        colorObj["a"] = c.alphaF();
-    } else {
-        colorObj["r"] = 0; colorObj["g"] = 0; colorObj["b"] = 0; colorObj["a"] = 0.0;
+        colorObj["a"] = c.alphaF(); // opacité
+
+
+        Qt::PenCapStyle cap = b->getShape();
+        if (cap == Qt::SquareCap) shapeStr = "square";
+        else if (cap == Qt::FlatCap) shapeStr = "flat";
+    } else if (outilgomme* e = dynamic_cast<outilgomme*>(outil_actuel)) {
+
+        brushObj["type"] = "eraser";
+
+        colorObj["r"] = 0; colorObj["g"] = 0; colorObj["b"] = 0; colorObj["a"] = 1.0;
+
+
+        EraserShape shape = e->getShape();
+        if (shape == EraserShape::Square) shapeStr = "square";
+        else if (shape == EraserShape::Line) shapeStr = "line";
+        else shapeStr = "circle";
+    }
+    else {
+        return ; //pas encore implémenté
     }
 
-    QJsonObject brushObj;
-    brushObj["shape"] = "round";
-    brushObj["size_m"] = static_cast<double>(outil_actuel->getTailleCurseur());
 
-    QVariantMap strokeData;
-    strokeData["points"] = pointsArray.toVariantList();
-    strokeData["color"] = colorObj.toVariantMap();
-    strokeData["brush"] = brushObj.toVariantMap();
 
-    m_wsClient->sendStroke("projectA", QString::number(couche_active->getId()), strokeData);
+    brushObj["shape"] = shapeStr; //on pack tout
+
+    //Le trait réunissant tout
+    QJsonObject strokePayload;
+    strokePayload["layerId"] = QString::number(couche_active->getId());
+    strokePayload["points"] = pointsArray;
+    strokePayload["color"] = colorObj;
+    strokePayload["brush"] = brushObj;
+
+    QJsonObject fullMessage;
+    fullMessage["type"] = "req.pixel.brush.stroke";
+    fullMessage["payload"] = strokePayload;
+
+    QJsonDocument doc(fullMessage); //transformer en Json
+    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
 }
 
-void MainWindow::receivePoints(const QVariantMap &payload) {
-    if (payload.isEmpty()) return;
+void MainWindow::receivePoints(const QVariantMap &strokeData) {
+    if (strokeData.isEmpty()) return;
 
-    QString layerIdStr = payload["layerId"].toString();
-    int targetLayerId = layerIdStr.toInt();
+    int targetLayerId = strokeData["layerId"].toString().toInt();
+    Couche* couche_cible = layer_manager.getLayer(targetLayerId);
+    if (!couche_cible) return;
 
-    QVariantMap bbox = payload["bbox"].toMap();
-    int x = bbox["x"].toInt();
-    int y = bbox["y"].toInt();
+    QVariantMap colorMap = strokeData["color"].toMap();
+    QColor brushColor(
+        colorMap["r"].toInt(),
+        colorMap["g"].toInt(),
+        colorMap["b"].toInt()
+        );
+    brushColor.setAlphaF(colorMap["a"].toDouble());
 
-    QString base64Data = payload["delta"].toString();
-    QByteArray binaryData = QByteArray::fromBase64(base64Data.toUtf8());
+    QVariantMap brushMap = strokeData["brush"].toMap();
+    QString brushType = brushMap["type"].toString();
 
-    QImage patch;
-    if (!patch.loadFromData(binaryData, "PNG")) {
-        return; // Échec du décodage
-    }
+    const QVariantList pointsList = strokeData["points"].toList();
+    if (pointsList.isEmpty()) return;
 
-    for (Couche* c : layer_manager.getLayers()) {
-        if (c->getId() == targetLayerId) {
-            QPainter painter(&c->getImage());
-            painter.drawImage(x, y, patch);
-            painter.end();
-            break;
+    QPen pen(brushColor, 1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+
+    for (const QVariant& ptVar : std::as_const(pointsList)) {
+        QVariantMap ptMap = ptVar.toMap();
+        QPoint pixel(ptMap["x"].toInt(), ptMap["y"].toInt());
+
+        if (brushType == "eraser") {
+            couche_cible->supprimer(pixel, pixel, 1.0f);
+        } else {
+            couche_cible->dessiner(pixel, pixel, pen);
         }
     }
+
+>>>>>>> linked-v2-completed
     update();
 }
 QPoint MainWindow::screenToWorld(const QPoint& p) {
     return (m_camera + p / m_zoom).toPoint();
+}
+
+
+void MainWindow::envoyerTraitEnCours() {
+    if (m_pointsTraitCourant.isEmpty()) return;
+
+    sendPoints(m_pointsTraitCourant);
+
+    m_pointsTraitCourant.clear();
 }
 
 void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
@@ -436,18 +521,42 @@ void MainWindow::centerOn(const QPointF& worldPos) {
     m_camera.setX(worldPos.x() - viewW / 2.0);
     m_camera.setY(worldPos.y() - viewH / 2.0);
 
-    // J'ai retiré les "if (m_camera.x() < 0)" exprès !
-    // La caméra a le droit d'être négative pour centrer une petite feuille sur un grand écran.
-
     update();
+}
+
+
+void MainWindow::setWs(QWebSocket *ws) {
+    if (m_ws == ws) return;
+
+    if (m_ws) {
+        m_ws->disconnect(this);
+    }
+
+    m_ws = ws;
+
+    if (m_ws) {
+        connect(m_ws, &QWebSocket::textMessageReceived, this, &MainWindow::onTextMessageReceived);
+    }
+
+    }
+
+void MainWindow::onTextMessageReceived(const QString &message) {
+    //transformer le texte reçu en un dictionnaire
+    QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
+    if (!doc.isObject()) return;
+
+    QVariantMap data = doc.toVariant().toMap();
+    QString type = data["type"].toString();
+    QVariantMap payload = data["payload"].toMap();
+
+    if (type == "evt.pixel.stroke.applied") {
+        receivePoints(payload);
+
+    }
 }
 
 void MainWindow::keyPressEvent(QKeyEvent *event)
 {
-    if (event->isAutoRepeat()) {
-        // Évite les répétitions si tu veux un contrôle discret
-        // Ou laisse-le pour un déplacement fluide
-    }
 
     double moveAmount = 50.0 / m_zoom;  // Le déplacement s'adapte au zoom
     QPointF delta(0, 0);
@@ -473,3 +582,4 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
     m_camera += delta;
     update();
 }
+

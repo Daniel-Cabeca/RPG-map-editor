@@ -21,6 +21,7 @@
 #include <boost/beast/websocket.hpp>
 #include <boost/asio/ip/tcp.hpp>
 
+
 namespace asio = boost::asio;
 namespace beast = boost::beast;
 namespace ws = beast::websocket;
@@ -183,6 +184,7 @@ public:
             std::cerr << "Failed to prepare statement: " << sqlite3_errmsg(db) << "\n";
             return;
         }
+
         sqlite3_bind_text (stmt, 1, project_id.c_str(),   -1, SQLITE_TRANSIENT);
         sqlite3_bind_text (stmt, 2, layer_id.c_str(),     -1, SQLITE_TRANSIENT);
         sqlite3_bind_text (stmt, 3, event_type.c_str(),   -1, SQLITE_TRANSIENT);
@@ -209,7 +211,9 @@ public:
             std::cerr << "Failed to prepare SELECT: " << sqlite3_errmsg(db) << "\n";
             return events;
         }
+
         sqlite3_bind_text (stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
+
         sqlite3_bind_int64(stmt, 2, after_seq);
 
         while (sqlite3_step(stmt) == SQLITE_ROW) {
@@ -376,21 +380,28 @@ static void send_to_session(const std::shared_ptr<Session>& s, const std::string
 }
 
 static std::unordered_map<std::string, std::unordered_set<ConnId>> g_rooms;
+<<<<<<< HEAD
 static std::unordered_map<ConnId, std::shared_ptr<Session>>        g_sessions;
+=======
+static std::unordered_map<ConnId, std::shared_ptr<Session>> g_sessions;
+>>>>>>> linked-v2-completed
 static std::mutex g_stateMutex;
 
 static void broadcast_to_room(const std::string& projectId, const std::string& msg, ConnId exceptId = 0) {
     std::vector<std::shared_ptr<Session>> targets;
+    
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
         auto it = g_rooms.find(projectId);
         if (it == g_rooms.end()) return;
+
         for (ConnId cid : it->second) {
             if (cid == exceptId) continue;
             auto sit = g_sessions.find(cid);
             if (sit != g_sessions.end()) targets.push_back(sit->second);
         }
     }
+
     for (auto& s : targets) send_to_session(s, msg);
 }
 
@@ -424,6 +435,7 @@ static std::shared_ptr<ProjectState> get_project_state(const std::string& projec
     ps->serverSeq = g_db->get_max_server_seq(projectId);
     g_projects[projectId] = ps;
     std::cout << "Restored project " << projectId << " with serverSeq=" << ps->serverSeq << "\n";
+    
     return ps;
 }
 
@@ -440,7 +452,6 @@ static void session_thread(std::shared_ptr<Session> session) {
         for (;;) {
             beast::flat_buffer buffer;
             beast::error_code  ec;
-
             session->wss.read(buffer, ec);
             if (ec == ws::error::closed) {
                 std::cout << "Client closed cleanly (connId=" << session->id << ")\n";
@@ -652,6 +663,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 // PIXEL BRUSH STROKE
                 // ----------------------------------------------------------------
+
                 if (type == "req.pixel.brush.stroke") {
                     std::string projectId;
                     {

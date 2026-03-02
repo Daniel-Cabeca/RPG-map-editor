@@ -20,6 +20,12 @@ public:
     float getTailleCurseur() const override { return taille_curseur; }
     void setTailleCurseur(float newTailleCurseur) override;
 
+<<<<<<< HEAD
+=======
+    Qt::PenCapStyle getShape() const;
+    void setShape(const Qt::PenCapStyle &newCapStyle);
+
+>>>>>>> linked-v2-completed
 private:
     QColor couleur = Qt::black;
     Qt::PenCapStyle capStyle = Qt::RoundCap;

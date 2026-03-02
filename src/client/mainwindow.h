@@ -4,19 +4,19 @@
 #include <QMainWindow>
 #include <QMouseEvent>
 #include <QListWidget>
-#include <QWebSocket>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QWheelEvent>
 #include <cmath>
+#include <QTimer>
 #include "layermanager.h"
-#include "WsClient.h"
 
 
 #include "layermanager.h"
 #include "toolmanager.h"
 #include <QVBoxLayout>
+#include <QWebSocket>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -38,11 +38,9 @@ public:
     void sendPoints(const QVector<QPoint>& points);
     void receivePoints(const QVariantMap& payload);
 
-    QWebSocket *webSocket() const;
-    void setWebSocket(QWebSocket *newWebSocket);
-
     double getZoom() const { return m_zoom; }
     QPointF getCamera() const { return m_camera; }
+
     int getMapWidth() const { return 1500; }
     int getMapHeight() const { return 1500; }
 
@@ -50,6 +48,10 @@ public:
 
     int getOffsetX() const { return m_offsetX; }
     int getOffsetY() const { return m_offsetY; }
+
+
+    QWebSocket* getWs() const { return m_ws; }
+    void setWs(QWebSocket* ws);
 
 private:
     Ui::MainWindow *ui;
@@ -59,15 +61,21 @@ private:
     QRect calculateBoundingRect(const QVector<QPoint>& points);
 
     int m_requestCounter = 0;
-    WsClient *m_wsClient;
+
+    QWebSocket* m_ws;
 
     double m_zoom = 1.0;
     QPointF m_camera{0, 0};
+
     QPoint screenToWorld(const QPoint& p);
     void applyZoomAt(const QPoint& screenPos, double zoomFactor);
 
     int m_offsetX = 310;
     int m_offsetY = 60;
+
+
+    QVector<QPoint> m_pointsTraitCourant;
+    QTimer* m_timerReseau;
 
 protected:
     // ===== Event ======
@@ -76,6 +84,7 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private slots:
     // ===== OUTILS =====
@@ -89,6 +98,11 @@ private slots:
     void onRemoveLayer();
     void onLayerClicked(QListWidgetItem* item);
     void onLayerVisibilityChanged(QListWidgetItem* item);
+
+    // ===== Synchro =====
+    void onTextMessageReceived(const QString &message);
+    void envoyerTraitEnCours();
 };
 
 #endif // MAINWINDOW_H
+

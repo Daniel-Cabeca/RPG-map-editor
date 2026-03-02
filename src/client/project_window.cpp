@@ -10,6 +10,8 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QAction>
+#include <QUrl>
 
 #include "gestion_projets_basiques.hpp"
 #include "mainwindow.h"
@@ -39,6 +41,11 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 {
     repo->sendRequest_projectlist();                                                //refresh la liste
     ui->setupUi(this);
+
+    // Action de déconnexion dans la barre de menu
+    auto* logoutAction = new QAction(tr("Déconnexion"), this);
+    ui->menubar->addAction(logoutAction);
+    connect(logoutAction, &QAction::triggered, this, &GestionProjets::onLogoutTriggered);
 
     connect(repo.get(), &ProjectRepository::networkError, this, [this](const QString& msg){QMessageBox::warning(this, "Erreur", msg);});    //gestion d'erreur
     connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived);
@@ -189,5 +196,23 @@ void GestionProjets::on_btn_pdelete_clicked()
 
     
     repo->sendRequest_delete(id);
+}
+
+void GestionProjets::onLogoutTriggered()
+{
+    // Reset côté serveur: on ferme la session WS puis on rouvre la connexion pour l'écran d'auth
+    if (m_webSocket) {
+        if (m_webSocket->state() == QAbstractSocket::ConnectedState) {
+            m_webSocket->close();
+        }
+        m_webSocket->open(QUrl("ws://127.0.0.1:9002"));
+    }
+
+    // Ré-afficher la fenêtre d'authentification (parent = AuthMenu)
+    if (QWidget* p = parentWidget()) {
+        p->show();
+    }
+
+    close();
 }
 

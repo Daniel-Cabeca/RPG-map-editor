@@ -614,6 +614,18 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
     QPointF delta(0, 0);
 
     switch (event->key()) {
+        case Qt::Key_Up:
+            delta.setY(-moveAmount);
+            break;
+        case Qt::Key_Down:
+            delta.setY(+moveAmount);
+            break;
+        case Qt::Key_Left:
+            delta.setX(-moveAmount);
+            break;
+        case Qt::Key_Right:
+            delta.setX(+moveAmount);
+            break;
         case Qt::Key_Z:  // Haut (AZERTY: Z)
             delta.setY(-moveAmount);
             break;

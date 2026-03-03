@@ -8,6 +8,7 @@
 #include <QAction>
 #include <QVector>
 #include <QKeyEvent>
+#include <QtGlobal>
 
 
 int REFRESH_RATE = 50; //refresh rate de la synchronisation en ms
@@ -127,15 +128,18 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
                 if (worldPos.x() >= 0 && worldPos.x() < 1500 && worldPos.y() >= 0 && worldPos.y() < 1500) {
 
                     m_pointsTraitCourant.clear();
+                    m_hasSentChunkDuringCurrentStroke = false;
 
                     m_timerReseau->start();
 
                     currentTool->setDernierePosition(worldPos);
 
-                    QVector<QPoint> pts = currentTool->appliquer(worldPos, *couche_active);
+                    // Dessin local immédiat (pour feedback visuel)
+                    currentTool->appliquer(worldPos, *couche_active);
 
-                    m_pointsTraitCourant.append(pts);
-                    
+                    // On stocke la trajectoire (pas les pixels modifiés)
+                    m_pointsTraitCourant.append(worldPos);
+
                     update();
                 }
             }
@@ -159,9 +163,12 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
 
                 if (worldPos.x() >= 0 && worldPos.x() < 1500 && worldPos.y() >= 0 && worldPos.y() < 1500) {
 
-                    QVector<QPoint> pts = currentTool->appliquer(worldPos, *activeLayer);
+                    currentTool->appliquer(worldPos, *activeLayer);
 
-                    m_pointsTraitCourant.append(pts);
+                    // On stocke uniquement la trajectoire de la souris
+                    if (m_pointsTraitCourant.isEmpty() || m_pointsTraitCourant.last() != worldPos) {
+                        m_pointsTraitCourant.append(worldPos);
+                    }
 
                     update();
                 }
@@ -176,11 +183,19 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 
         m_timerReseau->stop();
 
-        //Envoyer la toute fin du trait
-        if (!m_pointsTraitCourant.isEmpty()) {
+        // Envoi final :
+        // - si aucun chunk n'a été envoyé -> on envoie même un seul point (clic simple)
+        // - si des chunks ont déjà été envoyés -> on envoie seulement s'il reste >= 2 points
+        bool shouldSendFinal =
+            (!m_pointsTraitCourant.isEmpty() && !m_hasSentChunkDuringCurrentStroke) ||
+            (m_pointsTraitCourant.size() >= 2);
+
+        if (shouldSendFinal) {
             sendPoints(m_pointsTraitCourant);
-            m_pointsTraitCourant.clear();
         }
+
+        m_pointsTraitCourant.clear();
+        m_hasSentChunkDuringCurrentStroke = false;
     }
 }
 
@@ -434,7 +449,16 @@ void MainWindow::sendPoints(const QVector<QPoint>& points) {
     m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
 }
 
-void MainWindow::receivePoints(const QVariantMap &strokeData) {
+void MainWindow::receivePoints(const QVariantMap &rawPayload) {
+    if (rawPayload.isEmpty()) return;
+
+    // Cas 1 (live): payload = { ..., stroke: {...} }
+    // Cas 2 (history): payload = {...stroke...}
+    QVariantMap strokeData = rawPayload;
+    if (strokeData.contains("stroke") && strokeData["stroke"].canConvert<QVariantMap>()) {
+        strokeData = strokeData["stroke"].toMap();
+    }
+
     if (strokeData.isEmpty()) return;
 
     int targetLayerId = strokeData["layerId"].toString().toInt();
@@ -446,26 +470,45 @@ void MainWindow::receivePoints(const QVariantMap &strokeData) {
         colorMap["r"].toInt(),
         colorMap["g"].toInt(),
         colorMap["b"].toInt()
-        );
-    brushColor.setAlphaF(colorMap["a"].toDouble());
+    );
+    double alpha = colorMap.value("a", 1.0).toDouble();
+    alpha = qBound(0.0, alpha, 1.0);
+    brushColor.setAlphaF(alpha);
 
     QVariantMap brushMap = strokeData["brush"].toMap();
     QString brushType = brushMap["type"].toString();
+    int brushSize = qMax(1, static_cast<int>(brushMap.value("size", 1.0).toDouble()));
+    QString shapeStr = brushMap.value("shape", QString("round")).toString();
 
     const QVariantList pointsList = strokeData["points"].toList();
     if (pointsList.isEmpty()) return;
 
-    QPen pen(brushColor, 1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    // Préparer le stylo (si brosse)
+    QPen pen(brushColor);
+    pen.setWidth(brushSize);
+    pen.setJoinStyle(Qt::RoundJoin);
 
-    for (const QVariant& ptVar : std::as_const(pointsList)) {
+    if (shapeStr == "square") pen.setCapStyle(Qt::SquareCap);
+    else if (shapeStr == "flat") pen.setCapStyle(Qt::FlatCap);
+    else pen.setCapStyle(Qt::RoundCap);
+
+    bool hasPrev = false;
+    QPoint prev;
+
+    for (const QVariant& ptVar : pointsList) {
         QVariantMap ptMap = ptVar.toMap();
-        QPoint pixel(ptMap["x"].toInt(), ptMap["y"].toInt());
+        QPoint p(ptMap["x"].toInt(), ptMap["y"].toInt());
+
+        QPoint p0 = hasPrev ? prev : p;
 
         if (brushType == "eraser") {
-            couche_cible->supprimer(pixel, pixel, 1.0f);
+            couche_cible->supprimer(p0, p, static_cast<float>(brushSize));
         } else {
-            couche_cible->dessiner(pixel, pixel, pen);
+            couche_cible->dessiner(p0, p, pen);
         }
+
+        prev = p;
+        hasPrev = true;
     }
 
     update();
@@ -477,11 +520,16 @@ QPoint MainWindow::screenToWorld(const QPoint& p) {
 
 
 void MainWindow::envoyerTraitEnCours() {
-    if (m_pointsTraitCourant.isEmpty()) return;
+    // Pour le streaming, il faut au moins 2 points pour former un segment
+    if (m_pointsTraitCourant.size() < 2) return;
 
     sendPoints(m_pointsTraitCourant);
+    m_hasSentChunkDuringCurrentStroke = true;
 
+    // On garde le dernier point pour raccorder le chunk suivant
+    QPoint last = m_pointsTraitCourant.last();
     m_pointsTraitCourant.clear();
+    m_pointsTraitCourant.append(last);
 }
 
 void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
@@ -550,8 +598,12 @@ void MainWindow::onTextMessageReceived(const QString &message) {
     QVariantMap payload = data["payload"].toMap();
 
     if (type == "evt.pixel.stroke.applied") {
+        // payload contient { projectId, serverSeq, fromConnId, userId, stroke }
         receivePoints(payload);
-
+    }
+    else if (type == "pixel.brush.stroke") {
+    // historique renvoyé au join : payload est directement le stroke
+    receivePoints(payload);
     }
 }
 

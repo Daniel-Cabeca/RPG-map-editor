@@ -62,7 +62,7 @@ private:
 
     int m_requestCounter = 0;
 
-    QWebSocket* m_ws;
+    QWebSocket* m_ws = nullptr;
 
     double m_zoom = 1.0;
     QPointF m_camera{0, 0};
@@ -76,6 +76,7 @@ private:
 
     QVector<QPoint> m_pointsTraitCourant;
     QTimer* m_timerReseau;
+    bool m_hasSentChunkDuringCurrentStroke = false;
 
 protected:
     // ===== Event ======

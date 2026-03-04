@@ -38,8 +38,8 @@ static QListWidget* findProjectsList(QWidget* root)
 GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
-    , repo(std::make_unique<ProjectRepository>(m_webSocket, this))
     , m_webSocket(webSocket)
+    , repo(std::make_unique<ProjectRepository>(m_webSocket, this))
     , m_userId(userId) 
 {
     repo->sendRequest_projectlist();                                                //refresh la liste

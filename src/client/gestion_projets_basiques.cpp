@@ -100,7 +100,8 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // CREATE OK
     if (type == "res.project.create_ok") {
 
-        const int projectId = payload.contains("projectId");
+        int projectId = payload.value("projectId").toInt(-1);
+        if (projectId < 0) { emit networkError("create_ok sans projectId"); return; }
         payload.value("projectId").toInt();                                       
 
         emit projectCreated(projectId);                                                 // signal 
@@ -147,7 +148,8 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // DELETE OK
     if (type == "res.project.deleted") {
         const int state = payload.value("success_state").toInt(0);
-        const bool success = (state == 1);
+        bool success = payload.value("success_state").toBool(false);
+        emit projectDeleted(success);
 
         qDebug() << "Parsed delete success =" << success;
 

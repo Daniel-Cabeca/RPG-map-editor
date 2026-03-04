@@ -19,6 +19,27 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
 
+    // Raccourcis pour faire marcher flèches directionnelles et ZQSD
+    auto addMoveShortcut = [&](int key, const QPointF& d){
+    auto* act = new QAction(this);
+    act->setShortcut(QKeySequence(key));
+    act->setShortcutContext(Qt::ApplicationShortcut);
+    this->addAction(act);
+    connect(act, &QAction::triggered, this, [this, d]{
+        m_camera += d * (50.0 / m_zoom);
+        update();
+    });
+    };
+
+    addMoveShortcut(Qt::Key_Left,  QPointF(-1, 0));
+    addMoveShortcut(Qt::Key_Right, QPointF(+1, 0));
+    addMoveShortcut(Qt::Key_Up,    QPointF(0, -1));
+    addMoveShortcut(Qt::Key_Down,  QPointF(0, +1));
+    addMoveShortcut(Qt::Key_Z,     QPointF(0, -1));
+    addMoveShortcut(Qt::Key_S,     QPointF(0, +1));
+    addMoveShortcut(Qt::Key_Q,     QPointF(-1, 0));
+    addMoveShortcut(Qt::Key_D,     QPointF(+1, 0));
+
     // Revenir au menu des projets.
     auto* backAction = new QAction(QStringLiteral("← Projets"), this);
     ui->menubar->addAction(backAction);

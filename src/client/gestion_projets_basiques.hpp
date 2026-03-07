@@ -28,6 +28,7 @@ class ProjectRepository : public QObject  {
         void projectListReceived(const std::vector<ProjectMetaData>& list);
         void projectDeleted(bool success);
         void projectOpened(ProjectId id);
+        void projectRenamed(bool success);
 
     private:
         std::string data_repository_path;                                                  // on s'attende a avoir un repertoire connu par le serveur
@@ -53,6 +54,9 @@ class ProjectRepository : public QObject  {
 
         /* Envoie requete de liste des projets au serveur */
         void sendRequest_projectlist();
+
+        // Envoie la requete de modification de nom d'un projet
+        void sendRequest_rename(const ProjectId projectId, const std::string& new_name);
 
         /* Traitement des messages recus */
         void onTextMessageReceived(QString message);

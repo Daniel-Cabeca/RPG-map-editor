@@ -10,13 +10,15 @@
 #include <QWheelEvent>
 #include <cmath>
 #include <QTimer>
-#include "layermanager.h"
+#include <QVBoxLayout>
+#include <QWebSocket>
+#include <QCursor>
+#include <QEvent>
 
 
 #include "layermanager.h"
 #include "toolmanager.h"
-#include <QVBoxLayout>
-#include <QWebSocket>
+
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -78,6 +80,11 @@ private:
     QTimer* m_timerReseau;
     bool m_hasSentChunkDuringCurrentStroke = false;
 
+    QCursor m_mapCursor;
+
+    bool isInMapViewport(const QPoint& pos) const;
+    void refreshCursorForPosition(const QPoint& pos);
+
 protected:
     // ===== Event ======
     void mouseMoveEvent(QMouseEvent *event) override;
@@ -86,6 +93,7 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void leaveEvent(QEvent *event) override;
 
 private slots:
     // ===== OUTILS =====

@@ -19,6 +19,24 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
 
+    const QList<QWidget*> widgetsUI = {
+    ui->layerPanel,
+    ui->layerList,
+    ui->btn_addLayer,
+    ui->btn_removeLayer,
+    ui->minimapContainer,
+    ui->btn_brosse,
+    ui->btn_gomme,
+    ui->btn_couleur,
+    ui->sliderTaille,
+    ui->menubar,
+    ui->statusbar
+    };
+
+    for (QWidget* w : widgetsUI) {
+        if (w) w->setCursor(Qt::ArrowCursor);
+    }
+
     // Raccourcis pour faire marcher flèches directionnelles et ZQSD
     auto addMoveShortcut = [&](int key, const QPointF& d){
     auto* act = new QAction(this);
@@ -103,7 +121,8 @@ void MainWindow::update_curseur() {
     painter.drawEllipse(0, 0, d + 2, d + 2);
     painter.end();
 
-    this->setCursor(QCursor(pixmap, (d + 4) / 2, (d + 4) / 2));
+    m_mapCursor = QCursor(pixmap, (d + 4) / 2, (d + 4) / 2);
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
 MainWindow::~MainWindow()
@@ -169,6 +188,8 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
 }
 
 void MainWindow::mouseMoveEvent(QMouseEvent *event) {
+    refreshCursorForPosition(event->pos());
+    
     if (event->buttons() & Qt::LeftButton) {
         outil* currentTool = toolManager.getActiveTool();
         Couche* activeLayer = layer_manager.getActiveLayer();
@@ -566,19 +587,22 @@ void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
 }
 
 void MainWindow::wheelEvent(QWheelEvent *event) {
-    int offsetX = m_offsetX;
-    int offsetY = m_offsetY;
+    QPoint mousePos = event->position().toPoint();
 
-    // Si la souris est sur les menus, on ignore le zoom de la carte
-    if (event->position().x() < offsetX || event->position().y() < offsetY) return;
+    if (!isInMapViewport(mousePos)) {
+        event->ignore();
+        return;
+    }
 
-    QPoint posSurViewport = event->position().toPoint() - QPoint(offsetX, offsetY);
+    QPoint posSurViewport = event->position().toPoint() - QPoint(m_offsetX, m_offsetY);
 
     double steps = event->angleDelta().y() / 120.0;
     double factor = std::pow(1.15, steps);
 
     applyZoomAt(posSurViewport, factor);
+    event->accept();
 }
+
 void MainWindow::centerOn(const QPointF& worldPos) {
 
     int offsetX = m_offsetX;
@@ -666,5 +690,23 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
 
     m_camera += delta;
     update();
+}
+
+bool MainWindow::isInMapViewport(const QPoint& pos) const {
+    QRect viewport(m_offsetX, m_offsetY, width() - m_offsetX, height() - m_offsetY);
+    return viewport.contains(pos);
+}
+
+void MainWindow::refreshCursorForPosition(const QPoint& pos) {
+    if (isInMapViewport(pos)) {
+        setCursor(m_mapCursor);
+    } else {
+        unsetCursor();
+    }
+}
+
+void MainWindow::leaveEvent(QEvent *event) {
+    unsetCursor();
+    QMainWindow::leaveEvent(event);
 }
 

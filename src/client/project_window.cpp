@@ -147,7 +147,7 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
                 new QTableWidgetItem(QString::number(p.id)));
 
             table->setItem(row, 1,
-                new QTableWidgetItem(QString::number(p.id)));
+                new QTableWidgetItem(QString::fromStdString(p.name)));
         }
 
         table->resizeColumnsToContents();
@@ -165,14 +165,13 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
 
             // on stocke toujours l'id caché
             item->setData(Qt::UserRole, p.id);
-
             list->addItem(item);
         }
     }
-
-    if (projects.empty()) {
-        QMessageBox::information(this, "Liste", "Aucun projet trouvé.");
-    }
+    // --- PAS NÉCESSAIRE ---
+    // if (projects.empty()) {
+    //     QMessageBox::information(this, "Liste", "Aucun projet trouvé.");
+    // }
 }
 
 

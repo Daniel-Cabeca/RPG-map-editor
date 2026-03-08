@@ -14,6 +14,7 @@
 #include <QWebSocket>
 #include <QCursor>
 #include <QEvent>
+#include <QEnterEvent>
 
 
 #include "layermanager.h"
@@ -71,6 +72,7 @@ private:
 
     QPoint screenToWorld(const QPoint& p);
     void applyZoomAt(const QPoint& screenPos, double zoomFactor);
+    void enableMouseTrackingRecursively(QWidget* widget);
 
     int m_offsetX = 310;
     int m_offsetY = 60;
@@ -94,6 +96,7 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void leaveEvent(QEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
 
 private slots:
     // ===== OUTILS =====

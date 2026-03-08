@@ -66,6 +66,10 @@ MainWindow::MainWindow(QWidget *parent)
     this->setWindowTitle("RPG Layer Editor - Paint App");
     this->setMouseTracking(true);
 
+    if (centralWidget()) {
+        enableMouseTrackingRecursively(centralWidget());
+    }
+
     update_curseur();
 
     Minimap* minimap = new Minimap(&layer_manager, this);
@@ -101,8 +105,17 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_timerReseau, &QTimer::timeout, this, &MainWindow::envoyerTraitEnCours);
 
     updateLayerDisplay();
+}
 
+void MainWindow::enableMouseTrackingRecursively(QWidget* widget) {
+    if (!widget) return;
 
+    widget->setMouseTracking(true);
+
+    const auto children = widget->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
+    for (QWidget* child : children) {
+        enableMouseTrackingRecursively(child);
+    }
 }
 
 void MainWindow::update_curseur() {
@@ -238,6 +251,8 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 
         m_pointsTraitCourant.clear();
         m_hasSentChunkDuringCurrentStroke = false;
+
+        refreshCursorForPosition(event->pos());
     }
 }
 
@@ -698,11 +713,16 @@ bool MainWindow::isInMapViewport(const QPoint& pos) const {
 }
 
 void MainWindow::refreshCursorForPosition(const QPoint& pos) {
-    if (isInMapViewport(pos)) {
+    if (isInMapViewport(pos) && !m_mapCursor.pixmap().isNull()) {
         setCursor(m_mapCursor);
     } else {
         unsetCursor();
     }
+}
+
+void MainWindow::enterEvent(QEnterEvent *event) {
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+    QMainWindow::enterEvent(event);
 }
 
 void MainWindow::leaveEvent(QEvent *event) {

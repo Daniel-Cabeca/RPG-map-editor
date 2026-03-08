@@ -51,5 +51,11 @@ all: server client
 
 # ── Nettoie les fichiers générés ──────────────────────────────────────────────
 clean:
-	@rm -rf $(BUILD_DIR)/server $(BUILD_DIR)/client
+	@rm -rf \
+		$(BUILD_DIR)/server \
+		$(BUILD_DIR)/client \
+		$(BUILD_DIR)/test \
+		$(BUILD_DIR)/CMakeCache.txt \
+		$(BUILD_DIR)/CMakeFiles \
+		$(BUILD_DIR)/.cmake
 	@echo "==> Nettoyé."

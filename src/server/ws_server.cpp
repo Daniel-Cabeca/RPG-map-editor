@@ -68,7 +68,7 @@ static std::string hash_password(const std::string& password) {
     return oss.str();
 }
 
-// Username : 3–15 chars, alphanumérique + underscore, insensible à la casse
+// Username : 3-15 chars, alphanumérique + underscore, insensible à la casse
 static bool validate_username(const std::string& username) {
     if (username.size() < 3 || username.size() > 15) return false;
     for (char c : username) {
@@ -136,7 +136,6 @@ public:
 
     void init_tables() {
         std::lock_guard<std::mutex> lock(db_mutex);
-        // Chaque CREATE séparé pour garantir l'exécution complète
         exec_sql(
             "CREATE TABLE IF NOT EXISTS users ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -270,7 +269,7 @@ public:
         int result = -1;
         int rc = sqlite3_step(stmt);
         if      (rc == SQLITE_DONE)       result = (int)sqlite3_last_insert_rowid(db);
-        else if (rc == SQLITE_CONSTRAINT) result = -2; // username déjà pris
+        else if (rc == SQLITE_CONSTRAINT) result = -2;
         sqlite3_finalize(stmt);
         return result;
     }
@@ -345,18 +344,15 @@ public:
         return (rc == SQLITE_DONE);
     }
 
-    bool rename_project(int id,const std::string& new_name){
+    bool rename_project(int id, const std::string& new_name) {
         std::lock_guard<std::mutex> lock(db_mutex);
         const char* sql = "UPDATE projects SET name = ? WHERE id = ?;";
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
-        
-        sqlite3_bind_text(stmt,1,new_name.c_str(),-1,SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 1, new_name.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(stmt, 2, id);
-
         int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
-        
         return (rc == SQLITE_DONE);
     }
 };
@@ -374,7 +370,6 @@ struct Session : std::enable_shared_from_this<Session> {
     std::mutex writeMutex;
     ws::stream<tcp::socket> wss;
 
-    // État d'authentification — false par défaut à la connexion
     bool isAuthenticated = false;
     int  userId   = -1;
     std::string username;
@@ -528,7 +523,6 @@ static void session_thread(std::shared_ptr<Session> session) {
                     std::string user = payload.value("username", "");
                     std::string pass = payload.value("password", "");
 
-                    // Validation de format avant même d'interroger la DB
                     if (!validate_username(user) || !validate_password(pass)) {
                         send_to_session(session, make_message("err.auth",
                             json{ {"code","ERR_AUTH_FAILED"},
@@ -552,7 +546,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
                 // ----------------------------------------------------------------
-                // VÉRIFICATION AUTH — toutes les opérations suivantes l'exigent
+                // VERIFICATION AUTH — toutes les operations suivantes l'exigent
                 // ----------------------------------------------------------------
                 if (!session->isAuthenticated) {
                     send_to_session(session, make_message("err.operation_failed",
@@ -614,10 +608,13 @@ static void session_thread(std::shared_ptr<Session> session) {
                     continue;
                 }
 
+                // ----------------------------------------------------------------
+                // RENAME PROJECT
+                // ----------------------------------------------------------------
                 if (type == "req.project.rename") {
                     std::string name = payload.value("name", "");
                     int projectId    = payload["projectId"].get<int>();
-                    bool ok = g_db->rename_project(projectId,name);
+                    bool ok = g_db->rename_project(projectId, name);
                     if (ok) {
                         send_to_session(session, make_message("res.project.renamed",
                             json{ {"success_state", true} }, reqId));
@@ -627,7 +624,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     }
                     continue;
                 }
-                
+
                 // ----------------------------------------------------------------
                 // JOIN PROJECT
                 // ----------------------------------------------------------------
@@ -649,7 +646,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         g_rooms[projectId].insert(session->id);
                     }
 
-                    auto ps = get_project_state(projectId);
+                    auto ps      = get_project_state(projectId);
                     auto history = g_db->load_events(projectId);
 
                     send_to_session(session, make_message("res.project.join_ok",
@@ -679,6 +676,61 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
                 // ----------------------------------------------------------------
+                // CREATE LAYER  <-- NOUVEAU HANDLER
+                // ----------------------------------------------------------------
+                if (type == "req.layer.create") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    std::string name    = payload.value("name", "");
+
+                    if (layerId.empty()) {
+                        send_to_session(session, make_message("err.layer",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","layerId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string   timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    g_db->save_event(projectId, layerId, "layer.create", payload.dump(), seq, timestamp);
+
+                    // Notifier les autres clients du projet en temps réel
+                    broadcast_to_room(projectId, make_message("evt.layer.created",
+                        json{ {"projectId", projectId},
+                              {"layerId",   layerId},
+                              {"name",      name},
+                              {"userId",    session->userId},
+                              {"username",  session->username} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.layer.created",
+                        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+
+                    std::cout << "Layer created (layerId=" << layerId
+                              << ") project=" << projectId << "\n";
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
                 // PIXEL BRUSH STROKE
                 // ----------------------------------------------------------------
                 if (type == "req.pixel.brush.stroke") {
@@ -690,7 +742,7 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     if (projectId.empty()) {
                         send_to_session(session, make_message("err.operation_failed",
-                            json{ {"code","ERR_UNAUTHORIZED"},
+                            json{ {"code","ERR_NO_PROJECT"},
                                   {"message","Rejoignez un projet d'abord"} }, reqId));
                         continue;
                     }
@@ -742,7 +794,7 @@ static void session_thread(std::shared_ptr<Session> session) {
         std::cerr << "Session exception (connId=" << session->id << "): " << e.what() << "\n";
     }
 
-    // ---- Nettoyage à la déconnexion ----
+    // ---- Nettoyage a la deconnexion ----
     std::string leftProject;
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);

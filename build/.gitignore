@@ -1,0 +1,18 @@
+# Build directories
+build/
+server/
+client/
+
+# Compiled Object files and libraries
+*.o
+*.a
+*.so
+*.out
+
+# Specific executables from your Makefile
+ws_server
+main
+
+# IDE settings
+.vscode/
+.DS_Store

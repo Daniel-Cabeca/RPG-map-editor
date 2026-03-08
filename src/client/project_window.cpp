@@ -93,7 +93,21 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
         this->hide();
         mainWindow->show();                                             //Ouvre une nouvelle fenêtre
-});
+    });
+
+    
+    connect(repo.get(), &ProjectRepository::projectRenamed,
+        this, [this](bool success){
+            if (!success) {
+            QMessageBox::warning(this, "Renommage", "Renommage échoué.");
+            return;
+            }
+            
+            //Refresh depuis le serveur
+            repo->sendRequest_projectlist();                                                    
+            QMessageBox::information(this, "Renommage", "Projet renommé !");                
+        }
+    );
 
 }
 

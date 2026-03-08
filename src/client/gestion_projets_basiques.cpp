@@ -73,6 +73,18 @@ void ProjectRepository::sendRequest_projectlist() {
     sendRequest("req.project.list",QJsonObject{});                                  //payload vide                                  
 }
 
+// Envoie la requete de modification de nom d'un projet
+void ProjectRepository::sendRequest_rename(const ProjectId projectId, const std::string& new_name){
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+    return;
+    }
+    QJsonObject payload;
+    payload["name"] = QString::fromStdString(new_name);
+    payload["projectId"] = projectId;
+    sendRequest("req.project.rename",payload);
+}
+
 /* Recois la reponse du serveur */
 void ProjectRepository::onTextMessageReceived(QString message) {
 
@@ -164,6 +176,13 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         ProjectId id = payload.value("projectId").toInt();                                      // serv envoie id
         emit projectOpened(id);                                                                  // signal 
         return;
+    }
+
+
+    // RENAME OK
+    if (type == "res.project.renamed"){
+        bool success = payload.value("success_state").toBool(false);
+        emit projectRenamed(success);
     }
 
 }

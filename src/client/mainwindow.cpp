@@ -192,8 +192,8 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
 
                     // On stocke la trajectoire (pas les pixels modifiés)
                     m_pointsTraitCourant.append(worldPos);
-
-                    update();
+                    int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+                    update(strokeDirtyRect(worldPos, worldPos, brushSize));
                 }
             }
         }
@@ -217,7 +217,7 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
                 QPoint worldPos = screenToWorld(posSurViewport);
 
                 if (worldPos.x() >= 0 && worldPos.x() < 1500 && worldPos.y() >= 0 && worldPos.y() < 1500) {
-
+                    QPoint prevWorld = m_pointsTraitCourant.isEmpty() ? worldPos : m_pointsTraitCourant.last();
                     currentTool->appliquer(worldPos, *activeLayer);
 
                     // On stocke uniquement la trajectoire de la souris
@@ -225,7 +225,8 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
                         m_pointsTraitCourant.append(worldPos);
                     }
 
-                    update();
+                    int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+                    update(strokeDirtyRect(prevWorld, worldPos, brushSize));
                 }
             }
         }
@@ -267,6 +268,8 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 
     // 2. Le Viewport
     QRectF viewport(offsetX, offsetY, width() - offsetX, height() - offsetY);
+    QRect exposed = event->rect().intersected(viewport.toRect());
+    if (exposed.isEmpty()) return;
     painter.fillRect(viewport, QColor("#1c1e21"));
 
     painter.setClipRect(viewport);
@@ -276,7 +279,19 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     painter.scale(m_zoom, m_zoom);
     painter.translate(-m_camera);
 
+    QRectF exposedWorld(
+    m_camera.x() + (exposed.x() - offsetX) / m_zoom,
+    m_camera.y() + (exposed.y() - offsetY) / m_zoom,
+    exposed.width() / m_zoom,
+    exposed.height() / m_zoom
+    );
+
     QRectF documentRect(0, 0, 1500, 1500);
+    QRectF clippedWorld = exposedWorld.intersected(documentRect);
+    if (clippedWorld.isEmpty()) {
+        painter.restore();
+        return;
+    }
 
     // Génération d'un motif de damier
     static QPixmap checker(32, 32);
@@ -289,12 +304,12 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         pC.end();
         checkerInit = true;
     }
-    painter.fillRect(documentRect, QBrush(checker));
+    painter.fillRect(clippedWorld, QBrush(checker));
 
     // 4. On dessine tes calques
     for (Couche* couche : layer_manager.getLayers()) {
         if (couche && couche->isVisible()) {
-            painter.drawImage(0, 0, couche->getImage());
+            painter.drawImage(clippedWorld, couche->getImage(), clippedWorld);
         }
     }
 
@@ -728,5 +743,25 @@ void MainWindow::enterEvent(QEnterEvent *event) {
 void MainWindow::leaveEvent(QEvent *event) {
     unsetCursor();
     QMainWindow::leaveEvent(event);
+}
+
+QRect MainWindow::worldRectToScreenRect(const QRect& worldRect, int paddingPx) const
+{
+    QRectF screen(
+        m_offsetX + (worldRect.x() - m_camera.x()) * m_zoom,
+        m_offsetY + (worldRect.y() - m_camera.y()) * m_zoom,
+        worldRect.width() * m_zoom,
+        worldRect.height() * m_zoom
+    );
+
+    return screen.toAlignedRect().adjusted(-paddingPx, -paddingPx, paddingPx, paddingPx);
+}
+
+QRect MainWindow::strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const
+{
+    QRect worldRect = QRect(a, b).normalized();
+    int pad = brushSize + 4;
+    worldRect.adjust(-pad, -pad, pad, pad);
+    return worldRectToScreenRect(worldRect, 2);
 }
 

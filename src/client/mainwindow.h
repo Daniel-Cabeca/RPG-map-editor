@@ -87,6 +87,9 @@ private:
     bool isInMapViewport(const QPoint& pos) const;
     void refreshCursorForPosition(const QPoint& pos);
 
+    QRect worldRectToScreenRect(const QRect& worldRect, int paddingPx = 0) const;
+    QRect strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const;
+
 protected:
     // ===== Event ======
     void mouseMoveEvent(QMouseEvent *event) override;

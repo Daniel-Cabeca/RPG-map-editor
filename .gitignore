@@ -15,3 +15,5 @@
 # Qt Creator
 *.user
 *.user.*
+
+.vscode/

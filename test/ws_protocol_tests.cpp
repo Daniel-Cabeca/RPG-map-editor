@@ -44,8 +44,12 @@ static json send_request(ws::stream<tcp::socket>& sock, int reqId, const std::st
 }
 
 static std::string unique_suffix() {
-    auto now = std::chrono::high_resolution_clock::now().time_since_epoch().count();
-    return std::to_string((long long)now) + "_" + std::to_string(std::rand());
+    auto now = static_cast<unsigned long long>(
+        std::chrono::high_resolution_clock::now().time_since_epoch().count()
+    );
+
+    // suffixe court, alphanumérique, pour rester sous la limite de 15 caractères
+    return std::to_string(now % 1000000ULL) + std::to_string(std::rand() % 1000);
 }
 
 int main() {
@@ -65,7 +69,7 @@ int main() {
     sock.handshake(host + ":" + port, "/");
 
     int reqId = 1;
-    const std::string user = "test_" + unique_suffix();
+    const std::string user = "u_" + unique_suffix();
     const std::string pass = "pass_" + unique_suffix(); // >= 4 chars
 
     // SIGNUP (ok ou username déjà pris -> accepté)
@@ -73,7 +77,7 @@ int main() {
         auto resp = send_request(sock, reqId++, "req.auth.signup",
                                  json{{"username", user}, {"password", pass}});
         auto type = resp.value("type", "");
-        REQUIRE(type == "res.auth.signup_ok" || type == "err.auth", "signup: réponse inattendue: " + type);
+        REQUIRE(type == "res.auth.signup_ok", "signup: expected res.auth.signup_ok, got: " + resp.dump());
     }
 
     // LOGIN (doit ok)

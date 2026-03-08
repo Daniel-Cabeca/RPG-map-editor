@@ -3,7 +3,6 @@
 
 #include "outil.h"
 #include <QPainter>
-#include <QVector>
 
 enum class EraserShape {
     Circle,
@@ -16,7 +15,7 @@ class outilgomme : public outil
 public:
     outilgomme();
 
-    QVector<QPoint> appliquer(const QPoint &point, Couche &couche_actuelle) override;
+    void appliquer(const QPoint &point, Couche &couche_actuelle) override;
 
     EraserShape getShape() const { return shape; }
     void setShape(EraserShape newShape) { shape = newShape; }

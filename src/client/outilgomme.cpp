@@ -6,14 +6,13 @@ outilgomme::outilgomme() : outil()
     shape = EraserShape::Circle;
 }
 
-QVector<QPoint> outilgomme::appliquer(const QPoint &point, Couche &couche_actuelle)
+void outilgomme::appliquer(const QPoint &point, Couche &couche_actuelle)
 {
-    QVector<QPoint> pixelsChanged = couche_actuelle.supprimer(
+    couche_actuelle.supprimer(
         this->derniere_position,
         point,
         this->taille_curseur
-        );
+    );
 
     this->derniere_position = point;
-    return pixelsChanged;
 }

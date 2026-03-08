@@ -5,13 +5,12 @@
 #include <QColor>
 #include <QPainter>
 #include <QPen>
-#include <QVector>
 
 class outilbrosse : public outil {
     public:
         outilbrosse();
 
-        QVector<QPoint> appliquer(const QPoint &point, Couche& couche_actuelle) override;
+        void appliquer(const QPoint &point, Couche& couche_actuelle) override;
 
         QColor getCouleur() const { return couleur; }
         void setCouleur(const QColor &newCouleur);

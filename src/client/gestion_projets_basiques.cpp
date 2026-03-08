@@ -161,10 +161,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     if (type == "res.project.deleted") {
         const int state = payload.value("success_state").toInt(0);
         bool success = payload.value("success_state").toBool(false);
-        emit projectDeleted(success);
-
         qDebug() << "Parsed delete success =" << success;
-
         emit projectDeleted(success);                                                           // signal 
         return;
     }

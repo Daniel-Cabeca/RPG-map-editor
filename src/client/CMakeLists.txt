@@ -40,6 +40,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         gestion_projets_basiques.hpp
         toolmanager.cpp toolmanager.h
         minimap.h minimap.cpp
+        sprite_loader.h sprite_loader.cpp
 
     )
 else()

@@ -9,7 +9,7 @@
 class outilbrosse : public outil {
     public:
         outilbrosse();
-
+        //partie pixels
         void appliquer(const QPoint &point, Couche& couche_actuelle) override;
 
         QColor getCouleur() const { return couleur; }
@@ -21,13 +21,19 @@ class outilbrosse : public outil {
         Qt::PenCapStyle getShape() const;
         void setShape(const Qt::PenCapStyle &newCapStyle);
 
+        //partie objets
+
     private:
+        //partie pixels
         QColor couleur = Qt::black;
         Qt::PenCapStyle capStyle = Qt::RoundCap;
         Qt::PenJoinStyle joinStyle = Qt::RoundJoin;
         QPen pen;
 
+        //partie objets
+
         void updatePen();
     };
+
 
 #endif // OUTILBROSSE_H

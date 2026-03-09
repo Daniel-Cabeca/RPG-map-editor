@@ -29,5 +29,7 @@ class Couche {
         bool visibility = true;
         QImage image;
 
+        bool is_pixel = true;
+
     };
 #endif // COUCHE_H

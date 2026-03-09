@@ -29,7 +29,7 @@ set(PROJECT_SOURCES
         outilbrosse.cpp outilbrosse.h
         outilgomme.cpp outilgomme.h
         minimap.h minimap.cpp
-)
+    )
 
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)

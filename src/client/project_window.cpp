@@ -10,10 +10,15 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QAction>
+#include <QUrl>
 
 #include "gestion_projets_basiques.hpp"
 #include "mainwindow.h"
 
+
+
+/////////////fonctions pour lister les projets/////////////////
 static QTableWidget* findProjectsTable(QWidget* root)
 {
     if (auto* t = root->findChild<QTableWidget*>("tableProjects")) return t;
@@ -28,20 +33,25 @@ static QListWidget* findProjectsList(QWidget* root)
     if (auto* l = root->findChild<QListWidget*>("lstProjects")) return l;
     return nullptr;
 }
-
+///////////////////////////////////////////////////////////////
 
 GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
-    , repo(std::make_unique<ProjectRepository>(m_webSocket, this))
     , m_webSocket(webSocket)
+    , repo(std::make_unique<ProjectRepository>(m_webSocket, this))
     , m_userId(userId) 
 {
     repo->sendRequest_projectlist();                                                //refresh la liste
     ui->setupUi(this);
 
+    // Action de déconnexion dans la barre de menu
+    auto* logoutAction = new QAction(tr("Déconnexion"), this);
+    ui->menubar->addAction(logoutAction);
+    connect(logoutAction, &QAction::triggered, this, &GestionProjets::onLogoutTriggered);
+
     connect(repo.get(), &ProjectRepository::networkError, this, [this](const QString& msg){QMessageBox::warning(this, "Erreur", msg);});    //gestion d'erreur
-    connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived);
+    connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived, Qt::UniqueConnection);
     connect(repo.get(), &ProjectRepository::projectCreated, this, [this](const ProjectId& id){
 
     //refresh la liste
@@ -56,8 +66,6 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
     connect(repo.get(), &ProjectRepository::projectDeleted,
             this, [this](bool success){
-                
-        repo->sendRequest_projectlist();
 
         if (!success) {
             QMessageBox::warning(this, "Suppression", "Suppression échouée.");
@@ -85,7 +93,21 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
         this->hide();
         mainWindow->show();                                             //Ouvre une nouvelle fenêtre
-});
+    });
+
+    
+    connect(repo.get(), &ProjectRepository::projectRenamed,
+        this, [this](bool success){
+            if (!success) {
+            QMessageBox::warning(this, "Renommage", "Renommage échoué.");
+            return;
+            }
+            
+            //Refresh depuis le serveur
+            repo->sendRequest_projectlist();                                                    
+            QMessageBox::information(this, "Renommage", "Projet renommé !");                
+        }
+    );
 
 }
 
@@ -125,7 +147,7 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
                 new QTableWidgetItem(QString::number(p.id)));
 
             table->setItem(row, 1,
-                new QTableWidgetItem(QString::number(p.id)));
+                new QTableWidgetItem(QString::fromStdString(p.name)));
         }
 
         table->resizeColumnsToContents();
@@ -143,14 +165,13 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
 
             // on stocke toujours l'id caché
             item->setData(Qt::UserRole, p.id);
-
             list->addItem(item);
         }
     }
-
-    if (projects.empty()) {
-        QMessageBox::information(this, "Liste", "Aucun projet trouvé.");
-    }
+    // --- PAS NÉCESSAIRE ---
+    // if (projects.empty()) {
+    //     QMessageBox::information(this, "Liste", "Aucun projet trouvé.");
+    // }
 }
 
 
@@ -189,5 +210,23 @@ void GestionProjets::on_btn_pdelete_clicked()
 
     
     repo->sendRequest_delete(id);
+}
+
+void GestionProjets::onLogoutTriggered()
+{
+    // Reset côté serveur: on ferme la session WS puis on rouvre la connexion pour l'écran d'auth
+    if (m_webSocket) {
+        if (m_webSocket->state() == QAbstractSocket::ConnectedState) {
+            m_webSocket->close();
+        }
+        m_webSocket->open(QUrl("ws://127.0.0.1:9002"));
+    }
+
+    // Ré-afficher la fenêtre d'authentification (parent = AuthMenu)
+    if (QWidget* p = parentWidget()) {
+        p->show();
+    }
+
+    close();
 }
 

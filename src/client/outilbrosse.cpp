@@ -6,12 +6,11 @@ outilbrosse::outilbrosse() : outil()
     updatePen();
 }
 
-QVector<QPoint> outilbrosse::appliquer(const QPoint &point, Couche &couche_actuelle)
+void outilbrosse::appliquer(const QPoint &point, Couche &couche_actuelle)
 {
-    QVector<QPoint> pixelsChanged = couche_actuelle.dessiner(derniere_position, point, pen);
+    couche_actuelle.dessiner(derniere_position, point, pen);
     this->derniere_position = point;
-    return pixelsChanged;
-}
+ }
 
 void outilbrosse::setCouleur(const QColor &newCouleur)
 {
@@ -42,5 +41,6 @@ Qt::PenCapStyle outilbrosse::getShape() const
 void outilbrosse::setShape(const Qt::PenCapStyle &newCapStyle)
 {
     capStyle = newCapStyle;
+    updatePen();
 }
 

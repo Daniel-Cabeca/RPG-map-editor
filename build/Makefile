@@ -4,7 +4,7 @@ CLIENT_DIR := $(ROOT_DIR)/src/client
 BUILD_DIR  := $(abspath .)
 UNAME_S    := $(shell uname -s)
 
-.PHONY: all server client deps clean
+.PHONY: all server client deps clean test
 
 # ── Installe les dépendances Ubuntu ──────────────────────────────────────────
 deps:
@@ -28,6 +28,10 @@ else
 	@echo "==> Windows : utilisez Qt Creator + vcpkg dans lib/vcpkg"
 endif
 
+# ── Exécute les tests ─────────────────────────────────────────────────────────
+test:
+	@bash $(ROOT_DIR)/test/run_tests.sh
+
 # ── Compile le serveur ────────────────────────────────────────────────────────
 server:
 	@echo "==> Compilation du serveur..."
@@ -47,5 +51,11 @@ all: server client
 
 # ── Nettoie les fichiers générés ──────────────────────────────────────────────
 clean:
-	@rm -rf $(BUILD_DIR)/server $(BUILD_DIR)/client
+	@rm -rf \
+		$(BUILD_DIR)/server \
+		$(BUILD_DIR)/client \
+		$(BUILD_DIR)/test \
+		$(BUILD_DIR)/CMakeCache.txt \
+		$(BUILD_DIR)/CMakeFiles \
+		$(BUILD_DIR)/.cmake
 	@echo "==> Nettoyé."

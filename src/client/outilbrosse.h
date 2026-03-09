@@ -5,34 +5,29 @@
 #include <QColor>
 #include <QPainter>
 #include <QPen>
-#include <QVector>
 
-class outilbrosse : public outil
-{
-public:
-    outilbrosse();
+class outilbrosse : public outil {
+    public:
+        outilbrosse();
 
-    QVector<QPoint> appliquer(const QPoint &point, Couche& couche_actuelle) override;
+        void appliquer(const QPoint &point, Couche& couche_actuelle) override;
 
-    QColor getCouleur() const { return couleur; }
-    void setCouleur(const QColor &newCouleur);
+        QColor getCouleur() const { return couleur; }
+        void setCouleur(const QColor &newCouleur);
 
-    float getTailleCurseur() const override { return taille_curseur; }
-    void setTailleCurseur(float newTailleCurseur) override;
+        float getTailleCurseur() const override { return taille_curseur; }
+        void setTailleCurseur(float newTailleCurseur) override;
 
-<<<<<<< HEAD
-=======
-    Qt::PenCapStyle getShape() const;
-    void setShape(const Qt::PenCapStyle &newCapStyle);
+        Qt::PenCapStyle getShape() const;
+        void setShape(const Qt::PenCapStyle &newCapStyle);
 
->>>>>>> linked-v2-completed
-private:
-    QColor couleur = Qt::black;
-    Qt::PenCapStyle capStyle = Qt::RoundCap;
-    Qt::PenJoinStyle joinStyle = Qt::RoundJoin;
-    QPen pen;
+    private:
+        QColor couleur = Qt::black;
+        Qt::PenCapStyle capStyle = Qt::RoundCap;
+        Qt::PenJoinStyle joinStyle = Qt::RoundJoin;
+        QPen pen;
 
-    void updatePen();
-};
+        void updatePen();
+    };
 
 #endif // OUTILBROSSE_H

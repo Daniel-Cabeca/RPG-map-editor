@@ -26,12 +26,10 @@ public:
 
 private slots:
     void on_btn_pcreate_clicked();
-
     void displayProjects(const std::vector<ProjectMetaData>& projects);
-
     void on_listProjects_itemDoubleClicked(QListWidgetItem *item);
-
     void on_btn_pdelete_clicked();
+    void onLogoutTriggered();
 
 private:
     Ui::GestionProjets *ui;

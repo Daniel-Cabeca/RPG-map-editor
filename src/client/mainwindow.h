@@ -10,13 +10,16 @@
 #include <QWheelEvent>
 #include <cmath>
 #include <QTimer>
-#include "layermanager.h"
+#include <QVBoxLayout>
+#include <QWebSocket>
+#include <QCursor>
+#include <QEvent>
+#include <QEnterEvent>
 
 
 #include "layermanager.h"
 #include "toolmanager.h"
-#include <QVBoxLayout>
-#include <QWebSocket>
+
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -62,13 +65,14 @@ private:
 
     int m_requestCounter = 0;
 
-    QWebSocket* m_ws;
+    QWebSocket* m_ws = nullptr;
 
     double m_zoom = 1.0;
     QPointF m_camera{0, 0};
 
     QPoint screenToWorld(const QPoint& p);
     void applyZoomAt(const QPoint& screenPos, double zoomFactor);
+    void enableMouseTrackingRecursively(QWidget* widget);
 
     int m_offsetX = 310;
     int m_offsetY = 60;
@@ -76,6 +80,15 @@ private:
 
     QVector<QPoint> m_pointsTraitCourant;
     QTimer* m_timerReseau;
+    bool m_hasSentChunkDuringCurrentStroke = false;
+
+    QCursor m_mapCursor;
+
+    bool isInMapViewport(const QPoint& pos) const;
+    void refreshCursorForPosition(const QPoint& pos);
+
+    QRect worldRectToScreenRect(const QRect& worldRect, int paddingPx = 0) const;
+    QRect strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const;
 
 protected:
     // ===== Event ======
@@ -85,6 +98,8 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
 
 private slots:
     // ===== OUTILS =====

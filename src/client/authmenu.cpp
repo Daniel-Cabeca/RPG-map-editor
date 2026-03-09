@@ -158,10 +158,16 @@ void AuthMenu::onTextMessageReceived(QString message) {
 
         int userId = payload["userId"].toInt();
         // On relie la page d'authentification au menu principal :
-        GestionProjets *menu = new GestionProjets(&m_webSocket, userId); // on passe la connexion active et l'ID de l'utilisateur
-        
+        GestionProjets *menu = new GestionProjets(&m_webSocket, userId, this); // parent = AuthMenu
+        menu->setAttribute(Qt::WA_DeleteOnClose, true);
+
+        // Quand le menu de projets se ferme (logout / fermeture), on ré-affiche l'auth
+        connect(menu, &QObject::destroyed, this, [this]() {
+            this->show();
+        });
+
+        this->hide();   // on cache au lieu de close()
         menu->show();
-        this->close(); // On ferme la fenêtre de login
         
     }
 

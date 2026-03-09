@@ -73,6 +73,18 @@ void ProjectRepository::sendRequest_projectlist() {
     sendRequest("req.project.list",QJsonObject{});                                  //payload vide                                  
 }
 
+// Envoie la requete de modification de nom d'un projet
+void ProjectRepository::sendRequest_rename(const ProjectId projectId, const std::string& new_name){
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+    return;
+    }
+    QJsonObject payload;
+    payload["name"] = QString::fromStdString(new_name);
+    payload["projectId"] = projectId;
+    sendRequest("req.project.rename",payload);
+}
+
 /* Recois la reponse du serveur */
 void ProjectRepository::onTextMessageReceived(QString message) {
 
@@ -88,9 +100,6 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     QString type = root["type"].toString();
     QJsonObject payload = root["payload"].toObject();
 
-    // Recevied message (for debugging)
-    std::cout << "Message du serveur : " << message.toStdString() << std::endl;
-
 
     // ERREUR GENERIQUE PROJET
     if (type == "err.project") {                                                                                            
@@ -103,7 +112,8 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // CREATE OK
     if (type == "res.project.create_ok") {
 
-        const int projectId = payload.contains("projectId");
+        int projectId = payload.value("projectId").toInt(-1);
+        if (projectId < 0) { emit networkError("create_ok sans projectId"); return; }
         payload.value("projectId").toInt();                                       
 
         emit projectCreated(projectId);                                                 // signal 
@@ -149,8 +159,9 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
     // DELETE OK
     if (type == "res.project.deleted") {
-        const bool success = payload.value("success_state").toBool(false);
-
+        const int state = payload.value("success_state").toInt(0);
+        bool success = payload.value("success_state").toBool(false);
+        qDebug() << "Parsed delete success =" << success;
         emit projectDeleted(success);                                                           // signal 
         return;
     }
@@ -164,6 +175,12 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         return;
     }
 
+
+    // RENAME OK
+    if (type == "res.project.renamed"){
+        bool success = payload.value("success_state").toBool(false);
+        emit projectRenamed(success);
+    }
 
 }
 

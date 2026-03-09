@@ -1,40 +1,39 @@
 #ifndef LAYERMANAGER_H
 #define LAYERMANAGER_H
 
+#include <QVector>
+#include <QHash>
 #include <QString>
-#include <QImage>
-#include <QMap>
-#include <qlistwidget.h>
 #include "couche.h"
 
-class LayerManager{
+class LayerManager {
 public:
     LayerManager();
     ~LayerManager();
 
-    //Getter, setter
-    Couche* getLayer(int layerId);
-    Couche* getActiveLayer() { return activeLayer; }
-    void setActiveLayer(int layerId);
-
-    int getNextLayerId() { return nextLayerId; }
-    void setNextLayerId(int nextId) { nextLayerId = nextId; }
-    const QList<Couche*>& getLayers() const { return layers; }
-
-
+    // Crée un nouveau layer avec un ID auto-incrémenté
     void createLayer(QString name = "", int w = 1500, int h = 1500);
+
+    // Crée un layer avec un ID imposé (utilisé pour rejouer l'historique réseau)
+    void createLayerWithId(int id, QString name = "", int w = 1500, int h = 1500);
+
+    Couche* getLayer(int layerId);
     void removeLayer(int layerId);
+
+    void setActiveLayer(int layerId);
+    Couche* getActiveLayer() const { return activeLayer; }
 
     void toggleLayerVisibility(int layerId);
 
-
+    const QVector<Couche*>& getLayers() const { return layers; }
 
 private:
-    QList<Couche*> layers;          // Maintient l'ordre des calques
-    QMap<int, Couche*> layerMap;    // Accès rapide par ID
-    Couche* activeLayer;
-    int activeLayerId;
-    int nextLayerId;
+    QVector<Couche*>  layers;
+    QHash<int, Couche*> layerMap;
+
+    int activeLayerId = -1;
+    int nextLayerId   = 0;
+    Couche* activeLayer = nullptr;
 };
 
 #endif // LAYERMANAGER_H

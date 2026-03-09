@@ -1,0 +1,19 @@
+# build outputs
+/build/server/
+/build/client/
+/build/CMakeCache.txt
+/build/CMakeFiles/
+/build/.cmake/
+
+# cmake anywhere
+**/CMakeCache.txt
+**/CMakeFiles/
+
+# sqlite db
+*.db
+
+# Qt Creator
+*.user
+*.user.*
+
+.vscode/

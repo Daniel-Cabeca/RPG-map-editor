@@ -143,10 +143,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             ProjectMetaData meta;
             meta.id = obj.value("id").toInt();
             meta.name = obj.value("name").toString().toStdString();
-            meta.width = obj.value("width").toInt();
-            meta.height = obj.value("height").toInt();
 
-            
             projects.emplace(meta.id, meta);
 
             res.push_back(meta);

@@ -56,18 +56,16 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     connect(m_webSocket, &QWebSocket::textMessageReceived, repo.get(), &ProjectRepository::onTextMessageReceived, Qt::UniqueConnection);
     connect(repo.get(), &ProjectRepository::projectCreated, this, [this](const ProjectId& id){
 
-    //refresh la liste
-    repo->sendRequest_projectlist();
+        //refresh la liste
+        repo->sendRequest_projectlist();
 
-    //popup
-    QMessageBox::information(this, "Succès", "Projet créé !");});
-
-
+        //popup
+        QMessageBox::information(this, "Succès", "Projet créé !");
+    });
 
     connect(repo.get(), &ProjectRepository::projectListReceived,this, [this](const std::vector<ProjectMetaData>& list){displayProjects(list);});
 
-    connect(repo.get(), &ProjectRepository::projectDeleted,
-            this, [this](bool success){
+    connect(repo.get(), &ProjectRepository::projectDeleted, this, [this](bool success){
 
         if (!success) {
             QMessageBox::warning(this, "Suppression", "Suppression échouée.");
@@ -79,8 +77,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
         QMessageBox::information(this, "Suppression", "Projet supprimé !");
     });
 
-    connect(repo.get(), &ProjectRepository::projectOpened,
-            this, [this](int id){
+    connect(repo.get(), &ProjectRepository::projectOpened, this, [this](int id){
 
         // Ouvre l'éditeur puis permet de revenir au menu des projets.
 
@@ -98,26 +95,22 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     });
 
     
-    connect(repo.get(), &ProjectRepository::projectRenamed,
-        this, [this](bool success){
-            if (!success) {
-            QMessageBox::warning(this, "Renommage", "Renommage échoué.");
-            return;
-            }
-            
-            //Refresh depuis le serveur
-            repo->sendRequest_projectlist();                                                    
-            QMessageBox::information(this, "Renommage", "Projet renommé !");                
+    connect(repo.get(), &ProjectRepository::projectRenamed, this, [this](bool success){
+        if (!success) {
+        QMessageBox::warning(this, "Renommage", "Renommage échoué.");
+        return;
         }
-    );
+        
+        //Refresh depuis le serveur
+        repo->sendRequest_projectlist();                                                    
+        QMessageBox::information(this, "Renommage", "Projet renommé !");                
+    });
 
-    connect(ui->listProjects, &QListWidget::itemSelectionChanged,
-        this, [this]() {
+    connect(ui->listProjects, &QListWidget::itemSelectionChanged, this, [this]() {
             bool hasSelection = (ui->listProjects->currentItem() != nullptr);
             ui->btn_renameProject->setVisible(hasSelection);
-        }
-    );
-    
+    });
+
     repo->sendRequest_projectlist();                                                //refresh la liste
 }
 

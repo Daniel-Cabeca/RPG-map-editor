@@ -15,8 +15,6 @@ using ProjectId = int;          //pour lisibilite et clarte
 struct ProjectMetaData {                                                                //structure pour stocker les metadonnees d'un projet
     ProjectId id;
     std::string name;
-    int width = 0;
-    int height = 0;
 };
 
 class ProjectRepository : public QObject  {

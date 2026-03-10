@@ -404,6 +404,24 @@ static void broadcast_to_room(const std::string& projectId, const std::string& m
     for (auto& s : targets) send_to_session(s, msg);
 }
 
+/* Broadcast la modification de la liste des projets aux clients connectés */
+static void broadcast_to_all(const std::string& msg, ConnId exceptId = 0) {
+    std::vector<std::shared_ptr<Session>> targets;
+    {
+        std::lock_guard<std::mutex> lk(g_stateMutex);
+
+        for (const auto& [cid, session] : g_sessions) {
+            if (cid == exceptId) continue;
+            if (session) targets.push_back(session);
+        }
+    }
+
+    for (auto& s : targets) {
+        send_to_session(s, msg);
+    }
+}
+
+
 static void leave_current_room_locked(const std::shared_ptr<Session>& session) {
     if (!session || session->currentProjectId.empty()) return;
     auto it = g_rooms.find(session->currentProjectId);
@@ -581,8 +599,8 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.project.list") {
                     auto projectList = g_db->get_project_list();
-                    send_to_session(session, make_message("res.project.list_ok",
-                        json{ {"projectList", projectList} }, reqId));
+                    broadcast_to_all(make_message("res.project.list_ok", json{ {"projectList", projectList} }, reqId));        //Connid a mettre apres(pas obligatoire pr l'instant)
+
                     continue;
                 }
 
@@ -649,8 +667,8 @@ static void session_thread(std::shared_ptr<Session> session) {
                     auto ps      = get_project_state(projectId);
                     auto history = g_db->load_events(projectId);
 
-                    send_to_session(session, make_message("res.project.join_ok",        // Pas besoin d'autre chose que projectId pour le client pour l'instant
-                        json{ {"projectId", projectIdInt} }, reqId));
+                    // send_to_session(session, make_message("res.project.join_ok",        // Pas besoin d'autre chose que projectId pour le client pour l'instant
+                    //     json{ {"projectId", projectIdInt} }, reqId));
 
                     send_to_session(session, make_message("res.project.joined",         //
                         json{ {"projectId",  projectId},

@@ -165,7 +165,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
 
     // JOIN OK
-    if (type == "res.project.join_ok") {
+    if (type == "res.project.joined") {
         
         ProjectId id = payload.value("projectId").toInt();                                      // serv envoie id
         emit projectOpened(id);                                                                  // signal 

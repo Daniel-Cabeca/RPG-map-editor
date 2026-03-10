@@ -649,10 +649,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                     auto ps      = get_project_state(projectId);
                     auto history = g_db->load_events(projectId);
 
-                    send_to_session(session, make_message("res.project.join_ok",
+                    send_to_session(session, make_message("res.project.join_ok",        // Pas besoin d'autre chose que projectId pour le client pour l'instant
                         json{ {"projectId", projectIdInt} }, reqId));
 
-                    send_to_session(session, make_message("res.project.joined",
+                    send_to_session(session, make_message("res.project.joined",         //
                         json{ {"projectId",  projectId},
                               {"currentSeq", ps->serverSeq},
                               {"eventCount", history.size()} }, reqId));

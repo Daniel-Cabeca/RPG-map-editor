@@ -42,8 +42,10 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     , repo(std::make_unique<ProjectRepository>(m_webSocket, this))
     , m_userId(userId) 
 {
-    repo->sendRequest_projectlist();                                                //refresh la liste
+    
     ui->setupUi(this);
+    
+    ui->btn_renameProject->hide();                                                  //cache bouton rename
 
     // Action de déconnexion dans la barre de menu
     auto* logoutAction = new QAction(tr("Déconnexion"), this);
@@ -109,6 +111,14 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
         }
     );
 
+    connect(ui->listProjects, &QListWidget::itemSelectionChanged,
+        this, [this]() {
+            bool hasSelection = (ui->listProjects->currentItem() != nullptr);
+            ui->btn_renameProject->setVisible(hasSelection);
+        }
+    );
+    
+    repo->sendRequest_projectlist();                                                //refresh la liste
 }
 
 GestionProjets::~GestionProjets()
@@ -157,6 +167,7 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
     // ===== QListWidget =====
     if (QListWidget* list = findProjectsList(this)) {
         list->clear();
+        ui->btn_renameProject->hide();                                          //cache bouton rename
 
         for (const auto& p : projects) {
             auto* item = new QListWidgetItem(
@@ -228,5 +239,34 @@ void GestionProjets::onLogoutTriggered()
     }
 
     close();
+}
+
+/* apres click sur un projet, affiche le menu de renommage */
+void GestionProjets::on_btn_renameProject_clicked()
+{
+    QListWidgetItem* item = ui->listProjects->currentItem();
+    if (!item) {
+        ui->btn_renameProject->hide();
+        return;
+    }
+
+    int id = item->data(Qt::UserRole).toInt();
+    QString oldName = item->text();
+
+    bool ok = false;
+    QString newName = QInputDialog::getText(this, "Renommer le projet", "Nouveau nom du projet :", QLineEdit::Normal, oldName, &ok);
+
+    if (!ok) return;
+
+    newName = newName.trimmed();
+
+    if (newName.isEmpty()) {
+        QMessageBox::warning(this, "Renommage", "Le nom du projet ne peut pas être vide.");
+        return;
+    }
+
+    if (newName == oldName) return;
+
+    repo->sendRequest_rename(id, newName.toStdString());
 }
 

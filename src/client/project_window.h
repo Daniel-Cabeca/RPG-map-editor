@@ -31,6 +31,8 @@ private slots:
     void on_btn_pdelete_clicked();
     void onLogoutTriggered();
 
+    void on_btn_renameProject_clicked();
+
 private:
     Ui::GestionProjets *ui;
     QWebSocket* m_webSocket;                                        // Pour communiquer avec le serveur

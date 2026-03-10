@@ -18,7 +18,7 @@ void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payl
     QJsonObject root;
     root["type"] = type;
     root["payload"] = payload;
-    root["requestId"] = 1;
+    root["requestId"] = 1;                                                  // requestId n'est pas tres utile actuellement
 
 
     QJsonDocument doc(root);

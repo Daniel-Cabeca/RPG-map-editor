@@ -2,8 +2,9 @@
 #define MINIMAP_H
 
 #include <QWidget>
-#include "layermanager.h"
-#include "mainwindow.h"
+
+class LayerManager;
+class MainWindow;
 
 class Minimap : public QWidget {
     Q_OBJECT

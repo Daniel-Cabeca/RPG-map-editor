@@ -1,8 +1,8 @@
 #include "mainwindow.h"
-#include "./ui_mainwindow.h"
-#include "outilbrosse.h"
-#include "outilgomme.h"
+#include "editor/tools/outilbrosse.h"
+#include "editor/tools/outilgomme.h"
 #include "minimap.h"
+#include "./ui_mainwindow.h"
 
 #include <QColorDialog>
 #include <QAction>

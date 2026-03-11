@@ -1,8 +1,8 @@
 #include "sprite_loader.h"
 
-
 namespace fs = std::filesystem;
-std::string default_dir = ".\\assets"; // default dir of assets
+
+static const std::string default_dir = std::string(APP_RES_DIR) + "/assets"; // default dir of assets
 
 sprite_loader::sprite_loader() {
     std::vector<std::string> paths = retrieve_from_path(default_dir);

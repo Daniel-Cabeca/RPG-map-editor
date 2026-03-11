@@ -16,19 +16,41 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets WebSockets)
 
 set(PROJECT_SOURCES
         main.cpp
-        authmenu.cpp
-        authmenu.h
-        authmenu.ui
-        project_window.cpp
-        project_window.h
-        project_window.ui
-        mainwindow.cpp mainwindow.h mainwindow.ui
-        couche.cpp couche.h
-        layermanager.cpp layermanager.h
-        outil.cpp outil.h
-        outilbrosse.cpp outilbrosse.h
-        outilgomme.cpp outilgomme.h
-        minimap.h minimap.cpp
+
+    auth/authmenu.cpp
+    auth/authmenu.h
+    auth/authmenu.ui
+
+    projects/project_window.cpp
+    projects/project_window.h
+    projects/project_window.ui
+    projects/gestion_projets_basiques.cpp
+    projects/gestion_projets_basiques.hpp
+
+    editor/mainwindow.cpp
+    editor/mainwindow.h
+    editor/mainwindow.ui
+    editor/minimap.cpp
+    editor/minimap.h
+
+    editor/layers/couche.cpp
+    editor/layers/couche.h
+    editor/layers/layermanager.cpp
+    editor/layers/layermanager.h
+    editor/layers/pixellayer.cpp
+    editor/layers/pixellayer.h
+
+    editor/tools/outil.cpp
+    editor/tools/outil.h
+    editor/tools/outilbrosse.cpp
+    editor/tools/outilbrosse.h
+    editor/tools/outilgomme.cpp
+    editor/tools/outilgomme.h
+    editor/tools/toolmanager.cpp
+    editor/tools/toolmanager.h
+
+    editor/assets/sprite_loader.cpp
+    editor/assets/sprite_loader.h
     )
 
 
@@ -36,12 +58,11 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(main
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
-        gestion_projets_basiques.cpp
-        gestion_projets_basiques.hpp
-        toolmanager.cpp toolmanager.h
-        minimap.h minimap.cpp
-        sprite_loader.h sprite_loader.cpp
-
+        # gestion_projets_basiques.cpp
+        # gestion_projets_basiques.hpp
+        # toolmanager.cpp toolmanager.h
+        # minimap.h minimap.cpp
+        # sprite_loader.h sprite_loader.cpp
     )
 else()
     add_executable(main ${PROJECT_SOURCES})
@@ -50,6 +71,20 @@ endif()
 # Includes
 #target_include_directories(main PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/data)
 #target_include_directories(main PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
+
+target_include_directories(main PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/auth
+    ${CMAKE_CURRENT_SOURCE_DIR}/projects
+    ${CMAKE_CURRENT_SOURCE_DIR}/editor
+    ${CMAKE_CURRENT_SOURCE_DIR}/editor/layers
+    ${CMAKE_CURRENT_SOURCE_DIR}/editor/tools
+    ${CMAKE_CURRENT_SOURCE_DIR}/editor/assets
+)
+
+target_compile_definitions(main PRIVATE
+    APP_RES_DIR="${CMAKE_SOURCE_DIR}/res"
+)
 
 # Link libraries
 target_link_libraries(main PRIVATE
@@ -60,6 +95,7 @@ target_link_libraries(main PRIVATE
 if(${QT_VERSION} VERSION_LESS 6.1.0)
   set(BUNDLE_ID_OPTION MACOSX_BUNDLE_GUI_IDENTIFIER com.example.main)
 endif()
+
 set_target_properties(main PROPERTIES
     ${BUNDLE_ID_OPTION}
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}

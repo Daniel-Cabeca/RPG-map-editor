@@ -1,5 +1,6 @@
 #include "minimap.h"
-#include "mainwindow.h"
+#include "editor/mainwindow.h"
+#include "editor/layers/layermanager.h"
 #include <QPainter>
 #include <QMouseEvent>
 #include <algorithm>

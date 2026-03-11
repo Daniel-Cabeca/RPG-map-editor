@@ -1,4 +1,4 @@
-#include "authmenu.h"
+#include "auth/authmenu.h"
 #include <QApplication>
 
 int main(int argc, char *argv[])

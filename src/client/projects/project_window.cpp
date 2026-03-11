@@ -1,6 +1,3 @@
-#include "project_window.h"
-#include "./ui_project_window.h"
-
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QListWidget>
@@ -13,9 +10,10 @@
 #include <QAction>
 #include <QUrl>
 
+#include "project_window.h"
 #include "gestion_projets_basiques.hpp"
-#include "mainwindow.h"
-
+#include "editor/mainwindow.h"
+#include "./ui_project_window.h"
 
 
 /////////////fonctions pour lister les projets/////////////////

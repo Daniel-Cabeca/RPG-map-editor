@@ -1,11 +1,11 @@
 #include "authmenu.h"
+#include "projects/project_window.h"
+
 #include "./ui_authmenu.h"
 #include <iostream> //only temporary for debugging !!!
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
-
-#include "project_window.h"
 
 AuthMenu::AuthMenu(QWidget *parent)
     : QMainWindow(parent)

@@ -4,7 +4,7 @@
 #include <QPoint>
 #include <QImage>
 
-#include "couche.h"
+#include "editor/layers/couche.h"
 
 class outil
 {

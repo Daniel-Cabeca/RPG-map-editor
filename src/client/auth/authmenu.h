@@ -7,6 +7,7 @@ QT_BEGIN_NAMESPACE
 namespace Ui {
 class AuthMenu;
 }
+
 QT_END_NAMESPACE
 
 

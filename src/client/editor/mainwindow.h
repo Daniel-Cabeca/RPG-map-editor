@@ -17,8 +17,8 @@
 #include <QEnterEvent>
 
 
-#include "layermanager.h"
-#include "toolmanager.h"
+#include "editor/layers/layermanager.h"
+#include "editor/tools/toolmanager.h"
 
 
 QT_BEGIN_NAMESPACE

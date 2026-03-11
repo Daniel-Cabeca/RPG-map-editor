@@ -4,7 +4,7 @@
 #include <QVector>
 #include <QHash>
 #include <QString>
-#include "couche.h"
+#include "editor/layers/couche.h"
 
 class LayerManager {
 public:

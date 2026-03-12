@@ -1,0 +1,608 @@
+\documentclass[a4paper, 12pt]{article}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8x]{inputenc}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{float}
+\usepackage[parfill]{parskip}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[linkbordercolor=red, hidelinks]{hyperref}
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsthm}
+\usepackage{amsbsy}
+\usepackage[framemethod=default]{mdframed}
+\usepackage{float} % To force placing figures in specific locations
+\usepackage{fullpage}
+\usepackage{pdfpages} % Permet d'insérer une page pdf existante
+\usepackage{titlesec}
+\usepackage[style=apa, sortcites=true, sorting=nyt, backend=biber, articletitle=true, chaptertitle=true, url=true, doi=true]{biblatex}
+\usepackage{csquotes}
+%\usepackage[hyphens]{url}
+\usepackage[normalem]{ulem}
+\newtheorem*{definition}{Définition}
+\newtheorem{principe}{Principe}
+\newtheorem{remarque}{Remarque}
+
+%%% Dimensions des pages
+\usepackage[a4paper,left=1.75cm,right=1.75cm,top=1.75cm,bottom=1.75cm, margin=1in,headsep=. 2in]{geometry}
+\usepackage{tikz}
+\usepackage{lastpage}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+
+%\pagenumbering{gobble}
+
+\lstset{frame=tb,
+  language=C++,
+  aboveskip=3mm,
+  belowskip=3mm,
+  showstringspaces=false,
+  columns=flexible,
+  basicstyle={\small\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{green},
+  stringstyle=\color{violet},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3
+}
+
+% \addbibresource{ref.bib}
+
+% \DeclareGraphicsExtensions{.png,.pdf,.jpeg}
+
+%\setlength\bibhang{0pt}
+%\setlength\itemindent{-\bibhang}
+
+% Define a small line to separate header from main document.
+\newcommand{\HRule}{\rule{\linewidth}{0.5mm}}
+
+% Redefine subsection numbering to "1.A)"
+% \renewcommand\thesubsection{\thesection.\Alph{subsection})}
+
+% Add space between entries
+\setlength\bibitemsep{\baselineskip}
+
+
+% Header and Footer
+\pagestyle{fancy}
+\fancyhf{}
+\geometry{left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm}
+\setlength{\headheight}{15pt}
+%\fancyhead[L]{\includegraphics[width=0.2\textwidth]{ulb_logo2.png}}
+\fancyhead[L]{INFOF209}
+\fancyhead[R]{Protocole de communication (Phase 1)}
+\fancyfoot[C]{\thepage}
+
+%%%%%%%%%%%%%  Initialisation du docuemnt  %%%%%%%%%%%%%
+
+\begin{document}
+
+
+%%%%%%%%%%%%%	PAGE DE GARDE  %%%%%%%%%%%%%
+
+\begin{titlepage}
+    \centering
+    \includegraphics[width=0.2\textwidth]{pictures/ulb_logov2.png}\vspace{1cm}
+    
+    \textsc{\LARGE Université libre de Bruxelles}\\[1.5cm]
+    {\Large Faculté des Sciences}\\[0.5cm]
+    \textsc{{\Large Bachelier en sciences informatiques}}\\[0.5cm]
+
+    \HRule \\[0.35cm]
+    {\LARGE \textbf{INFOF209: Projets d'informatique 2}\\[0.35cm] Protocole de communication (Phase 1)}\\[0.35cm]
+    \HRule \\[1.5cm]
+
+    
+    \begin{minipage}[t]{0.6\textwidth}
+	{\large{\textit{\textbf{Étudiants:}}\\ AZEVEDO MOREIRA SILVEIRA CABEÇA Daniel (000543856)\\ EL HILALI Zakariya (000606930)\\ GHERASIM Sorin (000594364)\\ GRIMONPREZ Cyprien (000613802)\\ TISLAIR Mohammad-Badr (000589972)\\ ZDROJKOWSKI Robert (000587330)}}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.39\textwidth}\raggedleft
+	{\large{\textit{\textbf{Assistant/Client:}}} \\ REYNOUARD Alexis\\}
+    \end{minipage}
+
+\vspace{1.5cm}
+
+{\large{\textit{\textbf{Groupe:}}} 2}
+
+\vfill
+        
+{\centering \large \today}
+
+    
+    % Place the ulb_SvsT.png in the bottom right corner
+    \begin{tikzpicture}[remember picture, overlay, fill opacity=0.15]
+        \node[anchor=south east, xshift=5cm, yshift=-5cm] at (current page.south east) {
+        \includegraphics[width=1.2\textwidth]{pictures/ulb_SvsT.png}
+        };
+    \end{tikzpicture}
+\end{titlepage}
+
+
+
+%%%%%%%%%%%%%   Partie centrale   %%%%%%%%%%%%%
+
+\title{}
+\author{}
+\date{}
+
+\tableofcontents
+
+\newpage
+\section{Analyse et extraction des besoins}
+\subsection{Entités et rôles}
+\begin{description}
+  \item[Client] : application C++ (UI) utilisée par un utilisateur pour éditer/visualiser des projets.
+  \item[Serveur] : backend responsable de l'authentification, stockage persistant, gestion des sessions, propagation des changements en temps réel.
+  \item[Tiers / Stockage] : base de données (relationnelle ou document), stockage de fichiers (sprites, export), éventuellement CDN pour assets partagés..
+\end{description}
+
+
+\subsection{Données manipulées}
+\begin{itemize}
+  \item Utilisateurs : id, pseudonyme (3–15 char, case-insensitive unique), mot de passe, rôle (éditeur, spectateur, propriétaire).
+  \item Projets : id, owner\_id, nom, zone\_base (width,height en mètres), échelle (m/pixel).
+  \item Couches : id, projet\_id, type (pixel/object), name, visibility, locked\_by (nullable), offset (x,y), order (z-index).
+  \item Objets (sur couches d'objet) : id, sprite\_id, x, y, size (m), rotation (deg).
+  \item Couches de pixel : image data (préférer un format compressé côté serveur, PNG base64).
+  \item Messages du chat : id, project\_id, sender\_id, timestamp, content (utf8, emojis allowed).
+  \item Partage : share\_code (one-time use).
+\end{itemize}
+
+\subsection{Contraintes techniques et de sécurité}
+\begin{itemize}
+  \item Application C++; communication client–serveur requise. 
+  \item Stockage persistant sur serveur; sauvegarde automatique chaque minute.
+  \item Pseudonyme unique, insensible à la casse, longueur 3–15.
+  \item Sprites fournis au format PNG (pas de GIF animé).
+  \item Support d'UTF-8 pour chat (accents, emojis).
+  \item Gestion des accès par rôle : propriétaires, éditeurs, spectateurs.
+\end{itemize}
+
+\subsection{Cas d'erreur identifiés }
+\begin{itemize}
+  \item Authentification : mauvais mot de passe, utilisateur inexistant, pseudonyme déjà pris.
+  \item Projet : accès refusé, projet non trouvé, duplication échec, export échec.
+  \item Couches : tentative modification d'une couche verrouillée, dépassement de zone (objet supprimé si hors couche), upload d'asset non-PNG.
+  \item Réseau : timeout, paquet perdu (pour WebSocket l'ordre doit être géré), conflit de modifications simultanées (last-write-wins).
+\end{itemize}
+
+\section{Choix protocolaires}
+\begin{itemize}
+  \item \textbf{HTTP(S) REST} pour opérations CRUD non temps-réel : auth (login/signup), liste projets, création projet, export/import, gestion permissions (pour simplicité et interopérabilité).
+  \item \textbf{WebSocket (wss://)} pour la synchronisation temps réel : propagation d'événements d'édition, chat, notifications, verrouillage couches, état de présence. WebSocket assure bi-directionnel, faible latence et conservation de l'ordre d'envoi côté TCP. TLS obligatoire (wss).
+  \item \textbf{Transport sous-jacent} : TCP pour HTTP(S) et WebSocket. Pas d'UDP (les exigences demandent durabilité et ordre).
+  \item \textbf{Format des messages} : JSON (UTF-8) pour lisibilité et facilité d'usage avec C++ (bibliothèques comme nlohmann/json).
+  \item \textbf{Authentification} : session ID (stateful). Toutes les connexions WebSocket exigent l'en-tête d'auth ou paramètre de connexion.
+\end{itemize}
+
+\section{Schéma global d'API}
+\subsection{Points d'entrée HTTP (REST)}
+\begin{description}
+  \item[POST /api/v1/auth/signup] : créer compte.
+  \item[POST /api/v1/auth/login] : login.
+  \item[POST /api/v1/auth/logout] : logout / invalidate token.
+  \item[GET /api/v1/projects] : lister projets accessibles.
+  \item[POST /api/v1/projects] : créer projet.
+  \item[GET /api/v1/projects/{projectId}] : ouvrir projet (métadonnées).
+  \item[DELETE /api/v1/projects/{projectId}] : supprimer projet.
+  \item[POST /api/v1/projects/{projectId}/duplicate] : dupliquer projet.
+  \item[POST /api/v1/projects/{projectId}/share] : générer code de partage.
+  \item[POST /api/v1/projects/join-with-code] : rejoindre via code.
+  \item[POST /api/v1/projects/{projectId}/export/image] : générer export image.
+  \item[POST /api/v1/projects/{projectId}/import] : importer projet au format interne.
+  \item[GET /api/v1/projects/{projectId}/chat/history] : récupérer historique chat.
+  \item[POST /api/v1/sprites/upload] : uploader sprite (PNG).
+  \item[GET /api/v1/sprites] : lister sprites disponibles.
+  \item[GET /api/v1/projects/{projectId}/autosave] : (admin/debug) récupérer dernier snapshot.
+\end{description}
+
+\subsection{WebSocket Endpoint}
+\begin{itemize}
+  \item Endpoint : \texttt{wss://server.example/api/v1/ws?token=\{JWT\}}.
+  \item Chaque message JSON envoyé sur WebSocket possède un champ \texttt{type} (string) et \texttt{payload} (object).
+\end{itemize}
+
+\section{Messages — Description exhaustive}
+\subsection{Convention de nommage}
+\begin{itemize}
+  \item Les types de message WebSocket utilisent le préfixe suivant : \texttt{req.\*} pour demandes client-initiées nécessitant réponse, \texttt{res.\*} pour réponses server→client, \texttt{evt.\*} pour notifications/événements asynchrones, \texttt{err.\*} pour erreurs asynchrones.
+  \item Tous les messages JSON contiennent au minimum :
+\begin{lstlisting}
+{
+  "type": "req.example" | "evt.example" | "res.example" | "err.example",
+  "requestId": "<uuid-v4 | nullable>",  // client peut fournir pour corrélation
+  "timestamp": "YYYY-MM-DDTHH:MM:SSZ",
+  "payload": { ... }
+}
+\end{lstlisting}
+\end{itemize}
+
+\subsection{Authentification (REST)}
+\subsubsection{POST /api/v1/auth/signup}
+\textbf{Requête}
+\begin{lstlisting}
+POST /api/v1/auth/signup
+Content-Type: application/json
+{
+  "username": "pseudo",       // 3-15 chars, case-insensitive unique
+  "password": "plainPassword" // must comply with server rules
+}
+\end{lstlisting}
+
+\textbf{Réponses}
+\begin{itemize}
+  \item 201 Created : compte créé
+  \item 400 Bad Request : username invalid (length, chars), password invalid
+  \item 409 Conflict : username already exists
+\end{itemize}
+
+\subsubsection{POST /api/v1/auth/login}
+\textbf{Requête}
+\begin{lstlisting}
+POST /api/v1/auth/login
+Content-Type: application/json
+{
+  "username": "pseudo",
+  "password": "plainPassword"
+}
+\end{lstlisting}
+
+\textbf{Réponses}
+\begin{itemize}
+  \item 200 OK
+  \begin{lstlisting}
+  {
+    "accessToken": "<jwt_access_token>",
+    "refreshToken": "<refresh_token>",  // optional
+    "user": { "id": "<uuid>", "username": "pseudo" }
+  }
+  \end{lstlisting}
+  \item 401 Unauthorized : wrong credentials
+\end{itemize}
+
+\textbf{Notes}
+\begin{itemize}
+  \item Les tokens doivent être signés ; durée d'expiration courte pour accessToken (ex : 15m) et refreshToken long (ex : 7j) si utilisé.
+  \item Pour WebSocket, le token est fourni lors de la connexion (paramètre ou header).
+\end{itemize}
+
+\subsection{Messages WebSocket — structure générale}
+\begin{lstlisting}
+{
+  "type": "req.place_object",
+  "requestId": "123e4567-e89b-12d3-a456-426614174000",
+  "timestamp": "2025-12-12T10:15:30Z",
+  "payload": { ... }
+}
+\end{lstlisting}
+
+
+\subsection{Catalogue de messages temps réel}
+
+\subsubsection{Session / présence}
+\begin{description}
+  \item[evt.presence.join] — Notification : un utilisateur a rejoint le projet.
+    \begin{itemize}
+      \item payload: \{ "userId","username","projectId" \}
+      \item Emis par serveur à tous les clients connectés au projet.
+    \end{itemize}
+  \item[evt.presence.leave] — Notification : un utilisateur a quitté.
+    \begin{itemize}
+      \item payload: \{ "userId","username","projectId","reason" \}
+    \end{itemize}
+\end{description}
+
+\subsubsection{Chat}
+\begin{description}
+  \item[req.chat.send] — Client envoie message chat.
+    \begin{lstlisting}
+    payload: {
+      "projectId": "<uuid>",
+      "content": "Bonjour   "
+    }
+    \end{lstlisting}
+    \item[res.chat.sent] — Server confirme réception et fournit id+timestamp.
+    \begin{lstlisting}
+    payload: {
+      "message": {
+        "id": "<uuid>",
+        "projectId": "<uuid>",
+        "senderId": "<uuid>",
+        "content": "Bonjour   ",
+        "timestamp": "2025-12-12T10:15:30Z"
+      }
+    }
+    \end{lstlisting}
+    \item[evt.chat.broadcast] — Server diffuse nouveau message à tous.
+      \begin{itemize}
+        \item Même structure que \texttt{res.chat.sent}.
+      \end{itemize}
+\end{description}
+
+\subsubsection{Couches — création / suppression / modification}
+\begin{description}
+  \item[req.layer.create] :
+    \begin{lstlisting}
+    payload: {
+      "projectId": "<uuid>",
+      "type": "pixel" | "object",
+      "name": "Layer name",
+      "initialData": { ... }
+    }
+    \end{lstlisting}
+    \item[res.layer.created] :
+    \begin{lstlisting}
+    payload: {
+      "layer": { "id":"<uuid>", "type":"pixel", "name":"Layer name", "order": 5, "offset":{"x":0,"y":0} }
+    }
+    \end{lstlisting}
+
+  \item[req.layer.delete] :
+    \begin{lstlisting}
+    payload: { "projectId":"<uuid>", "layerId":"<uuid>" }
+    \end{lstlisting}
+    \item[evt.layer.deleted] : broadcast de suppression.
+      \begin{lstlisting}
+      payload: { "projectId":"<uuid>", "layerId":"<uuid>", "deletedBy":"<userId>" }
+      \end{lstlisting}
+
+  \item[req.layer.rename], [req.layer.reorder], [req.layer.offset] — similaires; voir annexes.
+\end{description}
+
+\subsubsection{Couches pixel — brosse / gomme}
+\begin{description}
+  \item[req.pixel.brush.stroke] — envoyé en continu (streaming) pendant que l'utilisateur dessine.
+    \begin{lstlisting}
+    payload: {
+      "projectId":"<uuid>",
+      "layerId":"<uuid>",
+      "tool":"brush",
+      "strokeId":"<uuid>", // identifiant pour ce geste
+      "points":[ {"x":123.4,"y":456.7,"pressure":0.8,"time":"..."} , ... ],
+      "color": {"r":255,"g":0,"b":0,"a":0.8},
+      "brush": {"shape":"round","size_m":1.2}
+    }
+    \end{lstlisting}
+
+  \item[evt.pixel.update] — broadcast par le serveur à d'autres clients :
+    \begin{lstlisting}
+    payload: {
+      "projectId":"<uuid>",
+      "layerId":"<uuid>",
+      "strokeId":"<uuid>",
+      "delta": "<binary/patch or base64 PNG region>",
+      "bbox": {"x":..,"y":..,"w":..,"h":..}
+    }
+    \end{lstlisting}
+    \textbf{Format du delta} Envoi d'un patch PNG (base64) pour la bbox.
+\end{description}
+
+\subsubsection{Couches objet — placer / supprimer / modifier objets}
+\begin{description}
+  \item[req.object.place] :
+    \begin{lstlisting}
+    payload: {
+      "projectId":"<uuid>",
+      "layerId":"<uuid>",
+      "objects": [
+        { "tempId":"c1", "spriteId":"<sid>", "x": 123.4, "y": 456.7, "size_m": 2.0, "rotation": 0 }
+      ]
+    }
+    \end{lstlisting}
+    \textbf{Réponse} : \texttt{res.object.placed} fournit mapping tempId → realId (UUID).
+  \item[evt.object.added] — broadcast des objets ajoutés (avec real UUID).
+  \item[req.object.delete], [req.object.move], [req.object.transform] — messages analogues.
+\end{description}
+
+\subsubsection{Verrouillage de couche}
+\begin{description}
+  \item[req.layer.lock] :
+    \begin{lstlisting}
+    payload: { "projectId":"<uuid>", "layerId":"<uuid>" }
+    \end{lstlisting}
+    \item[res.layer.locked] : confirm ou err (ex: locked by another user).
+    \item[evt.layer.locked/evt.layer.unlocked] — broadcast avec \texttt{lockedBy} champ.
+\end{description}
+
+\subsubsection{Remplissage automatique (temp layer)}
+\begin{description}
+  \item[req.autofill.generate] \\
+    Génération \textbf{client-side} (seed+params envoyés ensuite si applied). Ceci évite de surcharger le serveur. 
+    \begin{lstlisting}
+    payload: {
+      "projectId":"<uuid>",
+      "layerType":"object",
+      "rect": {"x":..,"y":..,"w":..,"h":..},
+      "objects":["spriteA","spriteB"],
+      "spacing": 2.0, "size_m": 1.0, "rotation_range": [0,360], "seed": 12345,
+      "mode": "preview" // or "apply"
+    }
+    \end{lstlisting}
+    \item[req.autofill.apply] — envoi de la couche générée (liste d'objets) au serveur pour persistance. 
+\end{description}
+
+\subsubsection{Synchronisation et conflits}
+\begin{itemize}
+  \item Politique : \textbf{last-write-wins} pour modifications sur le même objet. Le serveur applique la modification la plus récemment reçue (par horodatage serveur) et diffuse l'état résultant. 
+  \item Pour opérations critiques (ex: suppression de couche), le serveur valide les droits avant exécution et renvoie code d'erreur si échec.
+\end{itemize}
+
+\section{Formats et structures de données}
+Tous les messages utilisent JSON UTF-8.
+
+\subsection{Utilisateur}
+\begin{lstlisting}
+User {
+  id: "uuid",
+  username: "string",        // 3-15 chars, case-insensitive unique
+  createdAt: "ISO8601",
+  roles: ["owner"|"editor"|"viewer"] // per-project roles stored separately
+}
+\end{lstlisting}
+
+\subsection{Projet}
+\begin{lstlisting}
+Project {
+  id: "uuid",
+  name: "string",
+  ownerId: "uuid",
+  width_m: number,
+  height_m: number,
+  scale_m_per_pixel: number,
+  createdAt: "ISO8601",
+  layers: [ layerId, ... ],
+  permissions: [
+    { userId:"uuid", role: "owner"|"editor"|"viewer" }
+  ]
+}
+\end{lstlisting}
+
+\subsection{Couches (communes)}
+\begin{lstlisting}
+Layer {
+  id: "uuid",
+  projectId: "uuid",
+  name: "string",
+  type: "pixel" | "object",
+  visible: boolean,
+  lockedBy: "uuid | null",
+  offset: { "x": number, "y": number },
+  order: integer // z-index
+}
+\end{lstlisting}
+
+\subsection{Stockage objets}
+\begin{lstlisting}
+ObjectEntry {
+  id: "uuid",
+  spriteId: "string",
+  x: number, y: number, // coordinates in meters relative to project origin
+  size_m: number,
+  rotation_deg: number,
+}
+\end{lstlisting}
+
+\subsection{Stockage des couches pixels}
+
+\begin{lstlisting}
+PixelDelta {
+  bbox: {"x":int,"y":int,"w":int,"h":int}, // pixels
+  format: "png" | "raw",
+  data: "<base64-encoded>" // PNG of bounding box or raw RGBA bytes
+}
+\end{lstlisting}
+
+
+\section{Gestion des erreurs — codes et réactions}
+\subsection{Format d'erreur (REST)}
+\begin{lstlisting}
+HTTP/1.1 4xx
+Content-Type: application/json
+{
+  "code": "ERR_CODE",
+  "message": "Human readable message",
+  "details": { ... optional ... }
+}
+\end{lstlisting}
+
+\subsection{Format d'erreur (WebSocket)}
+\begin{lstlisting}
+{
+  "type":"err.operation_failed",
+  "requestId":"<uuid>",
+  "timestamp":"...",
+  "payload":{
+    "code":"ERR_LOCKED",
+    "message":"Layer locked by user 5",
+    "context": { "layerId":"..." }
+  }
+}
+\end{lstlisting}
+
+\subsection{Catalogue essentiel de codes}
+\begin{longtable}{p{6cm} p{10cm}}
+\toprule
+Code & Signification \\
+\midrule
+ERR\_INVALID\_USERNAME & username length or chars rejected — client must show validation error. \\
+ERR\_USERNAME\_EXISTS &  signup conflict — suggest choose another username. \\
+ERR\_AUTH\_FAILED &  invalid credentials — do not reveal which field. \\
+ERR\_UNAUTHORIZED & access to resource denied — client must redirect to login or present no-access UI. \\
+ERR\_NOT\_FOUND & requested resource not found — client should refresh listing. \\
+ERR\_LOCKED & attempted write on locked layer — client should show lock info and disable editing. \\
+ERR\_CONFLICT & write conflict detected — server applied last-write-wins; client should refetch affected objects. \\
+ERR\_INVALID\_PAYLOAD & malformed message — client should avoid repeating. \\
+ERR\_RATE\_LIMIT & too many requests — client should backoff. \\
+ERR\_SERVER\_ERROR & generic server error — client may retry with exponential backoff. \\
+\bottomrule
+\end{longtable}
+
+\section{Gestion de l'état, connexions, timeouts et retransmissions}
+\subsection{État}
+\begin{itemize}
+  \item Le serveur conserve l'état global du projet (stateful). Les clients peuvent maintenir un cache local et appliquer diffs reçus via WebSocket.
+\end{itemize}
+
+\subsection{Ouverture/fermeture de connexion}
+\begin{itemize}
+  \item Client : obtient token via login, puis ouvre WebSocket \texttt{wss://.../ws?token=\{JWT\}}.
+  \item Serveur valide le token; si OK, envoie \texttt{res.session.ack} contenant l'état initial (project snapshot minimal) ou invite le client à GET /projects/{id} pour récupérer snapshot complet.
+  \item Lors de fermeture (client quit), envoi d'un \texttt{evt.presence.leave} par serveur.
+\end{itemize}
+
+\section{Sécurité détaillée}
+\subsection{Transport}
+\begin{itemize}
+  \item TLS obligatoire pour toutes les communications (HTTPS/WSS).
+  \item HTTP Strict Transport Security (HSTS) recommandé.
+\end{itemize}
+
+\subsection{Authentification / Autorisation}
+\begin{itemize}
+  \item Accès REST protégé par JWT (Bearer) ; chaque requête vérifie la validité et les permissions.
+  \item WebSocket : vérifier token à l'ouverture de connexion ; lier la socket au userId.
+  \item Permissions project-level : check côté serveur pour chaque opération (owner/editor/viewer).
+\end{itemize}
+
+\newpage
+\appendix
+
+\section{Tableau récapitulatif des messages principaux}
+\begin{longtable}{p{4.5cm} p{10cm}}
+\toprule
+Message & Description / payload \\
+\midrule
+req.chat.send & Envoi chat content -> res.chat.sent / evt.chat.broadcast \\
+req.object.place & Placer objets (tempIds) -> res.object.placed (mapping) -> evt.object.added \\
+req.pixel.brush.stroke & Stroke points -> evt.pixel.update (patch) \\
+req.layer.create & Créer couche -> res.layer.created -> evt.layer.created \\
+req.layer.lock & Demande verrou -> res.layer.locked / err \\
+req.autofill.apply & Envoi couche auto générée -> res.layer.created / evt.object.added \\
+evt.presence.join/leave & Notifications de présence \\
+err.* & Erreurs asynchrones structure standardisée \\
+\bottomrule
+\end{longtable}
+
+
+\section{Limitations \& choix faits}
+\begin{itemize}
+  \item Format JSON choisi pour lisibilité et facilité de développement en C++.
+  \item Décision : envoyer patches PNG (base64) pour delta pixel
+  \item Politique de conflit = last-write-wins.
+\end{itemize}
+
+
+
+\end{document}

@@ -1,0 +1,369 @@
+\documentclass[a4paper, 12pt]{article}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8x]{inputenc}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{float}
+\usepackage[parfill]{parskip}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[linkbordercolor=red, hidelinks]{hyperref}
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsthm}
+\usepackage{amsbsy}
+\usepackage[framemethod=default]{mdframed}
+\usepackage{float} % To force placing figures in specific locations
+\usepackage{fullpage}
+\usepackage{pdfpages} % Permet d'insérer une page pdf existante
+\usepackage{titlesec}
+\usepackage[style=apa, sortcites=true, sorting=nyt, backend=biber, articletitle=true, chaptertitle=true, url=true, doi=true]{biblatex}
+\usepackage{csquotes}
+%\usepackage[hyphens]{url}
+\usepackage[normalem]{ulem}
+\newtheorem*{definition}{Définition}
+\newtheorem{principe}{Principe}
+\newtheorem{remarque}{Remarque}
+
+%%% Dimensions des pages
+\usepackage[a4paper,left=1.75cm,right=1.75cm,top=1.75cm,bottom=1.75cm, margin=1in,headsep=. 2in]{geometry}
+\usepackage{tikz}
+\usepackage{lastpage}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+
+%\pagenumbering{gobble}
+
+\lstset{frame=tb,
+  language=C++,
+  aboveskip=3mm,
+  belowskip=3mm,
+  showstringspaces=false,
+  columns=flexible,
+  basicstyle={\small\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{green},
+  stringstyle=\color{violet},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3
+}
+
+% \addbibresource{ref.bib}
+
+% \DeclareGraphicsExtensions{.png,.pdf,.jpeg}
+
+%\setlength\bibhang{0pt}
+%\setlength\itemindent{-\bibhang}
+
+% Define a small line to separate header from main document.
+\newcommand{\HRule}{\rule{\linewidth}{0.5mm}}
+
+% Redefine subsection numbering to "1.A)"
+% \renewcommand\thesubsection{\thesection.\Alph{subsection})}
+
+% Add space between entries
+\setlength\bibitemsep{\baselineskip}
+
+
+% Header and Footer
+\pagestyle{fancy}
+\fancyhf{}
+\geometry{left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm}
+\setlength{\headheight}{15pt}
+%\fancyhead[L]{\includegraphics[width=0.2\textwidth]{ulb_logo2.png}}
+\fancyhead[L]{INFOF209}
+\fancyhead[R]{Document de conception architecturale (Phase 1)}
+\fancyfoot[C]{\thepage}
+
+%%%%%%%%%%%%%  Initialisation du docuemnt  %%%%%%%%%%%%%
+
+\begin{document}
+
+
+%%%%%%%%%%%%%	PAGE DE GARDE  %%%%%%%%%%%%%
+
+\begin{titlepage}
+    \centering
+    \includegraphics[width=0.2\textwidth]{pictures/ulb_logov2.png}\vspace{1cm}
+    
+    \textsc{\LARGE Université libre de Bruxelles}\\[1.5cm]
+    {\Large Faculté des Sciences}\\[0.5cm]
+    \textsc{{\Large Bachelier en sciences informatiques}}\\[0.5cm]
+
+    \HRule \\[0.35cm]
+    {\LARGE \textbf{INFOF209: Projets d'informatique 2}\\[0.35cm] Document de conception architecturale (Phase 1)}\\[0.35cm]
+    \HRule \\[1.5cm]
+
+    
+    \begin{minipage}[t]{0.6\textwidth}
+	{\large{\textit{\textbf{Étudiants:}}\\ AZEVEDO MOREIRA SILVEIRA CABEÇA Daniel (000543856)\\ EL HILALI Zakariya (000606930)\\ GHERASIM Sorin (000594364)\\ GRIMONPREZ Cyprien (000613802)\\ TISLAIR Mohammad-Badr (000589972)\\ ZDROJKOWSKI Robert (000587330)}}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.39\textwidth}\raggedleft
+	{\large{\textit{\textbf{Assistant/Client:}}} \\ REYNOUARD Alexis\\}
+    \end{minipage}
+
+\vspace{1.5cm}
+
+{\large{\textit{\textbf{Groupe:}}} 2}
+
+\vfill
+        
+{\centering \large \today}
+
+    
+    % Place the ulb_SvsT.png in the bottom right corner
+    \begin{tikzpicture}[remember picture, overlay, fill opacity=0.15]
+        \node[anchor=south east, xshift=5cm, yshift=-5cm] at (current page.south east) {
+        \includegraphics[width=1.2\textwidth]{pictures/ulb_SvsT.png}
+        };
+    \end{tikzpicture}
+\end{titlepage}
+
+
+
+%%%%%%%%%%%%%   Partie centrale   %%%%%%%%%%%%%
+
+\title{}
+\author{}
+\date{}
+
+\tableofcontents
+
+\section{Architecture globale de l'application}
+
+\subsection{Diagramme de composants}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{pictures/diagrammes_composants/Component Diagram.png}
+    \caption{Diagrammes de composants}
+    \label{fig:diagramcomponents}
+\end{figure}
+
+\section{Diagrammes de classes primitifs}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_classes/Diagramme_de_classe.png}
+    \caption{Diagramme de classes}
+    \label{fig:diagrammesclasses}
+\end{figure}
+
+\newpage
+
+\section{Diagrammes de séquence pour les interactions complexes}
+
+\subsection{Synchronisation}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro1ouverture.png}
+    \caption{Ouverture / (Re)connexion au projet}
+    \label{fig:synchro1ouverture}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro2messages.png}
+    \caption{Messages / Chat}
+    \label{fig:synchro2messages}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro3couches.png}
+    \caption{Gestion de couches}
+    \label{fig:synchro3couches}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro4verrouillage.png}
+    \caption{Verrouillage / Déverrouillage de couche}
+    \label{fig:synchro4verrouillage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro5dessin.png}
+    \caption{Dessiner / Effacer}
+    \label{fig:synchro5dessin}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro6movements.png}
+    \caption{Édition des couches d'objets}
+    \label{fig:synchro6movements}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro7importsprites.png}
+    \caption{Import de sprites personalisés}
+    \label{fig:synchro7importsprites}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro8remplissage.png}
+    \caption{Remplissage automatique}
+    \label{fig:synchro8remplissage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro9permission.png}
+    \caption{Changement de permissions}
+    \label{fig:synchro9permission}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro10deconnexion.png}
+    \caption{Déconnexion / Quitter un projet}
+    \label{fig:synchro10deconnexion}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_synchro/synchro11autosave.png}
+    \caption{Autosave}
+    \label{fig:synchro11autosave}
+\end{figure}
+
+\subsection{Partage}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_partage/Création Compte (réussie).png}
+    \caption{Création de compte}
+    \label{fig:partage2compte}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_partage/Code de partage Généré et Utilisé.png}
+    \caption{Génération du code de partage d'un projet et utilisation}
+    \label{fig:gen2partage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_partage/Duplication Projet.png}
+    \caption{Duplication d'un Projet}
+    \label{fig:duplication_projet}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_partage/Gestion du Format Interne.png}
+    \caption{Gestion du Format Interne}
+    \label{fig:format_interne}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{pictures/diagrammes_sequence/diagrammes_sequence_partage/Exportation Projet (Image).png}
+    \caption{Exportaion du projet en PNG}
+    \label{fig:exportation_projet}
+\end{figure}
+
+\section{Diagrammes use case (interactions utilisateurs $\leftrightarrow$ système)}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=1,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=2,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=3,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=4,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=5,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=6,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=7,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=8,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=9,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=10,width=\textwidth]{diagrammes_use_cases.pdf}
+\end{figure}
+
+
+\newpage
+\section{Nos choix techniques justifiés}
+
+\subsection{Structures de données}
+\begin{itemize}
+  \item \textbf{Couches pixel} : stockage en \textbf{tuiles RGBA (chunks)} avec canal alpha ; seules les tuiles modifiées sont envoyées/sauvegardées.
+  \item \textbf{Couches objet} : objets manipulés par \textbf{ID} et stockés en dictionnaire (\texttt{ObjectId} $\rightarrow$ \texttt{ObjectInstance}) ; une \textbf{grille spatiale} (dérivée, non persistée) facilite la sélection rectangulaire sans complexifier le modèle.
+  \item \textbf{Verrouillage} : état de verrou par couche maintenu côté serveur (autorité) ; le serveur refuse toute modification si la couche est verrouillée par un autre utilisateur et vérifie les rôles (spectateur : lecture seule).
+\end{itemize}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{pictures/choix_techniques/schema_structure_donnee1.png}
+  \caption{Structures internes : couches pixel tuilées et couches objet adressées par ID.}
+  \label{fig:tech-structures}
+\end{figure}
+
+\subsection{Gestion de la concurrence}
+Le serveur est l’autorité. Les opérations de modification sont sérialisées \textbf{par projet} (mutex par projet) pour garantir un état cohérent. En cas de modifications simultanées sur un même objet, on applique la règle imposée \textbf{Last-Write-Wins} : la dernière opération \textbf{traitée par le serveur} prévaut (pas de dépendance aux horloges client) et est diffusée aux clients.
+
+\begin{figure}[h]
+  \centering
+
+  \includegraphics[width=\linewidth]{pictures/choix_techniques/schema_concurrence_2.png}
+  \caption{Concurrence et persistance : serveur autoritaire, sérialisation par projet (mutex), règle LWW, diffusion des mises à jour, autosave 60 s (SQLite).}
+  \label{fig:tech-concurrency}
+\end{figure}
+
+\subsection{Stockage persistant}
+La persistance est assurée \textbf{côté serveur} via une base \textbf{SQLite} (embarqué) : ce choix réduit la complexité de déploiement et les dépendances (Ubuntu vierge + README) tout en satisfaisant l’exigence de stockage persistant. Une tâche d’\textbf{autosave toutes les minutes} écrit l’état (et les tuiles pixel modifiées) dans une transaction. L’historique du chat est également persisté (messages horodatés).
+
+\subsection*{Libertés de conception}
+La taille des tuiles, la granularité des mises à jour envoyées (tuiles/pixels/objets) et le choix SQLite (vs SGBD serveur) sont des décisions d’implémentation non imposées explicitement ; elles sont prises pour maximiser la robustesse et la reproductibilité du projet.
+
+
+
+\end{document}

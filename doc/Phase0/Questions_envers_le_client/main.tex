@@ -1,0 +1,369 @@
+\documentclass[a4paper, 12pt]{article}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8x]{inputenc}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{float}
+\usepackage[parfill]{parskip}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[linkbordercolor=red]{hyperref}
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsthm}
+\usepackage{amsbsy}
+\usepackage[framemethod=default]{mdframed}
+\usepackage{float} % To force placing figures in specific locations
+\usepackage{fullpage}
+\usepackage{pdfpages} % Permet d'insérer une page pdf existante
+\usepackage{titlesec}
+\usepackage[style=apa, sortcites=true, sorting=nyt, backend=biber, articletitle=true, chaptertitle=true, url=true, doi=true]{biblatex}
+\usepackage{csquotes}
+%\usepackage[hyphens]{url}
+\usepackage[normalem]{ulem}
+\newtheorem*{definition}{Définition}
+\newtheorem{principe}{Principe}
+\newtheorem{remarque}{Remarque}
+
+%%% Dimensions des pages
+\usepackage[a4paper,left=1.75cm,right=1.75cm,top=1.75cm,bottom=1.75cm, margin=1in,headsep=. 2in]{geometry}
+\usepackage{tikz}
+\usepackage{lastpage}
+\usepackage{fancyhdr}
+\usepackage{listings}
+
+%\pagenumbering{gobble}
+
+\lstset{frame=tb,
+  language=C++,
+  aboveskip=3mm,
+  belowskip=3mm,
+  showstringspaces=false,
+  columns=flexible,
+  basicstyle={\small\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3
+}
+
+% \addbibresource{ref.bib}
+
+% \DeclareGraphicsExtensions{.png,.pdf,.jpeg}
+
+%\setlength\bibhang{0pt}
+%\setlength\itemindent{-\bibhang}
+
+% Define a small line to separate header from main document.
+\newcommand{\HRule}{\rule{\linewidth}{0.5mm}}
+
+% Redefine subsection numbering to "1.A)"
+% \renewcommand\thesubsection{\thesection.\Alph{subsection})}
+
+% Add space between entries
+\setlength\bibitemsep{\baselineskip}
+
+
+% Header and Footer
+\pagestyle{fancy}
+\fancyhf{}
+\geometry{left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm}
+\setlength{\headheight}{15pt}
+%\fancyhead[L]{\includegraphics[width=0.2\textwidth]{ulb_logo2.png}}
+\fancyhead[L]{INFOF209: Projets d'informatique 2}
+\fancyhead[R]{Phase 0 (Questions envers le client)}
+\fancyfoot[C]{\thepage}
+
+%%%%%%%%%%%%%  Initialisation du docuemnt  %%%%%%%%%%%%%
+
+\begin{document}
+
+
+%%%%%%%%%%%%%	PAGE DE GARDE  %%%%%%%%%%%%%
+
+\begin{titlepage}
+    \centering
+    \includegraphics[width=0.2\textwidth]{pictures/ulb_logov2.png}\vspace{1cm}
+    
+    \textsc{\LARGE Université libre de Bruxelles}\\[1.5cm]
+    {\Large Faculté des Sciences}\\[0.5cm]
+    \textsc{{\Large Bachelier en sciences informatiques}}\\[0.5cm]
+
+    \HRule \\[0.35cm]
+    {\LARGE \textbf{INFOF209: Projets d'informatique 2}\\[0.35cm] Phase 0: Questions envers le client}\\[0.35cm]
+    \HRule \\[1.5cm]
+
+    
+    \begin{minipage}[t]{0.6\textwidth}
+	{\large{\textit{\textbf{Étudiants:}}\\ AZEVEDO MOREIRA SILVEIRA CABEÇA Daniel (000543856)\\ EL HILALI Zakariya (000606930)\\ GHERASIM Sorin (000594364)\\ GRIMONPREZ Cyprien (000613802)\\ TISLAIR Mohammad-Badr (000589972)\\ ZDROJKOWSKI Robert (000587330)}}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.39\textwidth}\raggedleft
+	{\large{\textit{\textbf{Assistant/Client:}}} \\ REYNOUARD Alexis\\}
+    \end{minipage}
+
+\vspace{1.5cm}
+
+{\large{\textit{\textbf{Groupe:}}} 2}
+
+\vfill
+        
+{\centering \large \today}
+
+    
+    % Place the ulb_SvsT.png in the bottom right corner
+    \begin{tikzpicture}[remember picture, overlay, fill opacity=0.15]
+        \node[anchor=south east, xshift=5cm, yshift=-5cm] at (current page.south east) {
+        \includegraphics[width=1.2\textwidth]{pictures/ulb_SvsT.png}
+        };
+    \end{tikzpicture}
+\end{titlepage}
+
+
+
+%%%%%%%%%%%%%   Partie centrale   %%%%%%%%%%%%%
+
+\title{}
+\author{}
+\date{}
+
+
+\tableofcontents
+
+\vspace{1cm}
+
+\section{Utilisateurs, comptes et rôles}
+
+\subsection{Comptes utilisateurs}
+\begin{itemize}
+    \item Faut-il prévoir des fonctionnalités de récupération de mot de passe / changement de mail, ou peut-on simplifier ?
+    \item Les adresses mail/pseudos sont-elles sans restrictions ?
+    \item Quelle forme prend un “compte” exactement ? Nom d’utilisateur unique ? mail ?
+    \item Les utilisateurs peuvent-ils être connectés sur plusieurs appareils simultanément ?
+\end{itemize}
+
+\subsection{Rôles dans un projet}
+\begin{itemize}
+    \item Lorsque vous parlez de rôles, faites-vous référence à des permissions différentes pour chaque projet (lecture/écriture), ou à différentes équipes disposant des mêmes droits de modification (par exemple une équipe travaillant sur une zone spécifique) ? Octroyé par qui ? Sont-ils prédéfinis/créés par les utilisateurs ?
+\end{itemize}
+
+\subsection{Gestion des projets}
+\begin{itemize}
+    \item Quelles opérations de modifications doivent apparaître obligatoirement, en plus de création et suppression (renommer, dupliquer, archiver, restaurer, ...) ?
+    \item Y a-t-il une limite de nombre de projets par utilisateur ou par équipe ?
+    \item Les projets sont publics, privés ? Comment partager un projet avec des collaborateurs ?
+    \item Qui peut inviter / retirer des membres d’un projet ? L’adhésion se fait-elle par invitation, par lien, ou librement ?
+    \item Que se passe-t-il pour un projet si un utilisateur se déconnecte brutalement ? Son travail est-il conservé automatiquement ?
+\end{itemize}
+
+
+\section{Carte RPG}
+
+\subsection{Représentation de la carte}
+\begin{itemize}
+    \item La carte doit-elle être à base de grille (toiles/cases) ou plutôt un plan continu avec coordonnées libres ?
+    \item Certains objets doivent-ils être interactifs ?
+    \item Faut-il qu’il y ait un système de sélection multiple ?
+    \item Y a-t-il des contraintes d’alignement (grid snapping, rotation par pas fixe, etc.) ?
+    \item Qu’est-ce qu’un “objet” sur la carte ? (une entité avec un ID unique ?)
+    \item Y a-t-il une taille maximale de carte (dimensions, zoom) à respecter ?
+\end{itemize}
+
+\subsection{Types d’éléments graphiques}
+\begin{itemize}
+    \item Quels types d’éléments sont obligatoires au minimum (tokens/unités, décors, zones, annotations, grille, etc.) ?
+    \item Les éléments doivent-ils supporter une rotation, mise à l’échelle, transparence, ou seulement position et taille ?
+    \item Faut-il gérer des “zones” avec des propriétés (zone dangereuse, zone cachée, etc.), ou uniquement des éléments visuels ?
+\end{itemize}
+
+\subsection{Visibilité et vue des utilisateurs}
+\begin{itemize}
+    \item Tous les utilisateurs voient-ils exactement la même vue (position de caméra, zoom), ou chacun a-t-il sa propre vue de la carte ?
+    \item Faut-il prévoir des éléments visibles seulement par certains rôles (par exemple admin seulement) ?
+\end{itemize}
+
+\section{Collaboration en temps réel}
+
+\subsection{“Temps réel”}
+\begin{itemize}
+    \item Quelle latence cible est considérée comme acceptable pour parler de “temps réel” (ordre de grandeur : <100 ms, <500 ms, 1 s...) ?
+    \item Y a-t-il des contraintes particulières sur le nombre d’utilisateurs simultanés par projet que nous devons viser (ex : 5, 10, 20...) ?
+\end{itemize}
+
+\subsection{Conflits d’édition}
+\begin{itemize}
+    \item Que doit-il se passer si deux utilisateurs modifient le même objet exactement au même moment ?
+    \begin{itemize}
+        \item Dernier message reçu qui gagne ?
+        \item Verrouillage automatique de l’objet pendant l’édition ?
+    \end{itemize}
+    \item En cas de conflit, doit-on afficher une notification ou un avertissement aux utilisateurs ?
+\end{itemize}
+
+\subsection{Déconnexions}
+\begin{itemize}
+    \item Comment l’application doit-elle gérer les déconnexions et reconnexions (rejoindre automatiquement le projet précédent, récupération de l’état, etc.) ?
+    \item Faut-il gérer des “sessions” persistantes (rejoindre un projet avec l’historique des messages de chat, des modifications, etc.) ?
+\end{itemize}
+
+\section{Historique, annulations et raccourcis clavier}
+
+\subsection{Système d’historique / undo-redo}
+\begin{itemize}
+    \item L’historique visible par un utilisateur doit-il recenser l’ensemble des modifications effectuées par tous les utilisateurs ou uniquement les modifications qu’il a lui-même réalisées ?
+
+    \item Faut-il limiter la profondeur de l’historique à une certaine valeur ? Si oui, laquelle ?
+    \item L’historique doit-il toujours être accessible :
+    \begin{itemize}
+        \item Après une déconnexion puis reconnexion à une session continue ?
+        \item Après la fermeture et la réouverture de la session ?
+        \item Après l’export-import par un des utilisateurs ?
+    \end{itemize}
+
+    \item De quel côté l'historique est-il stocké? Serveur/client ?
+    \begin{itemize}
+        \item Si côté serveur :
+        \begin{itemize}
+            \item Jusqu’à quel moment/évènement (fermeture d’une session, délétion d’un projet, ...) ?
+            \item Partagé avec toutes les versions exportées ?
+        \end{itemize}
+        \item Si côté client :
+        \begin{itemize}
+            \item supprimé dès déconnexion de la session / après un certain temps ?
+        \end{itemize}
+    \end{itemize}
+
+    \item Un utilisateur peut-il annuler les modifications apportées par un autre ?
+    \item L’annulation doit-elle annuler la dernière action globale effectuée dans le projet ou uniquement celle de celui qui appelle la commande ?
+    \item Faut-il annuler séparément tous les petits mouvements d’une action, ou tout le déplacement d’un coup (ou revenir à une position précédente enregistrée toutes les T secondes) ?
+\end{itemize}
+
+\subsection{Raccourcis clavier}
+\begin{itemize}
+    \item Quelles actions doivent nécessairement avoir un raccourci associé ?
+    \begin{itemize}
+        \item Les touches correspondant aux raccourcis sont-elles à notre discrétion ?
+    \end{itemize}
+
+    \item Les raccourcis doivent-ils être configurables par l’utilisateur, ou des raccourcis fixes suffisent-ils ?
+    \item Faut-il implémenter un menu de paramètres ? Quels paramètres/options doivent obligatoirement s’y trouver ?
+\end{itemize}
+
+\section{Chat et communication}
+
+\subsection{Portée du chat}
+\begin{itemize}
+    \item Le chat est-il associé à un projet ou global à l’application ?
+    \item Doit-on gérer aussi :
+    \begin{itemize}
+        \item un chat global (tous les utilisateurs),
+        \item des canaux par équipe,
+        \item des messages privés ?
+    \end{itemize}
+\end{itemize}
+
+\subsection{Persistance du chat}
+\begin{itemize}
+    \item Les messages de chat doivent-ils être conservés entre deux sessions (historique), ou peut-on se limiter aux messages de la session en cours ?
+    \item Faut-il pouvoir rechercher / filtrer les messages ?
+\end{itemize}
+
+\subsection{Modération}
+\begin{itemize}
+    \item Y a-t-il des fonctionnalités de modération attendues (suppression de messages, mute d’un utilisateur, etc.) ?
+    \item Qui a le droit d’utiliser ces fonctions (propriétaire du projet, tous les rôles “admin”, assistants éventuellement) ?
+    \item Existe-t-il une limite de longueur des messages ?
+    \item Le chat doit-il indiquer que quelqu’un est en train d’écrire ?
+    \item Dans le chat, doit-on pouvoir faire des @pseudo (mentions d’utilisateur), ou juste écrire du texte simple ?
+\end{itemize}
+
+\section{Import / Export / Sauvegarde}
+
+\subsection{Sauvegarde des projets}
+\begin{itemize}
+    \item Lorsque vous parlez de “sauvegarder un projet”, que doit-on sauvegarder exactement ?  
+    L’ensemble de la carte (objets, zones, calques, images importées…), ou seulement certains éléments ?
+    \item Souhaitez-vous une sauvegarde \textbf{automatique} (par intervalles réguliers), ou uniquement une sauvegarde déclenchée manuellement par l’utilisateur ?
+    \item Lorsqu’un utilisateur ferme l’application ou se déconnecte, le projet doit-il être sauvegardé automatiquement, ou cela doit-il nécessiter une confirmation ?
+    \item Quand plusieurs utilisateurs travaillent sur le même projet, doit-on enregistrer toutes les modifications en continu, ou uniquement au moment d’une action de sauvegarde ?
+    \item Lorsqu’un projet est supprimé, doit-il être supprimé définitivement, ou préférez-vous qu’il soit archivé afin d’être éventuellement récupérable ?
+\end{itemize}
+
+\subsection{Exportation d’un projet}
+\begin{itemize}
+    \item Lors d’un export, qu’attendez-vous exactement ?
+    \begin{itemize}
+        \item un fichier permettant de recharger le projet dans l’application,
+        \item une image statique de la carte,
+        \item ou les deux ?
+    \end{itemize}
+    \item Pour l’image exportée de la carte, doit-elle représenter \textbf{toute la carte entière} ou seulement la portion visible à l’écran ?
+    \item Après import d’un projet exporté, doit-il remplacer le projet actuel, ou apparaître comme un nouveau projet distinct dans la liste des projets disponibles ?
+\end{itemize}
+
+\subsection{Import d’images personnalisées}
+\begin{itemize}
+    \item Quels formats d’images souhaitez-vous autoriser lors de l’import (par ex. PNG, JPEG, SVG) ?
+    \item Une image importée doit-elle être utilisable uniquement dans le projet courant, ou également dans d’autres projets de l’utilisateur/groupe ?
+    \item Qui doit avoir le droit de modifier ou supprimer une image importée ?  
+    Seulement la personne qui l’a importée, n’importe quel membre du projet, ou seulement certains rôles (ex. administrateur) ?
+\end{itemize}
+
+\section{Outils graphiques, verrouillage, couches et minimap}
+
+\subsection{Outils graphiques de base}
+\begin{itemize}
+    \item Quels outils sont strictement obligatoires : crayon libre, gomme, rectangle/ellipse, sélection multiple, copier/coller, etc. ?
+    \item Les outils doivent-ils être paramétrables ? (épaisseur, forme du pinceau)
+    \item Le dessin est-il plutôt “pixel art” / peinture libre, traits vectoriels ou est-il majoritairement basé sur des “tuiles” / assets prédéfinis à placer ?
+\end{itemize}
+
+\subsection{Fonctionnalités avancées}
+\begin{itemize}
+    \item Le “remplissage automatique” (bucket fill) doit-il fonctionner sur une zone délimitée par une couleur, une couche, une zone, autre ?
+    \item Les fonctionnalités avancées (fill, import d’images) sont-elles obligatoires pour la version finale ou considérées comme bonus si le temps le permet ?
+\end{itemize}
+
+\subsection{Système de verrouillage}
+\begin{itemize}
+    \item Que doit verrouiller exactement ce système : des objets individuels, des zones de la carte, ou un projet entier, un calque ?
+    \item Le verrouillage est-il manuel (l’utilisateur choisit ce qu’il veut verrouiller) ou automatique dès qu’on commence à modifier quelque chose ?
+    \item Y a-t-il un timeout en cas de verrouillage oublié (utilisateur déconnecté sans libérer le verrou) ?
+    \item Qui peut forcer la libération d’un verrou (propriétaire, rôle admin, tout le monde) ?
+\end{itemize}
+
+\subsection{Couches superposées (layers)}
+\begin{itemize}
+    \item Quels types de couches sont attendus (fond, grille, décors, tokens, annotations, brouillard de guerre, etc.) ?
+    \item Peut-on créer des layers custom ?
+    \item Faut-il autoriser un nombre quelconque de couches dynamiques ou seulement un ensemble fixe de couches prédéfinies ?
+    \item La visibilité d’une couche est-elle globale ou personnalisable par utilisateur / rôle ?
+    \item Peut-on verrouiller un layer indépendamment des autres ?
+    \item Est-ce que l’ordre d’affichage dépend uniquement de l’ordre des calques ?  
+    Ou peut-on également régler l’ordre de chaque objet à l’intérieur d’un calque ?
+\end{itemize}
+
+\subsection{Minimap}
+\begin{itemize}
+    \item La minimap doit-elle être interactive (cliquer dessus pour se déplacer sur la carte), ou seulement un aperçu ?
+    \item Doit-elle montrer la position/zone de vue des différents utilisateurs, ou uniquement la carte globale ?
+    \item Quelles informations doivent être affichées sur la minimap ?
+    \item La résolution de la carte est-elle fixe ou modifiable ?
+\end{itemize}
+
+\section{Contraintes techniques, bibliothèques et livrables}
+
+\subsection{Contraintes minimales}
+\begin{itemize}
+    \item Y a-t-il des contraintes minimales à respecter sur les performances  
+    (taille typique de carte, nombre typique d’objets, nombre d’utilisateurs simultanés) ?
+    \item Doit-il être compatible avec tout type d'ordinateurs et/ou anciennes versions?
+\end{itemize}
+
+
+\end{document}

@@ -18,6 +18,8 @@ class outilbrosse : public outil {
         float getTailleCurseur() const override { return taille_curseur; }
         void setTailleCurseur(float newTailleCurseur) override;
 
+        void updateTailleCurseur(float add_to) override;
+
         Qt::PenCapStyle getShape() const;
         void setShape(const Qt::PenCapStyle &newCapStyle);
 

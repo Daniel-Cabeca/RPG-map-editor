@@ -16,3 +16,10 @@ void outilgomme::appliquer(const QPoint &point, Couche &couche_actuelle)
 
     this->derniere_position = point;
 }
+
+
+void outilgomme::updateTailleCurseur(float add_to)
+{
+    float taille_actuelle = this-> getTailleCurseur();
+    this-> setTailleCurseur(taille_actuelle + add_to);
+}

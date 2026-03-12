@@ -10,7 +10,8 @@
 #include <QKeyEvent>
 #include <QtGlobal>
 
-int REFRESH_RATE = 50;
+int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
+float BRUSH_SIZE_INCREMENT = 10; //applies to how much the brush will be changed when pressing CTRL+wheel
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -371,7 +372,7 @@ void MainWindow::updateLayerDisplay()
 }
 
 // ================================================================
-// LAYERS — CREATION  (correction : envoie req.layer.create au serveur)
+// LAYERS — CREATION
 // ================================================================
 
 void MainWindow::onAddLayer()
@@ -616,16 +617,28 @@ void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
 }
 
 void MainWindow::wheelEvent(QWheelEvent *event) {
-    QPoint mousePos = event->position().toPoint();
-    if (!isInMapViewport(mousePos)) {
-        event->ignore();
-        return;
+    if (event->modifiers() & Qt::ControlModifier) { //va changer la taille de la gomme
+        outil* outil_actuel = toolManager.getActiveTool();
+        if (event->angleDelta().y() > 0) {
+            (*(outil_actuel)).updateTailleCurseur(BRUSH_SIZE_INCREMENT);
+        }
+        else {
+            (*(outil_actuel)).updateTailleCurseur(-BRUSH_SIZE_INCREMENT);
+        }
+        event->accept();
     }
-    QPoint posSurViewport = event->position().toPoint() - QPoint(m_offsetX, m_offsetY);
-    double steps  = event->angleDelta().y() / 120.0;
-    double factor = std::pow(1.15, steps);
-    applyZoomAt(posSurViewport, factor);
-    event->accept();
+    else { //va modifier le zoom dezoom minimap
+        QPoint mousePos = event->position().toPoint();
+        if (!isInMapViewport(mousePos)) {
+            event->ignore();
+            return;
+        }
+        QPoint posSurViewport = event->position().toPoint() - QPoint(m_offsetX, m_offsetY);
+        double steps  = event->angleDelta().y() / 120.0;
+        double factor = std::pow(1.15, steps);
+        applyZoomAt(posSurViewport, factor);
+        event->accept();
+    }
 }
 
 void MainWindow::centerOn(const QPointF& worldPos) {

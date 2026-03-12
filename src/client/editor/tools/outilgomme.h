@@ -23,6 +23,8 @@ public:
     float getTailleCurseur() const override { return taille_curseur; }
     void setTailleCurseur(float newTailleCurseur) override { taille_curseur = newTailleCurseur; }
 
+    void updateTailleCurseur(float add_to) override;
+
 private:
     EraserShape shape = EraserShape::Circle;
 };

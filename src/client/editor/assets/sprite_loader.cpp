@@ -1,3 +1,10 @@
+
+// ============================================
+// Fichier : sprite_loader.cpp
+// Description : Gère tout les chargement de sprites, avec des méthodes pour en rajouter dynamiquement.
+// ============================================
+
+
 #include "sprite_loader.h"
 
 namespace fs = std::filesystem;
@@ -9,6 +16,25 @@ sprite_loader::sprite_loader() {
 
     for (const std::string& path : paths) {
         load_from_path(path);
+    }
+
+}
+
+void sprite_loader::addSprite()
+{
+    //Ajoute un sprite à la liste des sprites et l'ajoute aux assets pour futures utilisations
+    //Paramètres : Aucun
+    //Retourne : Aucun
+    QFileDialog find_files(nullptr);
+    find_files.setWindowTitle("Choississez le(s) sprites à ajouter");
+
+    QString QDefaultDir = QString::fromStdString(default_dir); // just a Qstring Conversion
+    if (find_files.exec()) {
+        const QStringList files = find_files.selectedFiles();
+        for (const QString& file : files) {
+            copyTo(file,QDefaultDir);
+            load_from_path(file.toUtf8().toStdString());
+        }
     }
 
 }
@@ -32,7 +58,7 @@ std::vector<std::string> sprite_loader::retrieve_from_path(std::string path) {
 void sprite_loader::load_from_path(std::string path) {
     //Rajoute une image (png) aux sprites disponibles
     //Paramètres : path (string)
-    //Retourne rien, cependant ajoute la pixmap au vecteur attribut sprites_loaded
+    //Retourne rien, cependant ajoute la QImage au vecteur attribut sprites_loaded
 
     QString pathQ = QString::fromStdString(path);
 
@@ -45,6 +71,20 @@ void sprite_loader::load_from_path(std::string path) {
     image.load(pathQ);
 
     this -> sprites_loaded.append(image);
+}
+
+void sprite_loader::copyTo(const QString &source, const QString &destination_folder) {
+    //Copie un fichier dans un dossier de destination. Format disk/dir/folder
+    //Paramètres : le fichier à copier (QString), le dossier de destination (QString)
+    //Retourne rien
+    QStringList path = source.split("/");
+    QString only_name = path.last(); //get only the name of the file
+    QString destination_check = destination_folder + "/" + only_name; //name of the destination
+    if (QFile::exists(destination_check)) { //if file already exists
+        QFile::remove(destination_check); //remove it
+    }
+
+    QFile::copy(source, destination_check);
 }
 
 

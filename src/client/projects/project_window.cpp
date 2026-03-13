@@ -37,8 +37,9 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
     , m_webSocket(webSocket)
-    , repo(std::make_unique<ProjectRepository>(m_webSocket, this))
     , m_userId(userId) 
+    , repo(std::make_unique<ProjectRepository>(m_webSocket, userId, this))
+    
 {
     
     ui->setupUi(this);

@@ -147,6 +147,9 @@ public:
             "CREATE TABLE IF NOT EXISTS projects ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
             " name TEXT NOT NULL"
+            " creatorId INTEGER NOT NULL,"
+            " editorId INTEGER,"
+            " spectatorId INTEGER"
             ");"
         );
         exec_sql(
@@ -291,17 +294,18 @@ public:
         return id;
     }
 
-    int create_project(const std::string& name) {
+    int create_project(const std::string& name,int creatorId) {
         std::lock_guard<std::mutex> lock(db_mutex);
         if (name.empty()) return -1;
 
-        const char* sql = "INSERT INTO projects(name) VALUES (?);";
+        const char* sql = "INSERT INTO projects(name,creatorId) VALUES (?,?);";
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
             std::cerr << "[DB] prepare failed: " << sqlite3_errmsg(db) << "\n";
             return -1;
         }
-        if (sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK) {
+        if (sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK
+                || sqlite3_bind_int(stmt, 2, creatorId) != SQLITE_OK) {
             std::cerr << "[DB] bind failed: " << sqlite3_errmsg(db) << "\n";
             sqlite3_finalize(stmt);
             return -1;
@@ -578,12 +582,13 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.project.create") {
                     std::string name = payload.value("name", "");
+                    int creatorId    = payload["creatorId"].get<int>();
                     if (name.empty() || name.size() > 100) {
                         send_to_session(session, make_message("err.project",
                             json{ {"message","Nom de projet invalide (1-100 caracteres)"} }, reqId));
                         continue;
                     }
-                    int projectId = g_db->create_project(name);
+                    int projectId = g_db->create_project(name,creatorId);
                     if (projectId > 0) {
                         send_to_session(session, make_message("res.project.create_ok",
                             json{ {"projectId", projectId} }, reqId));

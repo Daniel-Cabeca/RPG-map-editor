@@ -32,9 +32,10 @@ class ProjectRepository : public QObject  {
         std::string data_repository_path;                                                  // on s'attende a avoir un repertoire connu par le serveur
         std::unordered_map<ProjectId, ProjectMetaData> projects;                          //unordered_map car l'ordre n'importe pas (metadonnees)
         QWebSocket* m_webSocket = nullptr;
-
+        int userId;
     public:
-        ProjectRepository(QWebSocket* ws, QObject* parent) : QObject(parent), m_webSocket(ws){}
+        ProjectRepository(QWebSocket* ws,int userId, QObject* parent) 
+            : QObject(parent), userId(userId), m_webSocket(ws){}
 
         //*** Gestion des requetes ***/
 

@@ -63,6 +63,19 @@
      <string>Rename Project</string>
     </property>
    </widget>
+   <widget class="QPushButton" name="btn_share">
+    <property name="geometry">
+     <rect>
+      <x>580</x>
+      <y>240</y>
+      <width>121</width>
+      <height>26</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>Share Project</string>
+    </property>
+   </widget>
   </widget>
   <widget class="QMenuBar" name="menubar">
    <property name="geometry">

@@ -32,6 +32,8 @@ private slots:
     void onLogoutTriggered();
 
     void on_btn_renameProject_clicked();
+    void on_btn_share_clicked();
+    void showShareDialog(const QString& link);
 
 private:
     Ui::GestionProjets *ui;

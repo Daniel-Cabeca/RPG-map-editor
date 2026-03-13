@@ -20,7 +20,6 @@ void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payl
     root["payload"] = payload;
     root["requestId"] = 1;                                                              // requestId n'est pas tres utile actuellement
 
-
     QJsonDocument doc(root);
     m_webSocket->sendTextMessage(doc.toJson(QJsonDocument::Compact));
 }
@@ -32,10 +31,9 @@ void ProjectRepository::sendRequest_create(std::string name) {
     return;
     }
 
-    
     QJsonObject payload;                                                               //donnees de la requete
     payload["name"] = QString::fromStdString(name);
-
+    payload["userId"] = userId;
     sendRequest("req.project.create",payload);                                      
 }
 

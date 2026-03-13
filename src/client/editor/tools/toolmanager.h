@@ -19,6 +19,8 @@ private:
     QList<outil*> tools;
     outil* activeTool;
     int activeToolIdx;
+
+
 };
 
 #endif // TOOLMANAGER_H

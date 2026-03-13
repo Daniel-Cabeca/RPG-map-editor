@@ -19,6 +19,14 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
 
+    // ==== MENU SELECTION DE SPRITES ====
+    m_spriteSelector = new sprite_window(this); //pour le sélecteur de sprites
+    addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
+    m_spriteSelector->hide();
+    connect(m_spriteSelector, &sprite_window::spriteSelected, this, [this](int index) {
+        this->sprites.select_sprite(index);
+    });
+
     const QList<QWidget*> widgetsUI = {
         ui->layerPanel,
         ui->layerList,
@@ -30,7 +38,8 @@ MainWindow::MainWindow(QWidget *parent)
         ui->btn_couleur,
         ui->sliderTaille,
         ui->menubar,
-        ui->statusbar
+        ui->statusbar,
+        ui->sprites
     };
 
     for (QWidget* w : widgetsUI) {
@@ -78,6 +87,7 @@ MainWindow::MainWindow(QWidget *parent)
     // ===== CONNEXIONS OUTILS =====
     connect(ui->btn_brosse, &QPushButton::clicked, this, &MainWindow::choix_brosse);
     connect(ui->btn_gomme,  &QPushButton::clicked, this, &MainWindow::choix_gomme);
+    connect(ui->sprites, &QPushButton::clicked, this, &MainWindow::toggle_sprite_window);
 
     connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v){
         ui->sizeLabel->setText(QString::number(v) + " px");
@@ -617,14 +627,15 @@ void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
 }
 
 void MainWindow::wheelEvent(QWheelEvent *event) {
-    if (event->modifiers() & Qt::ControlModifier) { //va changer la taille de la gomme
-        outil* outil_actuel = toolManager.getActiveTool();
+    if (event->modifiers() & Qt::ControlModifier) { //va changer la taille de l'outil
+        int currentVal = ui->sliderTaille->value(); //via le sliderTaille, connecté à l'outil
+
         if (event->angleDelta().y() > 0) {
-            (*(outil_actuel)).updateTailleCurseur(BRUSH_SIZE_INCREMENT);
+            ui->sliderTaille->setValue(currentVal + BRUSH_SIZE_INCREMENT);
+        } else {
+            ui->sliderTaille->setValue(currentVal - BRUSH_SIZE_INCREMENT);
         }
-        else {
-            (*(outil_actuel)).updateTailleCurseur(-BRUSH_SIZE_INCREMENT);
-        }
+
         event->accept();
     }
     else { //va modifier le zoom dezoom minimap
@@ -721,4 +732,15 @@ QRect MainWindow::strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSiz
     int pad = brushSize + 4;
     worldRect.adjust(-pad, -pad, pad, pad);
     return worldRectToScreenRect(worldRect, 2);
+}
+
+
+void MainWindow::toggle_sprite_window() {
+    if (!m_spriteSelector) return; // Safety check
+
+    if (m_spriteSelector->isVisible()) {
+        m_spriteSelector->hide();
+    } else {
+        m_spriteSelector->show();
+    }
 }

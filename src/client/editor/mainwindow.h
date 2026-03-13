@@ -19,6 +19,8 @@
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
+#include "editor/assets/sprite_window.h"
+#include "sprite_loader.h"
 
 
 QT_BEGIN_NAMESPACE
@@ -60,6 +62,8 @@ private:
     Ui::MainWindow *ui;
     ToolManager toolManager;
     LayerManager layer_manager;
+    sprite_window *m_spriteSelector = nullptr;
+    sprite_loader sprites;
 
     QRect calculateBoundingRect(const QVector<QPoint>& points);
 
@@ -90,6 +94,8 @@ private:
     QRect worldRectToScreenRect(const QRect& worldRect, int paddingPx = 0) const;
     QRect strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const;
 
+    void toggle_sprite_window();
+
 protected:
     // ===== Event ======
     void mouseMoveEvent(QMouseEvent *event) override;
@@ -117,6 +123,7 @@ private slots:
     // ===== Synchro =====
     void onTextMessageReceived(const QString &message);
     void envoyerTraitEnCours();
+
 };
 
 #endif // MAINWINDOW_H

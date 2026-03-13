@@ -1,19 +1,24 @@
 #ifndef SPRITE_WINDOW_H
 #define SPRITE_WINDOW_H
 
-#include <QWidget>
-#include <QScrollArea>
-#include <QGridLayout>
+#include <QDockWidget>
+#include <QListView>
+#include <QStandardItemModel>
 
-class sprite_window
+class sprite_window : public QDockWidget
 {
     Q_OBJECT
 public:
-    sprite_window();
+    explicit sprite_window(QWidget *parent = nullptr);
+
+    void add_sprite(const QImage &image);
+    void clear_sprites();
+
 private :
-    QScrollArea *m_scrollArea;
-    QGridLayout *m_gridLayout;
-    QWidget *m_container;
+    QListView *listView;
+    QStandardItemModel *model;
+signals:
+    void spriteSelected(int index);
 };
 
 #endif // SPRITE_WINDOW_H

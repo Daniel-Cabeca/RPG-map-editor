@@ -11,8 +11,12 @@ public:
     sprite_loader();
     void addSprite();
 
+    const QImage select_sprite(int new_sprite_id);
+    const QImage get_selectedSprite();
+
 private :
     QVector<QImage> sprites_loaded;
+    int selected_index;
 
     std::vector<std::string> retrieve_from_path(std::string path);
     void load_from_path(std::string path);

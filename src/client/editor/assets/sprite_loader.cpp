@@ -39,6 +39,28 @@ void sprite_loader::addSprite()
 
 }
 
+const QImage sprite_loader::select_sprite(int new_sprite_id)
+{
+    //Change l'index du sprite sélectionné. Doit être entre 0 et la taille des sprites load
+    //Paramètres : int du nouveau index sprite
+    //Retourne : Sprite sélectionné (QImage)
+    if (new_sprite_id >= 0 && new_sprite_id < sprites_loaded.size()) {
+        selected_index = new_sprite_id;
+    }
+    return this->get_selectedSprite();
+}
+
+const QImage sprite_loader::get_selectedSprite()
+{
+    //Look-up l'image pointée par l'index
+    //Paramètres : Aucun
+    //Retourne : Sprite sélectionné (QImage)
+    if (selected_index != -1) {
+        return sprites_loaded[selected_index];
+    }
+    return sprites_loaded[0];
+}
+
 std::vector<std::string> sprite_loader::retrieve_from_path(std::string path) {
     //Récupère tous les fichiers dans un dossier donné
     //Paramètres : path (string)

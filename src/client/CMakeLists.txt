@@ -59,6 +59,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
         editor/assets/sprite_window.h editor/assets/sprite_window.cpp
+        editor/layers/couche_pixel.h editor/layers/couche_pixel.cpp
         # gestion_projets_basiques.cpp
         # gestion_projets_basiques.hpp
         # toolmanager.cpp toolmanager.h

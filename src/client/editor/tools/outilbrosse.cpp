@@ -32,6 +32,12 @@ void outilbrosse::setTailleCurseur(float newTailleCurseur)
     updatePen();
 }
 
+void outilbrosse::updateTailleCurseur(float add_to)
+{
+    float taille_actuelle = this-> getTailleCurseur();
+    this-> setTailleCurseur(taille_actuelle + add_to);
+}
+
 
 Qt::PenCapStyle outilbrosse::getShape() const
 {

@@ -17,7 +17,7 @@ public:
     virtual void setTailleCurseur(float newTailleCurseur) = 0; // méthode abstract
 
     void setDernierePosition(const QPoint &newDernierePosition) { derniere_position = newDernierePosition; }
-
+    virtual void updateTailleCurseur(float add_to) = 0;
 protected:
     float taille_curseur;
     QPoint derniere_position;

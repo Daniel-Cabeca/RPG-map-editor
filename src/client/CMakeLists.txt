@@ -42,8 +42,8 @@ set(PROJECT_SOURCES
     editor/layers/couche.h
     editor/layers/layermanager.cpp
     editor/layers/layermanager.h
-    editor/layers/pixellayer.cpp
-    editor/layers/pixellayer.h
+
+
 
     editor/tools/outil.cpp
     editor/tools/outil.h
@@ -63,6 +63,8 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(main
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
+        editor/assets/sprite_window.h editor/assets/sprite_window.cpp
+        editor/layers/couche_objets.h editor/layers/couche_objets.cpp
         # gestion_projets_basiques.cpp
         # gestion_projets_basiques.hpp
         # toolmanager.cpp toolmanager.h

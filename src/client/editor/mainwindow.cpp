@@ -10,13 +10,22 @@
 #include <QKeyEvent>
 #include <QtGlobal>
 
-int REFRESH_RATE = 50;
+int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
+float BRUSH_SIZE_INCREMENT = 10; //applies to how much the brush will be changed when pressing CTRL+wheel
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    // ==== MENU SELECTION DE SPRITES ====
+    m_spriteSelector = new sprite_window(this); //pour le sélecteur de sprites
+    addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
+    m_spriteSelector->hide();
+    connect(m_spriteSelector, &sprite_window::spriteSelected, this, [this](int index) {
+        this->sprites.select_sprite(index);
+    });
 
     const QList<QWidget*> widgetsUI = {
         ui->layerPanel,
@@ -29,7 +38,9 @@ MainWindow::MainWindow(QWidget *parent)
         ui->btn_couleur,
         ui->sliderTaille,
         ui->menubar,
-        ui->statusbar
+        ui->statusbar,
+        ui->sprites,
+        ui->slider_espacement
     };
 
     for (QWidget* w : widgetsUI) {
@@ -77,7 +88,11 @@ MainWindow::MainWindow(QWidget *parent)
     // ===== CONNEXIONS OUTILS =====
     connect(ui->btn_brosse, &QPushButton::clicked, this, &MainWindow::choix_brosse);
     connect(ui->btn_gomme,  &QPushButton::clicked, this, &MainWindow::choix_gomme);
-
+    connect(ui->sprites, &QPushButton::clicked, this, &MainWindow::toggle_sprite_window);
+    connect(ui->slider_espacement, &QSlider::valueChanged, [this](int value) {
+        sprites.setEspacement(value);
+    });
+    ui->slider_espacement->setValue(static_cast<int>(monSpriteLoader->getEspacement() * 10;
     connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v){
         ui->sizeLabel->setText(QString::number(v) + " px");
         if (toolManager.getActiveTool()) {
@@ -371,7 +386,7 @@ void MainWindow::updateLayerDisplay()
 }
 
 // ================================================================
-// LAYERS — CREATION  (correction : envoie req.layer.create au serveur)
+// LAYERS — CREATION
 // ================================================================
 
 void MainWindow::onAddLayer()
@@ -616,16 +631,29 @@ void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
 }
 
 void MainWindow::wheelEvent(QWheelEvent *event) {
-    QPoint mousePos = event->position().toPoint();
-    if (!isInMapViewport(mousePos)) {
-        event->ignore();
-        return;
+    if (event->modifiers() & Qt::ControlModifier) { //va changer la taille de l'outil
+        int currentVal = ui->sliderTaille->value(); //via le sliderTaille, connecté à l'outil
+
+        if (event->angleDelta().y() > 0) {
+            ui->sliderTaille->setValue(currentVal + BRUSH_SIZE_INCREMENT);
+        } else {
+            ui->sliderTaille->setValue(currentVal - BRUSH_SIZE_INCREMENT);
+        }
+
+        event->accept();
     }
-    QPoint posSurViewport = event->position().toPoint() - QPoint(m_offsetX, m_offsetY);
-    double steps  = event->angleDelta().y() / 120.0;
-    double factor = std::pow(1.15, steps);
-    applyZoomAt(posSurViewport, factor);
-    event->accept();
+    else { //va modifier le zoom dezoom minimap
+        QPoint mousePos = event->position().toPoint();
+        if (!isInMapViewport(mousePos)) {
+            event->ignore();
+            return;
+        }
+        QPoint posSurViewport = event->position().toPoint() - QPoint(m_offsetX, m_offsetY);
+        double steps  = event->angleDelta().y() / 120.0;
+        double factor = std::pow(1.15, steps);
+        applyZoomAt(posSurViewport, factor);
+        event->accept();
+    }
 }
 
 void MainWindow::centerOn(const QPointF& worldPos) {
@@ -708,4 +736,15 @@ QRect MainWindow::strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSiz
     int pad = brushSize + 4;
     worldRect.adjust(-pad, -pad, pad, pad);
     return worldRectToScreenRect(worldRect, 2);
+}
+
+
+void MainWindow::toggle_sprite_window() {
+    if (!m_spriteSelector) return; // Safety check
+
+    if (m_spriteSelector->isVisible()) {
+        m_spriteSelector->hide();
+    } else {
+        m_spriteSelector->show();
+    }
 }

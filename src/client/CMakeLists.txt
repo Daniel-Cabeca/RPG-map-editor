@@ -26,6 +26,11 @@ set(PROJECT_SOURCES
     projects/project_window.ui
     projects/gestion_projets_basiques.cpp
     projects/gestion_projets_basiques.hpp
+    projects/permission_management.cpp
+    projects/permission_management.hpp
+    projects/project_member.cpp
+    projects/project_member.hpp
+
 
     editor/mainwindow.cpp
     editor/mainwindow.h

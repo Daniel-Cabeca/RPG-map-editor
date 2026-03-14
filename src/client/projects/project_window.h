@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "gestion_projets_basiques.hpp"
+#include "project_member.hpp"
+#include "permission_management.hpp"
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -15,9 +17,23 @@ class GestionProjets;
 }
 QT_END_NAMESPACE
 
-class GestionProjets : public QMainWindow
-{
+class GestionProjets : public QMainWindow{
+
+private:
     Q_OBJECT
+    Ui::GestionProjets *ui;
+    QWebSocket* m_webSocket;                                        // Pour communiquer avec le serveur
+    std::unique_ptr<ProjectRepository> repo;                        // pour utiliser les methode de ProjectRepository + unique_ptr pour eviter copie
+
+    int m_userId;
+    int m_selectedProjectId = -1;
+    ProjectRole m_selectedRole = ProjectRole::Viewer;
+
+    void disableProjectActions();
+    void updateButtonsFromRole(ProjectRole role);
+    void updateUIForSelection();
+    int selectedProjectId() const;
+    ProjectRole selectedProjectRole() const;
 
 public:
     // On garde la connexion active et l'ID de l'utilisateur
@@ -33,14 +49,12 @@ private slots:
 
     void on_btn_renameProject_clicked();
     void on_btn_share_clicked();
+    void on_btn_manageMembers_clicked();
+
     void showShareDialog(const QString& link);
 
-private:
-    Ui::GestionProjets *ui;
-    QWebSocket* m_webSocket;                                        // Pour communiquer avec le serveur
-    std::unique_ptr<ProjectRepository> repo;                        // pour utiliser les methode de ProjectRepository + unique_ptr pour eviter copie
+    void onProjectSelectionChanged();
 
-    int m_userId;
 };
 
 #endif

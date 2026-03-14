@@ -1,7 +1,7 @@
 /*
 centralise les règles d’autorisation applicables aux rôles owner/editor/viewer pour les opérations liées aux projets, au partage, à la gestion des membres et à l’édition
 
-Je verrais Permission comme une petite classe utilitaire qui formalise les règles du projet :
+Permission est une petite classe utilitaire qui formalise les règles du projet :
 les actions autorisées selon le rôle
 les contraintes spéciales sur certains changements de rôle
 les règles de cohérence comme “un seul owner” ou “un viewer ne peut partager qu’en viewer”
@@ -9,7 +9,7 @@ les règles de cohérence comme “un seul owner” ou “un viewer ne peut part
 
 
 
-
+A faire:
 -un seul owner par projet
 
 -mettre quelqu’un en owner = transfert de propriété
@@ -25,12 +25,16 @@ les règles de cohérence comme “un seul owner” ou “un viewer ne peut part
 
 #include "permission_management.hpp"
 
+
+/////////////////////////
+/* Actions Page projet */
+/////////////////////////
 bool Permissions::canRename(ProjectRole role) {
     switch (role) {
         case ProjectRole::Owner:
         case ProjectRole::Editor:
             return true;
-            
+
         case ProjectRole::Viewer:
             return false;
     }
@@ -88,6 +92,12 @@ bool Permissions::canManagePermissions(ProjectRole role) {
     }
     return false;
 }
+
+
+
+//////////////////////////
+/* Actions Page editeur */
+//////////////////////////
 
 bool Permissions::canEditProject(ProjectRole role) {
     switch (role) {

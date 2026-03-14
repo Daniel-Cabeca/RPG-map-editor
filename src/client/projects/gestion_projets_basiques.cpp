@@ -33,7 +33,7 @@ void ProjectRepository::sendRequest_create(std::string name) {
 
     QJsonObject payload;                                                               //donnees de la requete
     payload["name"] = QString::fromStdString(name);
-    payload["userId"] = userId;
+    payload["creatorId"] = userId;
     sendRequest("req.project.create",payload);                                      
 }
 

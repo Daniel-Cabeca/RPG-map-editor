@@ -23,7 +23,6 @@ class outilbrosse : public outil {
         Qt::PenCapStyle getShape() const;
         void setShape(const Qt::PenCapStyle &newCapStyle);
 
-        //partie objets
 
     private:
         //partie pixels
@@ -31,8 +30,6 @@ class outilbrosse : public outil {
         Qt::PenCapStyle capStyle = Qt::RoundCap;
         Qt::PenJoinStyle joinStyle = Qt::RoundJoin;
         QPen pen;
-
-        //partie objets
 
         void updatePen();
     };

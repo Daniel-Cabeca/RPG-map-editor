@@ -8,8 +8,12 @@
 #include "sprite_loader.h"
 
 namespace fs = std::filesystem;
-
-static const std::string default_dir = std::string(APP_RES_DIR) + "/assets"; // default dir of assets
+static std::string calculate_dir(fs::path app_dir) {
+    // parent_path() remonte d'un dossier
+    return (app_dir.parent_path() / "res" / "assets").string();
+}
+const std::string default_dir = calculate_dir(fs::path(APP_RES_DIR)); //on obtient l'endroit où est stocké assets
+//par défaut, il est dans le parent de l'application et dans un dossier nommé res
 
 sprite_loader::sprite_loader() {
     std::vector<std::string> paths = retrieve_from_path(default_dir);
@@ -68,12 +72,13 @@ std::vector<std::string> sprite_loader::retrieve_from_path(std::string path) {
 
     std::vector<std::string> liste_fichiers;
 
-    for (const auto& entry : fs::directory_iterator(path)) {
-        fs::path file_path = entry.path();
-        std::string path_string = file_path.string();
-        liste_fichiers.push_back(path_string);
+    if (fs::exists(path) && fs::is_directory(path)) {
+        for (const auto& entry : fs::directory_iterator(path)) {
+            fs::path file_path = entry.path();
+            std::string path_string = file_path.string();
+            liste_fichiers.push_back(path_string);
+        }
     }
-
     return liste_fichiers;
 }
 
@@ -109,4 +114,15 @@ void sprite_loader::copyTo(const QString &source, const QString &destination_fol
     QFile::copy(source, destination_check);
 }
 
+float sprite_loader::getEspacement() const {
+    return espacement_objets;
+}
 
+void sprite_loader::setEspacement(int pourcentage) {
+    espacement_objets = static_cast<float>(pourcentage) / 100.0f;
+
+    //pour éviter un espacement de 0
+    if (espacement_objets < 0.05f) {
+        espacement_objets = 0.05f;
+    }
+}

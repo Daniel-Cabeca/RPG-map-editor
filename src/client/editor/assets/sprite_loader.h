@@ -14,6 +14,9 @@ public:
     const QImage select_sprite(int new_sprite_id);
     const QImage get_selectedSprite();
 
+    float getEspacement() const;
+    void setEspacement(int pourcentage);
+
 private :
     QVector<QImage> sprites_loaded;
     int selected_index;
@@ -21,6 +24,8 @@ private :
     std::vector<std::string> retrieve_from_path(std::string path);
     void load_from_path(std::string path);
     void copyTo(const QString &source, const QString &destination);
+
+    float espacement_objets = 1.0f;
 };
 
 #endif // SPRITE_LOADER_H

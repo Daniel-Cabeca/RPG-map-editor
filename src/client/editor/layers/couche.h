@@ -9,6 +9,7 @@ class Couche {
     public:
         Couche();
         Couche(int id_, const QString& name_, int w, int h);
+        virtual ~Couche() = default;
 
         int getId() const { return id; }
         QString getName() const { return name; }
@@ -20,8 +21,8 @@ class Couche {
         QImage& getImage() { return image; }
         void setImage(const QImage &newImage) { image = newImage;}
 
-        void dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen);
-        void supprimer(const QPoint &point, const QPoint &arrivee, float taille);
+        virtual void dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen);
+        virtual void supprimer(const QPoint &point, const QPoint &arrivee, float taille);
 
     private:
         int id = 0;

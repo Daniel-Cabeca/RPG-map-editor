@@ -39,7 +39,8 @@ MainWindow::MainWindow(QWidget *parent)
         ui->sliderTaille,
         ui->menubar,
         ui->statusbar,
-        ui->sprites
+        ui->sprites,
+        ui->slider_espacement
     };
 
     for (QWidget* w : widgetsUI) {
@@ -88,7 +89,10 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->btn_brosse, &QPushButton::clicked, this, &MainWindow::choix_brosse);
     connect(ui->btn_gomme,  &QPushButton::clicked, this, &MainWindow::choix_gomme);
     connect(ui->sprites, &QPushButton::clicked, this, &MainWindow::toggle_sprite_window);
-
+    connect(ui->slider_espacement, &QSlider::valueChanged, [this](int value) {
+        sprites.setEspacement(value);
+    });
+    ui->slider_espacement->setValue(static_cast<int>(monSpriteLoader->getEspacement() * 10;
     connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v){
         ui->sizeLabel->setText(QString::number(v) + " px");
         if (toolManager.getActiveTool()) {

@@ -582,7 +582,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.project.create") {
                     std::string name = payload.value("name", "");
-                    int creatorId    = payload["creatorId"].get<int>();
+                    int creatorId    = payload["userId"].get<int>();
                     if (name.empty() || name.size() > 100) {
                         send_to_session(session, make_message("err.project",
                             json{ {"message","Nom de projet invalide (1-100 caracteres)"} }, reqId));

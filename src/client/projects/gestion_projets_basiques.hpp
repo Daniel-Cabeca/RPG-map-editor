@@ -7,7 +7,10 @@
 #include <QObject>
 #include <QJsonObject>
 #include <QWebSocket>
-#include <QAbstractSocket>  
+#include <QAbstractSocket>
+
+#include "project_member.hpp"
+
 
 using ProjectId = int;          //pour lisibilite et clarte 
 
@@ -15,6 +18,7 @@ using ProjectId = int;          //pour lisibilite et clarte
 struct ProjectMetaData {                                                                //structure pour stocker les metadonnees d'un projet
     ProjectId id;
     std::string name;
+    ProjectRole role;
 };
 
 class ProjectRepository : public QObject  {

@@ -1,0 +1,13 @@
+#pragma once
+#include "project_member.hpp"
+
+class Permissions {
+public:
+    static bool canRename(ProjectRole role);                                             //static pour pas créer des objets inutilement 
+    static bool canDelete(ProjectRole role);
+    static bool canShare(ProjectRole role);
+    static bool canExport(ProjectRole role);
+    static bool canDuplicate(ProjectRole role);
+    static bool canManagePermissions(ProjectRole role);
+    static bool canEditProject(ProjectRole role);
+};

@@ -10,10 +10,23 @@
 #include <QAction>
 #include <QUrl>
 
+#include <QDialog>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QClipboard>
+#include <QGuiApplication>
+
 #include "project_window.h"
 #include "gestion_projets_basiques.hpp"
 #include "editor/mainwindow.h"
 #include "./ui_project_window.h"
+#include "projects/ui_project_window.h"
+
+#include "projects/project_member.hpp"
+
 
 
 /////////////fonctions pour lister les projets/////////////////
@@ -44,7 +57,12 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     
     ui->setupUi(this);
     
-    ui->btn_renameProject->hide();                                                  //cache bouton rename
+    //ui->btn_share->hide();                                                   //cache bouton partager si aucun projet choisit
+
+    disableProjectActions();
+
+    connect(ui->listProjects, &QListWidget::itemSelectionChanged, this, &GestionProjets::onProjectSelectionChanged);
+
 
     // Action de déconnexion dans la barre de menu
     auto* logoutAction = new QAction(tr("Déconnexion"), this);
@@ -105,10 +123,20 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
         QMessageBox::information(this, "Renommage", "Projet renommé !");                
     });
 
+    // connect(ui->btn_share, &QPushButton::clicked, this, &GestionProjets::on_btn_share_clicked);
+
     connect(ui->listProjects, &QListWidget::itemSelectionChanged, this, [this]() {
             bool hasSelection = (ui->listProjects->currentItem() != nullptr);
             ui->btn_renameProject->setVisible(hasSelection);
+            ui->btn_share->setVisible(hasSelection);
+            ui->btn_manageMembers->setVisible(hasSelection);
     });
+
+
+
+
+    disableProjectActions();
+    int m_selectedProjectId = -1;
 
     repo->sendRequest_projectlist();                                                //refresh la liste
 }
@@ -117,6 +145,73 @@ GestionProjets::~GestionProjets()
 {
     delete ui;
 }
+
+
+/* Desactive les boutons de gestion de projets & cache les boutons de role */
+void GestionProjets::disableProjectActions()
+{
+    ui->btn_renameProject->setEnabled(false);
+    ui->btn_pdelete->setEnabled(false);
+    ui->btn_share->setEnabled(false);
+    ui->btn_manageMembers->setEnabled(false);
+
+    ui->btn_renameProject->hide();                                                  //cache bouton rename
+    ui->btn_manageMembers->hide();
+    
+}
+
+/* affiche les boutons de gestion de projets en fonction du role */
+void GestionProjets::updateButtonsFromRole(ProjectRole role)
+{
+    ui->btn_renameProject->setVisible(true);
+    ui->btn_share->setVisible(true);
+    ui->btn_manageMembers->setVisible(true);
+
+    ui->btn_renameProject->setEnabled(Permissions::canRename(role));
+    ui->btn_pdelete->setEnabled(Permissions::canDelete(role));
+    ui->btn_share->setEnabled(Permissions::canShare(role));
+    ui->btn_manageMembers->setEnabled(Permissions::canManagePermissions(role));
+}
+
+/* Retourne l'id du projet selectionne */
+int GestionProjets::selectedProjectId() const
+{
+    QListWidgetItem* item = ui->listProjects->currentItem();
+    if (!item) return -1;
+    return item->data(Qt::UserRole).toInt();
+}
+
+/* Retourne le rôle du projet selectionne */
+ProjectRole GestionProjets::selectedProjectRole() const
+{
+    QListWidgetItem* item = ui->listProjects->currentItem();
+    if (!item) return ProjectRole::Viewer;
+
+    // temporaire pour test local
+    // plus tard: lire le vrai rôle depuis ProjectMetaData
+    return ProjectRole::Owner;
+}
+
+/* Met a jour l'interface en fonction du projet selectionne */
+void GestionProjets::updateUIForSelection()
+{
+    int m_selectedProjectId = selectedProjectId();
+
+    if (m_selectedProjectId == -1) {
+        disableProjectActions();
+        return;
+    }
+
+    ProjectRole m_selectedProjectRole = selectedProjectRole();
+    updateButtonsFromRole(m_selectedProjectRole);
+}
+
+/////////////////////////////////////////////////////////////////
+void GestionProjets::onProjectSelectionChanged()
+{
+    updateUIForSelection();
+}
+/////////////////////////////////////////////////////////////////
 
 /* apres click, envoie create request */
 void GestionProjets::on_btn_pcreate_clicked()
@@ -260,5 +355,70 @@ void GestionProjets::on_btn_renameProject_clicked()
     if (newName == oldName) return;
 
     repo->sendRequest_rename(id, newName.toStdString());
+}
+
+void GestionProjets::showShareDialog(const QString& link)
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle("Partager le projet");
+    dialog.setModal(true);
+    dialog.resize(420, 140);
+
+    QVBoxLayout* mainLayout = new QVBoxLayout(&dialog);
+
+    QLabel* label = new QLabel("Copiez ce lien de partage :", &dialog);
+    mainLayout->addWidget(label);
+
+    QLineEdit* linkEdit = new QLineEdit(link, &dialog);
+    linkEdit->setReadOnly(true);
+    linkEdit->setCursorPosition(0);
+    linkEdit->setSelection(0, link.length());                       // sélectionne tout directement
+    linkEdit->setStyleSheet(
+    "QLineEdit {"
+    " padding: 6px;"
+    " border: 1px solid #000000;"
+    " border-radius: 6px;"
+    " background: grey;"
+    "}"
+    );
+    mainLayout->addWidget(linkEdit);
+
+    QHBoxLayout* buttonsLayout = new QHBoxLayout();
+
+    QPushButton* copyButton = new QPushButton("Copier", &dialog);
+    QPushButton* closeButton = new QPushButton("Fermer", &dialog);
+
+    buttonsLayout->addWidget(copyButton);
+    buttonsLayout->addWidget(closeButton);
+
+    mainLayout->addLayout(buttonsLayout);
+
+    // connect(copyButton, &QPushButton::clicked, this, [link]() {
+    //     QGuiApplication::clipboard()->setText(link);
+    //     QMessageBox::information(nullptr, "Copié", "Le lien a été copié.");
+    // });
+
+    connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::accept);
+
+    dialog.exec();
+}
+
+void GestionProjets::on_btn_share_clicked()
+{
+    QListWidgetItem* item = ui->listProjects->currentItem();
+    if (!item) return;
+
+    int id = item->data(Qt::UserRole).toInt();
+
+    QString code = QString("SHARE-%1-XYZ").arg(id);
+
+    showShareDialog(code);
+}
+
+
+
+void GestionProjets::on_btn_manageMembers_clicked()
+{   
+    
 }
 

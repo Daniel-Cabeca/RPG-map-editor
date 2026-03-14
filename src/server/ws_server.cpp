@@ -146,7 +146,7 @@ public:
         exec_sql(
             "CREATE TABLE IF NOT EXISTS projects ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            " name TEXT NOT NULL"
+            " name TEXT NOT NULL,"
             " creatorId INTEGER NOT NULL,"
             " editorId INTEGER,"
             " spectatorId INTEGER"

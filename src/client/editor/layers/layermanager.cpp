@@ -3,7 +3,8 @@
 LayerManager::LayerManager()
     : activeLayerId(-1), nextLayerId(0)
 {
-    this->createLayer();
+    defaultSpriteLoader = new sprite_loader();
+    createPixelLayer();
 }
 
 LayerManager::~LayerManager()
@@ -11,36 +12,72 @@ LayerManager::~LayerManager()
     qDeleteAll(layers);
     layers.clear();
     layerMap.clear();
+
+    if (defaultSpriteLoader != nullptr) {
+        delete defaultSpriteLoader;
+        defaultSpriteLoader = nullptr;
+    }
 }
 
-// Création normale : ID auto-incrémenté
-void LayerManager::createLayer(QString name, int w, int h)
+
+PixelLayer* LayerManager::createPixelLayer(QString name, int w, int h)
 {
     if (name.isEmpty()) {
-        name = "Layer " + QString::number(nextLayerId);
+        name = "Pixel Layer " + QString::number(nextLayerId);
     }
 
-    Couche* newLayer = new Couche(nextLayerId, name, w, h);
+    PixelLayer* newLayer = new PixelLayer(nextLayerId, name, w, h);
 
     layers.append(newLayer);
     layerMap[nextLayerId] = newLayer;
     activeLayer   = newLayer;
     activeLayerId = nextLayerId;
     nextLayerId++;
+
+    return newLayer;
+}
+
+ObjectLayer* LayerManager::createObjectLayer(sprite_loader* loader , QString name, int w, int h)
+{
+    if (name.isEmpty()) {
+        name = "Layer " + QString::number(nextLayerId);
+    }
+
+    sprite_loader* actualLoader = loader ? loader : defaultSpriteLoader;
+    ObjectLayer* newLayer = new ObjectLayer(actualLoader, nextLayerId, name, w, h);
+
+    layers.append(newLayer);
+    layerMap[nextLayerId] = newLayer;
+    activeLayer = newLayer;
+    activeLayerId = nextLayerId;
+    nextLayerId++;
+
+    return newLayer;
+}
+
+Layer* LayerManager::createLayerWithId(LayerType layerType, int id, QString name, int w, int h)
+{
+    if (layerType == LayerType::Pixel) {
+        return createPixelLayerWithId(id, name, w, h);
+
+    } else if (layerType == LayerType::Object) {
+        return createObjectLayerWithId(id, nullptr, name, w, h);
+    
+    } else {
+        return nullptr;
+    }
 }
 
 // Création avec ID imposé : utilisé pour rejouer l'historique réseau au join
 // et pour synchroniser un layer créé par un autre client en temps réel.
-void LayerManager::createLayerWithId(int id, QString name, int w, int h)
+PixelLayer* LayerManager::createPixelLayerWithId(int id, QString name, int w, int h)
 {
     // Si ce layer existe déjà localement, on ne le recrée pas
-    if (layerMap.contains(id)) return;
+    if (layerMap.contains(id)) { return dynamic_cast<PixelLayer*>(layerMap[id]); }
 
-    if (name.isEmpty()) {
-        name = "Layer " + QString::number(id);
-    }
+    if (name.isEmpty()) { name = "Layer " + QString::number(id); }
 
-    Couche* newLayer = new Couche(id, name, w, h);
+    PixelLayer* newLayer = new PixelLayer(id, name, w, h);
 
     layers.append(newLayer);
     layerMap[id] = newLayer;
@@ -56,16 +93,46 @@ void LayerManager::createLayerWithId(int id, QString name, int w, int h)
     if (id >= nextLayerId) {
         nextLayerId = id + 1;
     }
+
+    return newLayer;
 }
 
-Couche* LayerManager::getLayer(int layerId)
+ObjectLayer* LayerManager::createObjectLayerWithId(int id, sprite_loader* loader, QString name, int w, int h)
+{
+    if (layerMap.contains(id)) {
+        return dynamic_cast<ObjectLayer*>(layerMap[id]);
+    }
+
+    if (name.isEmpty()) {
+        name = "Layer " + QString::number(id);
+    }
+
+    sprite_loader* actualLoader = loader ? loader : defaultSpriteLoader;
+    ObjectLayer* newLayer = new ObjectLayer(actualLoader, id, name, w, h);
+
+    layers.append(newLayer);
+    layerMap[id] = newLayer;
+
+    if (!activeLayer) {
+        activeLayer   = newLayer;
+        activeLayerId = id;
+    }
+
+    if (id >= nextLayerId) {
+        nextLayerId = id + 1;
+    }
+
+    return newLayer;
+}
+
+Layer* LayerManager::getLayer(int layerId)
 {
     return layerMap.value(layerId, nullptr);
 }
 
 void LayerManager::removeLayer(int layerId)
 {
-    Couche* layer = getLayer(layerId);
+    Layer* layer = getLayer(layerId);
     if (!layer || layers.size() <= 1) return;
 
     if (activeLayerId == layerId) {
@@ -85,7 +152,7 @@ void LayerManager::removeLayer(int layerId)
 
 void LayerManager::setActiveLayer(int layerId)
 {
-    Couche* layer = getLayer(layerId);
+    Layer* layer = getLayer(layerId);
     if (layer) {
         activeLayer   = layer;
         activeLayerId = layerId;
@@ -94,7 +161,7 @@ void LayerManager::setActiveLayer(int layerId)
 
 void LayerManager::toggleLayerVisibility(int layerId)
 {
-    Couche* layer = getLayer(layerId);
+    Layer* layer = getLayer(layerId);
     if (!layer) return;
     layer->toggleVisibility();
 }

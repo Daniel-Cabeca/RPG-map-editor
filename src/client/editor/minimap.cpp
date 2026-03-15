@@ -64,9 +64,9 @@ void Minimap::paintEvent(QPaintEvent *event) {
     }
     painter.fillRect(QRectF(0, 0, 1500, 1500), QBrush(checker));
 
-    for (Couche* couche : m_layerManager->getLayers()) {
-        if (couche && couche->isVisible()) {
-            painter.drawImage(QPointF(0,0), couche->getImage());
+    for (Layer* layer : m_layerManager->getLayers()) {
+        if (layer && layer->isVisible()) {
+            painter.drawImage(QPointF(0,0), layer->getImage());
         }
     }
 

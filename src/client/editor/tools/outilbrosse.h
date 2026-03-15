@@ -10,7 +10,7 @@ class outilbrosse : public outil {
     public:
         outilbrosse();
         //partie pixels
-        void appliquer(const QPoint &point, Couche& couche_actuelle) override;
+        void appliquer(const QPoint &point, Layer& currentLayer) override;
 
         QColor getCouleur() const { return couleur; }
         void setCouleur(const QColor &newCouleur);

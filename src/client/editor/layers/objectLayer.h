@@ -1,0 +1,55 @@
+#ifndef COUCHE_OBJETS_H
+#define COUCHE_OBJETS_H
+
+#include "sprite_loader.h"
+#include <QVector>
+#include <QRect>
+
+#include "layer.h"
+
+
+struct ObjetPlace {
+    QImage sprite;
+    QPoint centre;
+
+    // Calcule la boîte de collision (hitbox) du sprite
+    QRect rectBounding() const {
+        return QRect(centre.x() - sprite.width() / 2,
+                     centre.y() - sprite.height() / 2,
+                     sprite.width(),
+                     sprite.height());
+    }
+};
+
+class ObjectLayer : public Layer {
+public:
+    ObjectLayer();
+    ObjectLayer(sprite_loader* loader, int id_, const QString& name_, int w = 1500, int h = 1500);
+    virtual ~ObjectLayer() = default;
+
+    void dessiner(const QPoint& start, const QPoint& end, const QPen& pen) override;
+    void supprimer(const QPoint& start, const QPoint& end, float size) override;
+
+    // Getters spécifiques
+    const QVector<ObjetPlace>& getObjects() const { return objects; }
+    int getObjectCount() const { return objects.size(); }
+
+private:
+    sprite_loader* spriteLoader;
+    QVector<ObjetPlace> objects;
+
+    // Méthodes helper privées
+    void dessinerUnSprite(QPainter& painter, const QPoint& center, const QImage& sprite);
+    void dessinerLigneSprites(QPainter& painter, const QPoint& start, const QPoint& end, const QImage& sprite);
+    QImage redimensionnerSprite(const QImage& originalSprite, int penWidth);
+
+    float calculerEspacement(int spriteWidth);
+    bool trajectoireToucheHitbox(const QRect& hitbox, const QPoint& start, const QPoint& end, float distance) const;
+
+    QRect obtenirHitboxGomme(const ObjetPlace& obj, float eraserSize) const;
+
+
+    void redessinerCouche();
+};
+
+#endif // OBJECTLAYER_H

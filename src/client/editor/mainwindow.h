@@ -20,6 +20,7 @@
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
 #include "editor/assets/sprite_window.h"
+#include "editor/layers/layerType.h"
 #include "sprite_loader.h"
 
 
@@ -119,6 +120,11 @@ private slots:
     void onRemoveLayer();
     void onLayerClicked(QListWidgetItem* item);
     void onLayerVisibilityChanged(QListWidgetItem* item);
+
+    // ===== CALQUES SYNC =====
+    void sendMsgLayer(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);    
+    void receiveMsgLayer(const QVariantMap& layerData);
+
 
     // ===== Synchro =====
     void onTextMessageReceived(const QString &message);

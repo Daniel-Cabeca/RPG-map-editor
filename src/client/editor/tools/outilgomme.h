@@ -15,7 +15,7 @@ class outilgomme : public outil
 public:
     outilgomme();
 
-    void appliquer(const QPoint &point, Couche &couche_actuelle) override;
+    void appliquer(const QPoint &point, Layer &currentLayer) override;
 
     EraserShape getShape() const { return shape; }
     void setShape(EraserShape newShape) { shape = newShape; }

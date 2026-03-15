@@ -4,13 +4,13 @@
 #include <QPoint>
 #include <QImage>
 
-#include "editor/layers/couche.h"
+#include "editor/layers/layer.h"
 
 class outil
 {
 public:
     outil();
-    virtual void appliquer(const QPoint &point, Couche& couche_actuelle) = 0; // méthode abstract (donc implementer seulement dans les classes filles)
+    virtual void appliquer(const QPoint &point, Layer& couche_actuelle) = 0; // méthode abstract (donc implementer seulement dans les classes filles)
 
     virtual ~outil() {} //va supprimer outil en même temps que son enfant
     virtual float getTailleCurseur() const = 0; // méthode abstract

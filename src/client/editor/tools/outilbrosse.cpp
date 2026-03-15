@@ -6,9 +6,9 @@ outilbrosse::outilbrosse() : outil()
     updatePen();
 }
 
-void outilbrosse::appliquer(const QPoint &point, Couche &couche_actuelle)
+void outilbrosse::appliquer(const QPoint &point, Layer &currentLayer)
 {
-    couche_actuelle.dessiner(derniere_position, point, pen);
+    currentLayer.dessiner(derniere_position, point, pen);
     this->derniere_position = point;
  }
 

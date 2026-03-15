@@ -3,6 +3,9 @@
 #include "editor/tools/outilgomme.h"
 #include "minimap.h"
 #include "./ui_mainwindow.h"
+#include "editor/layers/layermanager.h"
+#include "editor/layers/layer.h"
+
 
 #include <QColorDialog>
 #include <QAction>
@@ -176,9 +179,9 @@ QRect MainWindow::calculateBoundingRect(const QVector<QPoint>& points) {
 void MainWindow::mousePressEvent(QMouseEvent *event) {
     if (event->button() == Qt::LeftButton) {
         outil* currentTool  = toolManager.getActiveTool();
-        Couche* couche_active = layer_manager.getActiveLayer();
+        Layer* activeLayer = layer_manager.getActiveLayer();
 
-        if (currentTool && couche_active) {
+        if (currentTool && activeLayer) {
             if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
                 QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
                 QPoint worldPos = screenToWorld(posSurViewport);
@@ -192,7 +195,7 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
                     m_timerReseau->start();
 
                     currentTool->setDernierePosition(worldPos);
-                    currentTool->appliquer(worldPos, *couche_active);
+                    currentTool->appliquer(worldPos, *activeLayer);
 
                     m_pointsTraitCourant.append(worldPos);
 
@@ -218,7 +221,7 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
 
     if (event->buttons() & Qt::LeftButton) {
         outil* currentTool  = toolManager.getActiveTool();
-        Couche* activeLayer = layer_manager.getActiveLayer();
+        Layer* activeLayer = layer_manager.getActiveLayer();
 
         if (currentTool && activeLayer) {
             if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
@@ -307,9 +310,9 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     }
     painter.fillRect(clippedWorld, QBrush(checker));
 
-    for (Couche* couche : layer_manager.getLayers()) {
-        if (couche && couche->isVisible()) {
-            painter.drawImage(clippedWorld, couche->getImage(), clippedWorld);
+    for (Layer* layer : layer_manager.getLayers()) {
+        if (layer && layer->isVisible()) {
+            painter.drawImage(clippedWorld, layer->getImage(), clippedWorld);
         }
     }
 
@@ -358,25 +361,25 @@ void MainWindow::updateLayerDisplay()
     ui->layerList->blockSignals(true);
     ui->layerList->clear();
 
-    Couche* activeLayer    = layer_manager.getActiveLayer();
+    Layer* activeLayer    = layer_manager.getActiveLayer();
     const auto& layers     = layer_manager.getLayers();
 
     for (int i = layers.size() - 1; i >= 0; --i) {
-        Couche* couche = layers[i];
-        if (!couche) continue;
+        Layer* layer = layers[i];
+        if (!layer) continue;
 
         QListWidgetItem* item = new QListWidgetItem();
-        item->setData(Qt::UserRole, couche->getId());
+        item->setData(Qt::UserRole, layer->getId());
 
-        QString itemText = (couche->isVisible() ? "\U0001F441\uFE0F " : "\U0001F6AB ") + couche->getName();
+        QString itemText = (layer->isVisible() ? "\U0001F441\uFE0F " : "\U0001F6AB ") + layer->getName();
         item->setText(itemText);
 
         ui->layerList->addItem(item);
 
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(couche->isVisible() ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState(layer->isVisible() ? Qt::Checked : Qt::Unchecked);
 
-        if (couche == activeLayer) {
+        if (layer == activeLayer) {
             item->setBackground(QColor(52, 152, 219));
             item->setForeground(QColor(255, 255, 255));
             ui->layerList->setCurrentItem(item);
@@ -401,23 +404,27 @@ void MainWindow::updateLayerDisplay()
 // ================================================================
 // LAYERS — CREATION
 // ================================================================
-
 void MainWindow::onAddLayer()
 {
-    layer_manager.createLayer();
-    Couche* newLayer = layer_manager.getActiveLayer();
+    
+    Layer* newLayer = layer_manager.createPixelLayer();
+    int layerId = newLayer->getId();
+    LayerType layerType = newLayer->getType();
 
-    if (m_ws && m_ws->isValid() && newLayer) {
-        QJsonObject payload;
-        payload["layerId"] = QString::number(newLayer->getId());
-        payload["name"]    = newLayer->getName();
 
-        QJsonObject msg;
-        msg["type"]    = "req.layer.create";
-        msg["payload"] = payload;
+    sendMsgLayer("create", layerId, newLayer->getName(), layerType);
 
-        m_ws->sendTextMessage(QJsonDocument(msg).toJson(QJsonDocument::Compact));
-    }
+    // if (m_ws && m_ws->isValid() && newLayer) {
+    //     QJsonObject payload;
+    //     payload["layerId"] = QString::number(newLayer->getId());
+    //     payload["name"]    = newLayer->getName();
+
+    //     QJsonObject msg;
+    //     msg["type"]    = "req.layer.create";
+    //     msg["payload"] = payload;
+
+    //     m_ws->sendTextMessage(QJsonDocument(msg).toJson(QJsonDocument::Compact));
+    // }
 
     updateLayerDisplay();
     update();
@@ -429,7 +436,10 @@ void MainWindow::onRemoveLayer()
     if (row >= 0) {
         QListWidgetItem* item = ui->layerList->item(row);
         int layerId = item->data(Qt::UserRole).toInt();
+
         layer_manager.removeLayer(layerId);
+        sendMsgLayer("delete", layerId, "", LayerType::unknown);
+
         updateLayerDisplay();
         update();
     }
@@ -457,13 +467,12 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 }
 
 // ===== RESEAU — ENVOI =====
-
 void MainWindow::sendPoints(const QVector<QPoint>& points) {
     if (!m_ws || !m_ws->isValid()) return;
 
     outil*  outil_actuel  = toolManager.getActiveTool();
-    Couche* couche_active = layer_manager.getActiveLayer();
-    if (!outil_actuel || !couche_active) return;
+    Layer* activeLayer = layer_manager.getActiveLayer();
+    if (!outil_actuel || !activeLayer) return;
 
     QJsonArray pointsArray;
     for (const QPoint& p : points) {
@@ -502,7 +511,7 @@ void MainWindow::sendPoints(const QVector<QPoint>& points) {
     brushObj["shape"] = shapeStr;
 
     QJsonObject strokePayload;
-    strokePayload["layerId"] = QString::number(couche_active->getId());
+    strokePayload["layerId"] = QString::number(activeLayer->getId());
     strokePayload["points"]  = pointsArray;
     strokePayload["color"]   = colorObj;
     strokePayload["brush"]   = brushObj;
@@ -527,8 +536,8 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
     if (strokeData.isEmpty()) return;
 
     int targetLayerId = strokeData["layerId"].toString().toInt();
-    Couche* couche_cible = layer_manager.getLayer(targetLayerId);
-    if (!couche_cible) return;
+    Layer* targetLayer = layer_manager.getLayer(targetLayerId);
+    if (!targetLayer) return;
 
     QVariantMap colorMap = strokeData["color"].toMap();
     QColor brushColor(
@@ -563,9 +572,9 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
         QPoint p0 = hasPrev ? prev : p;
 
         if (brushType == "eraser") {
-            couche_cible->supprimer(p0, p, static_cast<float>(brushSize));
+            targetLayer->supprimer(p0, p, static_cast<float>(brushSize));
         } else {
-            couche_cible->dessiner(p0, p, pen);
+            targetLayer->dessiner(p0, p, pen);
         }
 
         prev = p;
@@ -597,25 +606,92 @@ void MainWindow::onTextMessageReceived(const QString &message) {
         receivePoints(payload);
     }
     // ---- Historique au join : layer créé avant notre arrivée ----
-    else if (type == "layer.create") {
+    // ---- OU Temps réel : un autre client vient de créer un layer ----
+    else if (type == "layer.create" || type == "evt.layer.created") {
         int layerId    = payload["layerId"].toString().toInt();
         QString name   = payload.value("name", "Layer " + QString::number(layerId)).toString();
+        LayerType layerType = stringToLayerType(payload["layerType"].toString());
+
         if (!layer_manager.getLayer(layerId)) {
-            layer_manager.createLayerWithId(layerId, name);
-            updateLayerDisplay();
-        }
-    }
-    // ---- Temps réel : un autre client vient de créer un layer ----
-    else if (type == "evt.layer.created") {
-        int layerId    = payload["layerId"].toString().toInt();
-        QString name   = payload.value("name", "Layer " + QString::number(layerId)).toString();
-        if (!layer_manager.getLayer(layerId)) {
-            layer_manager.createLayerWithId(layerId, name);
+            layer_manager.createLayerWithId(layerType, layerId, name);
+
             updateLayerDisplay();
             update();
         }
     }
 }
+
+//====================================================
+
+// ENVOI AU SERVEUR : Création ou suppression d'un layer
+void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString& layerName, LayerType layerType) 
+{
+    if (!m_ws || !m_ws->isValid()) {
+        qDebug() << "WebSocket not connected";
+        return;
+    }
+
+    // Construction du payload
+    QJsonObject layerPayload;
+    layerPayload["action"] = action;  // "create" ou "delete"
+    layerPayload["layerId"] = layerId;
+    layerPayload["layerName"] = layerName;
+    layerPayload["layerType"] = layerTypeToString(layerType);
+
+    // Construction du message complet
+    QJsonObject fullMessage;
+    fullMessage["type"] = "req.layer.sync";
+    fullMessage["payload"] = layerPayload;
+
+    // Conversion en JSON
+    QJsonDocument doc(fullMessage);
+    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
+
+    qDebug() << "Layer message sent:" << action << "layerId=" << layerId;
+}
+
+
+//RÉCEPTION MSG DU SERVEUR : Quelqu'un d'autre a créé/supprimé un layer
+void MainWindow::receiveMsgLayer(const QVariantMap& layerData) 
+{
+    if (layerData.isEmpty()) return;
+
+    QString action = layerData["action"].toString();
+    int layerId = layerData.value("layerId", -1).toInt();
+    QString layerName = layerData.value("layerName", "New Layer").toString();
+    LayerType layerType = stringToLayerType(layerData["layerType"].toString());
+
+    qDebug() << "Received layer message:" << action << "layerId=" << layerId;
+
+    if (action == "create") 
+    {
+        if (layer_manager.getLayer(layerId)) {
+            qDebug() << "Layer" << layerId << "already exists !";
+            return;
+        }
+
+        // Créer le layer avec l'ID imposé et le type correct
+        layer_manager.createLayerWithId(layerType, layerId, layerName);
+        qDebug() << " Layer created:" << layerName << "with ID" << layerId;
+        
+        updateLayerDisplay();
+        update();
+    }
+    else if (action == "delete") 
+    {
+        if (layer_manager.getLayer(layerId)) {
+            qDebug() << "Layer" << layerId << "already exists !";
+            return;
+        }
+
+        layer_manager.removeLayer(layerId);
+        qDebug() << " Layer deleted: ID" << layerId;
+        
+        updateLayerDisplay();
+        update();
+    }
+}
+
 
 // ===== UTILITAIRES =====
 
@@ -765,3 +841,4 @@ void MainWindow::toggle_sprite_window() {
         m_spriteSelector->raise();
     }
 }
+

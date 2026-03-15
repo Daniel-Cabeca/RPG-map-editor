@@ -1,34 +1,41 @@
-#ifndef COUCHE_H
-#define COUCHE_H
+#ifndef LAYER_H
+#define LAYER_H
 
 #include <QImage>
 #include <QPainter>
 #include <QPen>
+#include <QPoint>
+#include <QString>
+#include "layerType.h"
 
-class Couche {
+class Layer {
+    /* Abstract class for layers */
+
     public:
-        Couche();
-        Couche(int id_, const QString& name_, int w, int h);
-        virtual ~Couche() = default;
+        Layer();
+        Layer(int id_, const QString& name_, int w, int h);
+        virtual ~Layer() = default;
 
+        // Getters 
         int getId() const { return id; }
         QString getName() const { return name; }
-        void setName(QString newName) { name = newName; }
-
         bool isVisible() const { return visibility; }
-        void toggleVisibility() { visibility = !visibility; }
-
         QImage& getImage() { return image; }
+        LayerType getType() const;
+
+        // Setters
+        void setName(QString newName) { name = newName; }
+        void toggleVisibility() { visibility = !visibility; }
         void setImage(const QImage &newImage) { image = newImage;}
 
         virtual void dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen);
         virtual void supprimer(const QPoint &point, const QPoint &arrivee, float taille);
 
-    private:
+    protected:
         int id = 0;
         QString name;
         bool visibility = true;
         QImage image;
 
     };
-#endif // COUCHE_H
+#endif // Layer_H

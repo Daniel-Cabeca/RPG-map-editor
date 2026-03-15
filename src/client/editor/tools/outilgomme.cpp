@@ -6,9 +6,9 @@ outilgomme::outilgomme() : outil()
     shape = EraserShape::Circle;
 }
 
-void outilgomme::appliquer(const QPoint &point, Couche &couche_actuelle)
+void outilgomme::appliquer(const QPoint &point, Layer &currentLayer)
 {
-    couche_actuelle.supprimer(
+    currentLayer.supprimer(
         this->derniere_position,
         point,
         this->taille_curseur

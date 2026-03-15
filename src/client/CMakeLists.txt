@@ -38,8 +38,12 @@ set(PROJECT_SOURCES
     editor/minimap.cpp
     editor/minimap.h
 
-    editor/layers/couche.cpp
-    editor/layers/couche.h
+    editor/layers/layer.cpp
+    editor/layers/layer.h
+    editor/layers/pixelLayer.cpp
+    editor/layers/pixelLayer.h
+    editor/layers/objectLayer.cpp
+    editor/layers/objectLayer.h
     editor/layers/layermanager.cpp
     editor/layers/layermanager.h
 
@@ -64,7 +68,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
         editor/assets/sprite_window.h editor/assets/sprite_window.cpp
-        editor/layers/couche_objets.h editor/layers/couche_objets.cpp
+        editor/layers/objectLayer.h editor/layers/objectLayer.cpp
         # gestion_projets_basiques.cpp
         # gestion_projets_basiques.hpp
         # toolmanager.cpp toolmanager.h

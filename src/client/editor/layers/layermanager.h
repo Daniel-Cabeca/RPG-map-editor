@@ -4,36 +4,46 @@
 #include <QVector>
 #include <QHash>
 #include <QString>
-#include "editor/layers/couche.h"
+#include "editor/layers/layer.h"
+#include "editor/layers/pixelLayer.h"
+#include "editor/layers/objectLayer.h"
+#include "editor/layers/layerType.h"
 
 class LayerManager {
 public:
     LayerManager();
     ~LayerManager();
 
-    // Crée un nouveau layer avec un ID auto-incrémenté
-    void createLayer(QString name = "", int w = 1500, int h = 1500);
+    // Créer des layers spécifiques (tous les arguments optionnels)
+    PixelLayer* createPixelLayer(QString name = "", int w = 1500, int h = 1500);
+    ObjectLayer* createObjectLayer(sprite_loader* loader = nullptr, QString name = "", int w = 1500, int h = 1500);
 
-    // Crée un layer avec un ID imposé (utilisé pour rejouer l'historique réseau)
-    void createLayerWithId(int id, QString name = "", int w = 1500, int h = 1500);
+    // Créer avec ID imposé (rejeu historique réseau)
+    Layer* createLayerWithId(LayerType layerType, int id, QString name = "", int w = 1500, int h = 1500);
 
-    Couche* getLayer(int layerId);
-    void removeLayer(int layerId);
+    PixelLayer* createPixelLayerWithId(int id, QString name = "", int w = 1500, int h = 1500);
+    ObjectLayer* createObjectLayerWithId(int id, sprite_loader* loader = nullptr, QString name = "", int w = 1500, int h = 1500);
 
+    // Getters
+    Layer* getLayer(int layerId);
+    Layer* getActiveLayer() const { return activeLayer; }
+    const QVector<Layer*>& getLayers() const { return layers; }
+
+    // Setters
     void setActiveLayer(int layerId);
-    Couche* getActiveLayer() const { return activeLayer; }
-
     void toggleLayerVisibility(int layerId);
 
-    const QVector<Couche*>& getLayers() const { return layers; }
+    void removeLayer(int layerId);
 
 private:
-    QVector<Couche*>  layers;
-    QHash<int, Couche*> layerMap;
+    QVector<Layer*>  layers;
+    QHash<int, Layer*> layerMap;
 
     int activeLayerId = -1;
     int nextLayerId   = 0;
-    Couche* activeLayer = nullptr;
+    Layer* activeLayer = nullptr;
+
+    sprite_loader* defaultSpriteLoader;
 };
 
 #endif // LAYERMANAGER_H

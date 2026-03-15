@@ -4,6 +4,23 @@
 couche_objets::couche_objets(sprite_loader* loader, int id_, const QString& name_, int w, int h)
     : Couche(id_, name_, w, h), m_spriteLoader(loader) {}
 
+void couche_objets::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen) {
+    if (!m_spriteLoader) return;
+
+    QImage spriteOriginal = m_spriteLoader->get_selectedSprite();
+    if (spriteOriginal.isNull()) return;
+
+    //mise à l'échelle
+    QImage spriteActuel = redimensionnerSprite(spriteOriginal, pen.width());
+
+    QPainter painter(&getImage());
+
+    if (point == arrivee) {
+        dessinerUnSprite(painter, arrivee, spriteActuel);
+    } else {
+        dessinerLigneSprites(painter, point, arrivee, spriteActuel);
+    }
+}
 
 void couche_objets::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite) {
     //sauvegarde l'objet dans notre mémoire (la liste)

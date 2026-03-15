@@ -92,7 +92,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->slider_espacement, &QSlider::valueChanged, [this](int value) {
         sprites.setEspacement(value);
     });
-    ui->slider_espacement->setValue(static_cast<int>(monSpriteLoader->getEspacement() * 10;
+    ui->slider_espacement->setValue(static_cast<int>(sprites.getEspacement() * 10));
     connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v){
         ui->sizeLabel->setText(QString::number(v) + " px");
         if (toolManager.getActiveTool()) {

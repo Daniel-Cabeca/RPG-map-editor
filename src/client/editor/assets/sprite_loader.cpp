@@ -8,10 +8,11 @@
 #include "sprite_loader.h"
 
 namespace fs = std::filesystem;
-static std::string calculate_dir(fs::path app_dir) {
+static std::string calculate_dir(std::filesystem::path app_dir) {
     // parent_path() remonte d'un dossier
     return (app_dir.parent_path() / "res" / "assets").string();
 }
+
 const std::string default_dir = calculate_dir(fs::path(APP_RES_DIR)); //on obtient l'endroit où est stocké assets
 //par défaut, il est dans le parent de l'application et dans un dossier nommé res
 

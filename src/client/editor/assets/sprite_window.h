@@ -5,6 +5,8 @@
 #include <QListView>
 #include <QStandardItemModel>
 
+class QImage;
+
 class sprite_window : public QDockWidget
 {
     Q_OBJECT

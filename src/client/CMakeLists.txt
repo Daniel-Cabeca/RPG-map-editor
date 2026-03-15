@@ -90,7 +90,7 @@ target_include_directories(main PRIVATE
 )
 
 target_compile_definitions(main PRIVATE
-    APP_RES_DIR="${CMAKE_SOURCE_DIR}/res"
+    APP_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../res/assets"
 )
 
 # Link libraries

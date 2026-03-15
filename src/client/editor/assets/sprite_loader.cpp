@@ -8,12 +8,8 @@
 #include "sprite_loader.h"
 
 namespace fs = std::filesystem;
-static std::string calculate_dir(std::filesystem::path app_dir) {
-    // parent_path() remonte d'un dossier
-    return (app_dir.parent_path() / "res" / "assets").string();
-}
 
-const std::string default_dir = calculate_dir(fs::path(APP_RES_DIR)); //on obtient l'endroit où est stocké assets
+const std::string default_dir = std::string(APP_RES_DIR) + "/assets"; //on obtient l'endroit où est stocké assets
 //par défaut, il est dans le parent de l'application et dans un dossier nommé res
 
 sprite_loader::sprite_loader() {
@@ -79,6 +75,9 @@ std::vector<std::string> sprite_loader::retrieve_from_path(std::string path) {
             std::string path_string = file_path.string();
             liste_fichiers.push_back(path_string);
         }
+    }
+    else {
+        printf("Error has occured in opening path");
     }
     return liste_fichiers;
 }

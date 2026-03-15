@@ -201,6 +201,15 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
 }
 
 void MainWindow::mouseMoveEvent(QMouseEvent *event) {
+
+    if (m_spriteSelector && m_spriteSelector->isVisible()) {
+        QPoint globalPos = event->globalPosition().toPoint();
+
+        if (m_spriteSelector->rect().contains(m_spriteSelector->mapFromGlobal(globalPos))) {
+            setCursor(Qt::ArrowCursor);
+            return;
+        }
+    }
     refreshCursorForPosition(event->pos());
 
     if (event->buttons() & Qt::LeftButton) {
@@ -745,6 +754,10 @@ void MainWindow::toggle_sprite_window() {
     if (m_spriteSelector->isVisible()) {
         m_spriteSelector->hide();
     } else {
+        m_spriteSelector->setFloating(false); //rebind to original place
+        addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
+
         m_spriteSelector->show();
+        m_spriteSelector->raise();
     }
 }

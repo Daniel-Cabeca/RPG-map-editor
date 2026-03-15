@@ -89,8 +89,10 @@ target_include_directories(main PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/editor/assets
 )
 
+get_filename_component(ABSOLUTE_RES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../res" ABSOLUTE)
+
 target_compile_definitions(main PRIVATE
-    APP_RES_DIR="${CMAKE_SOURCE_DIR}/res"
+    APP_RES_DIR="${ABSOLUTE_RES_DIR}"
 )
 
 # Link libraries

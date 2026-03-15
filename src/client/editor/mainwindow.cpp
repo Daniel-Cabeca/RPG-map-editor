@@ -23,6 +23,10 @@ MainWindow::MainWindow(QWidget *parent)
     m_spriteSelector = new sprite_window(this); //pour le sélecteur de sprites
     addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
     m_spriteSelector->hide();
+    m_spriteSelector->clear_sprites();
+    for (const QImage& sprite : sprites.getSprites()) {
+        m_spriteSelector->add_sprite(sprite);
+    }
     connect(m_spriteSelector, &sprite_window::spriteSelected, this, [this](int index) {
         this->sprites.select_sprite(index);
     });
@@ -92,7 +96,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->slider_espacement, &QSlider::valueChanged, [this](int value) {
         sprites.setEspacement(value);
     });
-    ui->slider_espacement->setValue(static_cast<int>(sprites.getEspacement() * 10));
+    ui->slider_espacement->setValue(static_cast<int>(sprites.getEspacement() * 100));
     connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v){
         ui->sizeLabel->setText(QString::number(v) + " px");
         if (toolManager.getActiveTool()) {

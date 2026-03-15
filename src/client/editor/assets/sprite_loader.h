@@ -1,9 +1,11 @@
 #ifndef SPRITE_LOADER_H
 #define SPRITE_LOADER_H
 
-#include <QPixmap>
-#include <filesystem>
+#include <QImage>
+#include <QVector>
 #include <QFileDialog>
+#include <QString>
+#include <filesystem>
 
 class sprite_loader
 {
@@ -12,17 +14,18 @@ public:
     void addSprite();
 
     const QImage select_sprite(int new_sprite_id);
-    const QImage get_selectedSprite();
+    const QImage get_selectedSprite() const;
+    const QVector<QImage>& getSprites() const;
 
     float getEspacement() const;
     void setEspacement(int pourcentage);
 
-private :
+private:
     QVector<QImage> sprites_loaded;
-    int selected_index;
+    int selected_index = -1;
 
-    std::vector<std::string> retrieve_from_path(std::string path);
-    void load_from_path(std::string path);
+    std::vector<std::string> retrieve_from_path(const std::string& path) const;
+    void load_from_path(const std::string& path);
     void copyTo(const QString &source, const QString &destination);
 
     float espacement_objets = 1.0f;

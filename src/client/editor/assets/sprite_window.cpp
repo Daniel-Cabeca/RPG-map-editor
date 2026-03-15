@@ -1,38 +1,51 @@
 #include "sprite_window.h"
 
-int STANDARD_SIZE = 64; //size for icons in a square
-sprite_window::sprite_window(QWidget *parent) : QDockWidget("Choississez une image", parent) {
+#include <QStandardItem>
+
+namespace {
+constexpr int STANDARD_SIZE = 64;
+}
+
+sprite_window::sprite_window(QWidget *parent)
+    : QDockWidget("Choisissez une image", parent)
+{
     listView = new QListView(this);
     model = new QStandardItemModel(this);
 
     listView->setViewMode(QListView::IconMode);
-    listView->setIconSize(QSize(64, 64));
-    listView->setGridSize(QSize(70, 70));
-    listView->setSpacing(5);
+    listView->setIconSize(QSize(STANDARD_SIZE, STANDARD_SIZE));
+    listView->setGridSize(QSize(76, 76));
+    listView->setSpacing(6);
     listView->setResizeMode(QListView::Adjust);
     listView->setWrapping(true);
     listView->setModel(model);
 
     setWidget(listView);
 
-    connect(listView, &QListView::clicked, this, [this](const QModelIndex &index) { //sends back to mainwindow
+    connect(listView, &QListView::clicked, this, [this](const QModelIndex &index) {
         emit spriteSelected(index.row());
     });
 }
 
-void sprite_window::add_sprite(const QImage &image) {
-    const QSize standardSize(STANDARD_SIZE, STANDARD_SIZE);
+void sprite_window::add_sprite(const QImage &image)
+{
+    if (image.isNull()) {
+        return;
+    }
 
-    //Scale the image
-    QImage scaledImg = image.scaled(standardSize,
-                                    Qt::KeepAspectRatio,
-                                    Qt::FastTransformation);
+    QPixmap pix = QPixmap::fromImage(
+        image.scaled(QSize(STANDARD_SIZE, STANDARD_SIZE),
+                     Qt::KeepAspectRatio,
+                     Qt::SmoothTransformation)
+    );
 
-    // Convert QImage to QPixmap
-    QPixmap pix = QPixmap::fromImage(image);
-
-    QStandardItem *item = new QStandardItem();
+    auto *item = new QStandardItem();
+    item->setEditable(false);
     item->setData(QIcon(pix), Qt::DecorationRole);
-
     model->appendRow(item);
+}
+
+void sprite_window::clear_sprites()
+{
+    model->clear();
 }

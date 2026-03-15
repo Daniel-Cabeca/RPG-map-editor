@@ -12,7 +12,6 @@ Couche::Couche(int id_, const QString& name_, int w, int h)
     image.fill(Qt::transparent);
 }
 
-
 void Couche::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen)
 {
     QPainter painter(&image);

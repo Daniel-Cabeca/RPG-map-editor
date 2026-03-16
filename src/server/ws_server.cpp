@@ -146,10 +146,17 @@ public:
         exec_sql(
             "CREATE TABLE IF NOT EXISTS projects ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            " name TEXT NOT NULL,"
-            " creatorId INTEGER NOT NULL,"
-            " editorId INTEGER,"
-            " spectatorId INTEGER"
+            " name TEXT NOT NULL"
+            ");"
+        );
+        exec_sql(
+            "CREATE TABLE IF NOT EXISTS project_members ("
+            " project_id INTEGER NOT NULL,"
+            " user_id INTEGER NOT NULL,"
+            " role TEXT NOT NULL,"
+            " PRIMARY KEY (project_id, user_id),"
+            " FOREIGN KEY (project_id) REFERENCES projects(id)"
+            " ON DELETE CASCADE"
             ");"
         );
         exec_sql(
@@ -294,30 +301,58 @@ public:
         return id;
     }
 
-    int create_project(const std::string& name,int creatorId) {
+    // Retourne l'Id du projet > 0 si réussi
+    int create_project(const std::string& name, int creatorId) {
         std::lock_guard<std::mutex> lock(db_mutex);
         if (name.empty()) return -1;
 
-        const char* sql = "INSERT INTO projects(name,creatorId) VALUES (?,?);";
-        sqlite3_stmt* stmt = nullptr;
-        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-            std::cerr << "[DB] prepare failed: " << sqlite3_errmsg(db) << "\n";
+        // Utilise une transaction pour tout annuler en cas d'erreur
+        exec_sql("BEGIN TRANSACTION;");
+        
+        // Premier Insert du nom du projet dans la table projects
+        const char* sql1 = "INSERT INTO projects(name) VALUES (?);";
+        sqlite3_stmt* stmt1 = nullptr;
+        if (sqlite3_prepare_v2(db, sql1, -1, &stmt1, nullptr) != SQLITE_OK) {
+            exec_sql("ROLLBACK;");
+            std::cout<<"erreur 1er insert" << std::endl;
             return -1;
         }
-        if (sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK
-                || sqlite3_bind_int(stmt, 2, creatorId) != SQLITE_OK) {
-            std::cerr << "[DB] bind failed: " << sqlite3_errmsg(db) << "\n";
-            sqlite3_finalize(stmt);
+        sqlite3_bind_text(stmt1, 1, name.c_str(), -1, SQLITE_TRANSIENT);
+        
+        if (sqlite3_step(stmt1) != SQLITE_DONE) {
+            sqlite3_finalize(stmt1);
+            exec_sql("ROLLBACK;");
+            std::cout<<"erreur trjs 1er insert" << std::endl;
             return -1;
         }
-        if (sqlite3_step(stmt) != SQLITE_DONE) {
-            std::cerr << "[DB] step failed: " << sqlite3_errmsg(db) << "\n";
-            sqlite3_finalize(stmt);
+        
+        int projectId = (int)sqlite3_last_insert_rowid(db);
+        sqlite3_finalize(stmt1);
+
+        // 2eme insert du createur dans la table project_members
+        const char* sql2 = "INSERT INTO project_members(project_id, user_id, role) VALUES (?, ?, 'creator');";
+        sqlite3_stmt* stmt2 = nullptr;
+        if (sqlite3_prepare_v2(db, sql2, -1, &stmt2, nullptr) != SQLITE_OK) {
+            exec_sql("ROLLBACK;");
+            std::cout<<"erreur 2eme insert" << std::endl;
             return -1;
         }
-        int id = (int)sqlite3_last_insert_rowid(db);
-        sqlite3_finalize(stmt);
-        return id;
+        sqlite3_bind_int(stmt2, 1, projectId);
+        sqlite3_bind_int(stmt2, 2, creatorId);
+
+        if (sqlite3_step(stmt2) != SQLITE_DONE) {
+            sqlite3_finalize(stmt2);
+            exec_sql("ROLLBACK;");
+            std::cout<<"erreur tjrs 2eme insert" << std::endl;
+            return -1;
+        }
+
+        sqlite3_finalize(stmt2);
+
+        // ON rend les 2 insert permanents
+        exec_sql("COMMIT;");
+        
+        return projectId;
     }
 
     std::vector<ProjectMetaData> get_project_list() {

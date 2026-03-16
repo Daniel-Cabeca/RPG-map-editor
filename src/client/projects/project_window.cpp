@@ -139,6 +139,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     int m_selectedProjectId = -1;
 
     repo->sendRequest_projectlist();                                                //refresh la liste
+    onProjectSelectionChanged();                                                         //cases grisees
 }
 
 GestionProjets::~GestionProjets()
@@ -156,6 +157,7 @@ void GestionProjets::disableProjectActions()
     ui->btn_manageMembers->setEnabled(false);
 
     ui->btn_renameProject->hide();                                                  //cache bouton rename
+    ui->btn_share->hide();
     ui->btn_manageMembers->hide();
     
 }
@@ -188,7 +190,7 @@ ProjectRole GestionProjets::selectedProjectRole() const
     if (!item) return ProjectRole::Viewer;
 
     // temporaire pour test local
-    // plus tard: lire le vrai rôle depuis ProjectMetaData
+    // plus tard: lire le vrai rôle depuis ProjectMetaData                                                  ////////////////////////////////////////////
     return ProjectRole::Owner;
 }
 
@@ -210,6 +212,7 @@ void GestionProjets::updateUIForSelection()
 void GestionProjets::onProjectSelectionChanged()
 {
     updateUIForSelection();
+    
 }
 /////////////////////////////////////////////////////////////////
 
@@ -266,10 +269,16 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
             list->addItem(item);
         }
     }
+
+    disableProjectActions();
+    m_selectedProjectId = -1;
+
+
+
     // --- PAS NÉCESSAIRE ---
     // if (projects.empty()) {
     //     QMessageBox::information(this, "Liste", "Aucun projet trouvé.");
-    // }
+    // }    
 }
 
 

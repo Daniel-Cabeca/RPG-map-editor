@@ -1,4 +1,4 @@
-#include "PixelLayer.h"
+#include "pixelLayer.h"
 
 PixelLayer::PixelLayer()
     : Layer() {}

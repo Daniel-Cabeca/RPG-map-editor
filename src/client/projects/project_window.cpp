@@ -26,6 +26,7 @@
 #include "projects/ui_project_window.h"
 
 #include "projects/project_member.hpp"
+#include "projects/role_dialog.hpp"
 
 
 
@@ -438,6 +439,44 @@ void GestionProjets::on_btn_share_clicked()
 
 void GestionProjets::on_btn_manageMembers_clicked()
 {   
-    
+    //pas besoin car bouton invisible si pas owner (Pas encore implemente)
+    int projectId = selectedProjectId();
+    if (projectId == -1) {
+        QMessageBox::information(this, "Membres", "Sélectionne un projet d'abord.");
+        return;
+    }
+
+    ProjectRole role = selectedProjectRole();
+    if (!Permissions::canManagePermissions(role)) {
+        QMessageBox::warning(this, "Accès refusé", "Seul le propriétaire peut gérer les membres.");
+        return;
+    }
+
+    auto* dialog = new ManageMembersDialog(projectId, m_userId, this);
+
+    // TEST LOCAL TEMPORAIRE
+    std::vector<ProjectMember> members = {
+        {1, "alice", ProjectRole::Owner},
+        {2, "bob", ProjectRole::Editor},
+        {3, "charlie", ProjectRole::Viewer}
+    };
+
+    dialog->setMembers(members);
+
+    connect(dialog, &ManageMembersDialog::roleChangeRequested, this, [this](int projectId, int targetUserId, ProjectRole newRole) {
+        qDebug() << "Changer rôle:" << projectId << targetUserId << static_cast<int>(newRole);
+
+                // plus tard:
+                // repo->sendRequest_updateMemberRole(projectId, targetUserId, newRole);
+        });
+
+    connect(dialog, &ManageMembersDialog::removeMemberRequested, this, [this](int projectId, int targetUserId) {
+        qDebug() << "Retirer membre:" << projectId << targetUserId;
+
+                // plus tard:
+                // repo->sendRequest_removeMember(projectId, targetUserId);
+        });
+
+    dialog->exec();
 }
 

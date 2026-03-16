@@ -32,6 +32,7 @@ set(PROJECT_SOURCES
     projects/project_member.cpp
     projects/project_member.hpp
 
+
     editor/mainwindow.cpp
     editor/mainwindow.h
     editor/mainwindow.ui

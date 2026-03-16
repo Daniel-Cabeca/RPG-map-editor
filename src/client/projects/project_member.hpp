@@ -19,6 +19,6 @@ struct ProjectMember {
     QJsonObject toJson() const;
 };
 
-// QString roleToString(ProjectRole role);
-// ProjectRole roleFromString(const QString& roleStr);
+QString roleToString(ProjectRole role);
+ProjectRole roleFromString(const QString& roleStr);
 

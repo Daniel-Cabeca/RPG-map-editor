@@ -29,6 +29,12 @@
 
 
 
+
+/* COMMENTAIRE: 
+    stocker le rôle dans displayProjects() te permet d’avoir un rôle différent pour chaque projet.
+    En pratique, ça veut dire que ton ProjectMetaData (struct pour communiquer avec le serveur) devrait contenir aussi le rôle du user courant sur ce projet.
+    Ensuite displayProjects() copie cette info dans le QListWidgetItem.
+*/
 /////////////fonctions pour lister les projets/////////////////
 static QTableWidget* findProjectsTable(QWidget* root)
 {
@@ -180,6 +186,8 @@ int GestionProjets::selectedProjectId() const
 {
     QListWidgetItem* item = ui->listProjects->currentItem();
     if (!item) return -1;
+
+
     return item->data(Qt::UserRole).toInt();
 }
 
@@ -191,6 +199,7 @@ ProjectRole GestionProjets::selectedProjectRole() const
 
     // temporaire pour test local
     // plus tard: lire le vrai rôle depuis ProjectMetaData                                                  ////////////////////////////////////////////
+    //returnstatic_cast<ProjectRole>(item->data(Qt::UserRole + 1).toInt());                                 //comme ca
     return ProjectRole::Owner;
 }
 
@@ -264,8 +273,9 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
                 QString::fromStdString(p.name)
             );
 
-            // on stocke toujours l'id caché
-            item->setData(Qt::UserRole, p.id);
+            // on stocke toujours l'id caché                                                    userRole est une cle de Qt qui permet de stocker des infos dans l'objet ui QListWidgetItem
+            item->setData(Qt::UserRole, p.id);                                                      //UserRole = id du projet       (bis pour optimiser et +lisibilite: enum ProjectItemDataRole { ProjectIdRole = Qt::UserRole, ProjectRoleData = Qt::UserRole + 1};)
+            item->setData(Qt::UserRole + 1, static_cast<int>(p.role));                        //UserRole + 1 = role
             list->addItem(item);
         }
     }

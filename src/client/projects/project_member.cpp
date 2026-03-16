@@ -30,20 +30,20 @@ ProjectRole roleFromString(const QString& roleStr)
     return ProjectRole::Unknown;
 }
 
-// ProjectMember ProjectMember::fromJson(const QJsonObject& obj)
-// {
-//     ProjectMember member;
-//     member.userId   = obj.value("userId").toInt(-1);
-//     member.username = obj.value("username").toString();
-//     member.role     = roleFromString(obj.value("role").toString());
-//     return member;
-// }
+ProjectMember ProjectMember::fromJson(const QJsonObject& obj)
+{
+    ProjectMember member;
+    member.userId   = obj.value("userId").toInt(-1);
+    member.username = obj.value("username").toString();
+    member.role     = roleFromString(obj.value("role").toString());
+    return member;
+}
 
-// QJsonObject ProjectMember::toJson() const
-// {
-//     QJsonObject obj;
-//     obj["userId"]   = userId;
-//     obj["username"] = username;
-//     obj["role"]     = roleToString(role);
-//     return obj;
-// }
+QJsonObject ProjectMember::toJson() const
+{
+    QJsonObject obj;
+    obj["userId"]   = userId;
+    obj["username"] = username;
+    obj["role"]     = roleToString(role);
+    return obj;
+}

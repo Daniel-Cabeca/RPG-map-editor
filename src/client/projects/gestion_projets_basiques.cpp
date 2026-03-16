@@ -112,9 +112,11 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
         int projectId = payload.value("projectId").toInt(-1);
         if (projectId < 0) { emit networkError("create_ok sans projectId"); return; }
-        payload.value("projectId").toInt();                                       
+        payload.value("projectId").toInt();
+        
+        //ProjectRole role = roleFromString(payload.value("role").toString());
 
-        emit projectCreated(projectId);                                                 // signal 
+        emit projectCreated(projectId,role);                                                 // signal 
         return;
     }
 

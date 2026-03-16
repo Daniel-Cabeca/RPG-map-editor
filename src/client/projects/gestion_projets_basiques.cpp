@@ -116,7 +116,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         
         //ProjectRole role = roleFromString(payload.value("role").toString());
 
-        emit projectCreated(projectId,role);                                                 // signal 
+        emit projectCreated(projectId);                                                 // signal 
         return;
     }
 

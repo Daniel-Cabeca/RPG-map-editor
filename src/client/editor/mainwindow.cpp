@@ -33,6 +33,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_spriteSelector, &sprite_window::spriteSelected, this, [this](int index) {
         this->sprites.select_sprite(index);
     });
+    setAcceptDrops(true); // Allow the window to receive drops
 
     const QList<QWidget*> widgetsUI = {
         ui->layerPanel,

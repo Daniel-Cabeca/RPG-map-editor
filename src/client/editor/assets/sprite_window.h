@@ -16,6 +16,9 @@ public:
     void add_sprite(const QImage &image);
     void clear_sprites();
 
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override;
+
 private :
     QListView *listView;
     QStandardItemModel *model;

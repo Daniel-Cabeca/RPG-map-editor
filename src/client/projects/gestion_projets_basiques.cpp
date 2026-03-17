@@ -6,8 +6,9 @@
 #include <QJsonArray>
 #include <QJsonParseError>
 
-
-//*** Gestion des requetes ***/
+////////////////////////////////////////////////////////////////////////////////////////////
+//*** Gestion des requetes ***//////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////
 
 /* Envoie une requete au serveur */
 void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payload) {
@@ -83,6 +84,62 @@ void ProjectRepository::sendRequest_rename(const ProjectId projectId, const std:
     sendRequest("req.project.rename",payload);
 }
 
+
+
+/////////////////////////////
+/* requetes de Permissions */
+/////////////////////////////
+
+/* Envoie requete de liste des membres d'un projet au serveur */
+void ProjectRepository::sendRequest_projectMemberslist(ProjectId projectId){
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    sendRequest("req.project.members.list",payload);
+}
+
+/* Envoie requete de changement de rôle d'un membre d'un projet au serveur */
+void ProjectRepository::sendRequest_updateMemberRole(ProjectId projectId, UserId targetUserId, ProjectRole newRole){
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    payload["targetUserId"] = targetUserId;
+    payload["newRole"] = roleToString(newRole);
+    sendRequest("req.project.members.updateRole",payload);
+}
+
+/* Envoie requete de suppression d'un membre d'un projet au serveur */
+void ProjectRepository::sendRequest_removeMember(ProjectId projectId, UserId targetUserId){
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    payload["targetUserId"] = targetUserId;
+    sendRequest("req.project.members.remove",payload);
+}
+
+
+
+
+
+
+
+
+
+
+
+
 /* Recois la reponse du serveur */
 void ProjectRepository::onTextMessageReceived(QString message) {
 
@@ -143,6 +200,8 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             ProjectMetaData meta;
             meta.id = obj.value("id").toInt();
             meta.name = obj.value("name").toString().toStdString();
+            meta.role = roleFromString(obj.value("role").toString("viewer"));   ///////////////Unknown a implementer
+
 
             projects.emplace(meta.id, meta);
 
@@ -156,7 +215,6 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
     // DELETE OK
     if (type == "res.project.deleted") {
-        const int state = payload.value("success_state").toInt(0);
         bool success = payload.value("success_state").toBool(false);
         qDebug() << "Parsed delete success =" << success;
         emit projectDeleted(success);                                                           // signal 
@@ -179,5 +237,53 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         emit projectRenamed(success);
     }
 
+
+/* /////////// Permissions /////////// */
+
+    // members list ok
+    if(type == "res.project.members.list_ok"){
+        if (!payload.contains("membersList") || !payload.value("membersList").isArray()) {
+            emit networkError("Réponse members_list_ok invalide : members list absent");
+            return;
+        }
+
+        const QJsonArray arr = payload.value("membersList").toArray();              //on recupere le tableau arr 
+
+        
+        members.clear();                                                           // on reconstruit projects depuis la réponse
+
+        std::vector<ProjectMember> res;
+        res.reserve(arr.size());
+
+        for (const auto& data : arr) {
+            if (!data.isObject()) continue;
+            QJsonObject obj = data.toObject();
+
+            ProjectMember member;
+            member.userId = obj.value("userId").toInt();
+            member.username = obj.value("username").toString();
+            member.role = roleFromString(obj.value("role").toString());
+
+            members.emplace(member.userId, member);
+            res.push_back(member);
+        }
+        
+        emit membersListReceived(res);                                                           // signal 
+        return;
+    }
+
+    if(type == "res.project.members.updateRole_ok"){
+        bool success = payload.value("success_state").toBool(false);
+        qDebug() << "Parsed update role member success =" << success;
+        emit memberRoleUpdated(success);
+        return;
+    }
+
+    if(type =="res.project.members.remove_ok"){
+        bool success = payload.value("success_state").toBool(false);
+        qDebug() << "Parsed remove role member success =" << success;
+        emit memberRemoved(success);
+        return;
+    }
 }
 

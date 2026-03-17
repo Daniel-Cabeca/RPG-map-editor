@@ -13,6 +13,7 @@
 
 
 using ProjectId = int;          //pour lisibilite et clarte 
+using UserId = int;
 
 
 struct ProjectMetaData {                                                                //structure pour stocker les metadonnees d'un projet
@@ -31,12 +32,17 @@ class ProjectRepository : public QObject  {
         void projectDeleted(bool success);
         void projectOpened(ProjectId id);
         void projectRenamed(bool success);
+        void membersListReceived(const std::vector<ProjectMember>& members);
+        void memberRoleUpdated(bool success);
+        void memberRemoved(bool success);
 
     private:
+        UserId userId;
         std::string data_repository_path;                                                  // on s'attende a avoir un repertoire connu par le serveur
         std::unordered_map<ProjectId, ProjectMetaData> projects;                          //unordered_map car l'ordre n'importe pas (metadonnees)
+        std::unordered_map<UserId, ProjectMember> members;                                  // liste des members <userId, ProjectMember(=username,role)>
         QWebSocket* m_webSocket = nullptr;
-        int userId;
+        
     public:
         ProjectRepository(QWebSocket* ws,int userId, QObject* parent) 
             : QObject(parent), userId(userId), m_webSocket(ws){}
@@ -63,4 +69,11 @@ class ProjectRepository : public QObject  {
 
         /* Traitement des messages recus */
         void onTextMessageReceived(QString message);
+
+
+        void sendRequest_projectMemberslist(ProjectId projectId);
+        void sendRequest_updateMemberRole(ProjectId projectId, UserId targetUserId, ProjectRole newRole);
+        void sendRequest_removeMember(ProjectId projectIdm , UserId targetUserId);
+
+
 };

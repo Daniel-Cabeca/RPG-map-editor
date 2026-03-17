@@ -132,18 +132,65 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
     // connect(ui->btn_share, &QPushButton::clicked, this, &GestionProjets::on_btn_share_clicked);
 
-    connect(ui->listProjects, &QListWidget::itemSelectionChanged, this, [this]() {
+    connect(ui->listProjects, &QListWidget::itemSelectionChanged, this, [this]() {       //POTENTIELLEMENT A SUPP car 2 logiques pour btn similaires (updateUIForSelection)
             bool hasSelection = (ui->listProjects->currentItem() != nullptr);
             ui->btn_renameProject->setVisible(hasSelection);
             ui->btn_share->setVisible(hasSelection);
             ui->btn_manageMembers->setVisible(hasSelection);
     });
 
+    connect(repo.get(), &ProjectRepository::membersListReceived, this, [this](const std::vector<ProjectMember>& members){
+        qDebug() << "Members list received:" << members.size();
+
+        if (!m_manageMembersDialog) return;
+
+        m_manageMembersDialog->setMembers(members);
+        m_manageMembersDialog->show();
+        m_manageMembersDialog->raise();
+        m_manageMembersDialog->activateWindow();
+    });
+
+    
+    connect(repo.get(), &ProjectRepository::memberRoleUpdated, this, [this](bool success){
+        if (!success) {
+            QMessageBox::warning(this, "Permissions", "Le changement de rôle a échoué.");
+            return;
+        }
+
+        QMessageBox::information(this, "Permissions", "Rôle mis à jour.");
+        
+        
+        ProjectId projectId = selectedProjectId();
+        if (projectId != -1) {
+            repo->sendRequest_projectMemberslist(projectId);                            // Refresh de la liste des membres du projet actuellement sélectionné
+        }
+
+    
+        repo->sendRequest_projectlist();                                                // Refresh aussi la liste des projets , utile si le rôle du user courant a changé sur un projet
+    });
+
+    
+    connect(repo.get(), &ProjectRepository::memberRemoved, this, [this](bool success){
+        if (!success) {
+            QMessageBox::warning(this, "Permissions", "La suppression du membre a échoué.");
+            return;
+        }
+
+        QMessageBox::information(this, "Permissions", "Membre supprimé du projet.");
+
+        ProjectId projectId = selectedProjectId();
+        if (projectId != -1) {
+            repo->sendRequest_projectMemberslist(projectId);                            //Refresh de la liste des membres
+        }
+
+        repo->sendRequest_projectlist();
+    });
+        
 
 
 
     disableProjectActions();
-    int m_selectedProjectId = -1;
+    m_selectedProjectId = -1;
 
     repo->sendRequest_projectlist();                                                //refresh la liste
     onProjectSelectionChanged();                                                         //cases grisees
@@ -199,23 +246,21 @@ ProjectRole GestionProjets::selectedProjectRole() const
     if (!item) return ProjectRole::Viewer;
 
     // temporaire pour test local
-    // plus tard: lire le vrai rôle depuis ProjectMetaData                                                  ////////////////////////////////////////////
-    //returnstatic_cast<ProjectRole>(item->data(Qt::UserRole + 1).toInt());                                 //comme ca
-    return ProjectRole::Owner;
+    // plus tard: lire le vrai rôle depuis ProjectMember                                                  ////////////////////////////////////////////
+    return static_cast<ProjectRole>(item->data(Qt::UserRole + 1).toInt());                                 //comme ca,    ProjectRole = enum (role)
+    //return ProjectRole::Owner;
 }
 
 /* Met a jour l'interface en fonction du projet selectionne */
 void GestionProjets::updateUIForSelection()
 {
-    int m_selectedProjectId = selectedProjectId();
+    m_selectedProjectId = selectedProjectId();
 
     if (m_selectedProjectId == -1) {
         disableProjectActions();
         return;
     }
-
-    ProjectRole m_selectedProjectRole = selectedProjectRole();
-    updateButtonsFromRole(m_selectedProjectRole);
+    updateButtonsFromRole(selectedProjectRole());
 }
 
 /////////////////////////////////////////////////////////////////
@@ -452,31 +497,29 @@ void GestionProjets::on_btn_manageMembers_clicked()
         return;
     }
 
-    auto* dialog = new ManageMembersDialog(projectId, m_userId, this);
+    if (m_manageMembersDialog) {                        // Si une ancienne fenêtre existe déjà, on la ferme proprement
+        m_manageMembersDialog->close();
+        m_manageMembersDialog->deleteLater();
+        m_manageMembersDialog = nullptr;
+    }
 
-    // TEST LOCAL TEMPORAIRE
-    std::vector<ProjectMember> members = {
-        {1, "alice", ProjectRole::Owner},
-        {2, "bob", ProjectRole::Editor},
-        {3, "charlie", ProjectRole::Viewer}
-    };
+    m_manageMembersDialog = new ManageMembersDialog(projectId, m_userId, this);
+    m_manageMembersDialog->setAttribute(Qt::WA_DeleteOnClose);
 
-    dialog->setMembers(members);
+    connect(m_manageMembersDialog, &QObject::destroyed, this, [this]() {
+        m_manageMembersDialog = nullptr;
+    });
 
-    connect(dialog, &ManageMembersDialog::roleChangeRequested, this, [this](int projectId, int targetUserId, ProjectRole newRole) {
+    connect(m_manageMembersDialog, &ManageMembersDialog::roleChangeRequested, this, [this](int projectId, int targetUserId, ProjectRole newRole) {
         qDebug() << "Changer rôle:" << projectId << targetUserId << static_cast<int>(newRole);
+        repo->sendRequest_updateMemberRole(projectId, targetUserId, newRole);
+    });
 
-                // plus tard:
-                // repo->sendRequest_updateMemberRole(projectId, targetUserId, newRole);
-        });
-
-    connect(dialog, &ManageMembersDialog::removeMemberRequested, this, [this](int projectId, int targetUserId) {
+    connect(m_manageMembersDialog, &ManageMembersDialog::removeMemberRequested, this, [this](int projectId, int targetUserId) {
         qDebug() << "Retirer membre:" << projectId << targetUserId;
-
-                // plus tard:
-                // repo->sendRequest_removeMember(projectId, targetUserId);
-        });
-
-    dialog->exec();
+        repo->sendRequest_removeMember(projectId, targetUserId);
+    });
+    m_manageMembersDialog->show();
+    repo->sendRequest_projectMemberslist(projectId);
 }
 

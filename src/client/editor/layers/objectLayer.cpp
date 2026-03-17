@@ -1,5 +1,7 @@
 #include "objectLayer.h"
 #include <cmath>
+#include <QSet>
+#include <QUuid>
 
 ObjectLayer::ObjectLayer()
     : Layer(), spriteLoader(nullptr) {}
@@ -7,7 +9,7 @@ ObjectLayer::ObjectLayer()
 ObjectLayer::ObjectLayer(sprite_loader* loader, int id_, const QString& name_, int w, int h)
     : Layer(id_, name_, w, h), spriteLoader(loader) {}
 
-void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen) 
+void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen)
 {
     if (!spriteLoader) return;
 
@@ -26,7 +28,7 @@ void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPe
     }
 }
 
-void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float taille) 
+void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float taille)
 {
     bool objetSupprime = false;
 
@@ -51,16 +53,16 @@ void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float ta
 }
 
 
-bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth)
+bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth, const QString& objectId)
 {
     if (!spriteLoader) {
         return false;
     }
 
-    return placeSpriteImageAt(spriteLoader->getSprite(spriteIndex), center, penWidth);
+    return placeSpriteImageAt(spriteLoader->getSprite(spriteIndex), center, penWidth, objectId);
 }
 
-bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth)
+bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth, const QString& objectId)
 {
     if (spriteOriginal.isNull()) {
         return false;
@@ -68,14 +70,82 @@ bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint&
 
     const QImage spriteActuel = redimensionnerSprite(spriteOriginal, penWidth);
     QPainter painter(&getImage());
-    dessinerUnSprite(painter, center, spriteActuel);
+    dessinerUnSprite(painter, center, spriteActuel, objectId);
     return true;
 }
 
-void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite) 
+QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
+{
+    QStringList ids;
+    const QRect normalized = selectionRect.normalized();
+
+    for (const ObjetPlace& obj : objects) {
+        if (normalized.intersects(obj.rectBounding()) || normalized.contains(obj.centre)) {
+            ids.append(obj.objectId);
+        }
+    }
+
+    return ids;
+}
+
+QRect ObjectLayer::boundingRectForObjects(const QStringList& objectIds) const
+{
+    if (objectIds.isEmpty()) {
+        return QRect();
+    }
+
+    const QSet<QString> idSet(objectIds.begin(), objectIds.end());
+    QRect result;
+    bool first = true;
+
+    for (const ObjetPlace& obj : objects) {
+        if (!idSet.contains(obj.objectId)) {
+            continue;
+        }
+
+        if (first) {
+            result = obj.rectBounding();
+            first = false;
+        } else {
+            result = result.united(obj.rectBounding());
+        }
+    }
+
+    return result;
+}
+
+bool ObjectLayer::moveObjectsBy(const QStringList& objectIds, const QPoint& delta)
+{
+    if (objectIds.isEmpty() || delta.isNull()) {
+        return false;
+    }
+
+    const QSet<QString> idSet(objectIds.begin(), objectIds.end());
+    bool movedAny = false;
+
+    for (ObjetPlace& obj : objects) {
+        if (!idSet.contains(obj.objectId)) {
+            continue;
+        }
+
+        obj.centre += delta;
+        movedAny = true;
+    }
+
+    if (movedAny) {
+        redessinerCouche();
+    }
+
+    return movedAny;
+}
+
+void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite, const QString& objectId)
 {
     //sauvegarde l'objet dans notre mémoire (la liste)
     ObjetPlace nouvelObjet;
+    nouvelObjet.objectId = objectId.isEmpty()
+        ? QUuid::createUuid().toString(QUuid::WithoutBraces)
+        : objectId;
     nouvelObjet.sprite = sprite;
     nouvelObjet.centre = centre;
     objects.append(nouvelObjet);
@@ -86,7 +156,7 @@ void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, cons
     painter.drawImage(x, y, sprite);
 }
 
-void ObjectLayer::dessinerLigneSprites(QPainter &painter, const QPoint &depart, const QPoint &arrivee, const QImage &sprite) 
+void ObjectLayer::dessinerLigneSprites(QPainter &painter, const QPoint &depart, const QPoint &arrivee, const QImage &sprite)
 {
     float dx = arrivee.x() - depart.x();
     float dy = arrivee.y() - depart.y();
@@ -129,7 +199,7 @@ QImage ObjectLayer::redimensionnerSprite(const QImage &spriteOriginal, int penWi
                                  Qt::KeepAspectRatio, Qt::SmoothTransformation);
 }
 
-bool ObjectLayer::trajectoireToucheHitbox(const QRect& hitbox, const QPoint& depart, const QPoint& arrivee, float distance) const 
+bool ObjectLayer::trajectoireToucheHitbox(const QRect& hitbox, const QPoint& depart, const QPoint& arrivee, float distance) const
 {
     if (distance == 0.0f) {
         return hitbox.contains(arrivee);
@@ -141,7 +211,7 @@ bool ObjectLayer::trajectoireToucheHitbox(const QRect& hitbox, const QPoint& dep
     int nbEtapes = static_cast<int>(distance / pasDeVerification);
 
     for (int j = 0; j <= nbEtapes; ++j) {
-        float ratio = static_cast<float>(j) / nbEtapes;
+        float ratio = nbEtapes == 0 ? 0.0f : static_cast<float>(j) / nbEtapes;
 
         QPoint pointTest(
             depart.x() + (dx * ratio),
@@ -167,7 +237,7 @@ float ObjectLayer::calculerEspacement(int largeurSprite) {
     return std::max(1.0f, espacement);
 }
 
-QRect ObjectLayer::obtenirHitboxGomme(const ObjetPlace& obj, float tailleGomme) const 
+QRect ObjectLayer::obtenirHitboxGomme(const ObjetPlace& obj, float tailleGomme) const
 {
     QRect hitbox = obj.rectBounding();
 
@@ -178,7 +248,18 @@ QRect ObjectLayer::obtenirHitboxGomme(const ObjetPlace& obj, float tailleGomme) 
     return hitbox;
 }
 
-void ObjectLayer::redessinerCouche() 
+int ObjectLayer::indexOfObjectById(const QString& objectId) const
+{
+    for (int i = 0; i < objects.size(); ++i) {
+        if (objects[i].objectId == objectId) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+void ObjectLayer::redessinerCouche()
 {
     getImage().fill(Qt::transparent);
 

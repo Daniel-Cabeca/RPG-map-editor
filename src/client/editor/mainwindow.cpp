@@ -6,13 +6,14 @@
 #include "editor/layers/layermanager.h"
 #include "editor/layers/layer.h"
 
-
 #include <QColorDialog>
 #include <QAction>
 #include <QVector>
 #include <QBuffer>
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QHBoxLayout>
+#include <QUuid>
 #include <QtGlobal>
 
 namespace {
@@ -29,6 +30,18 @@ MainWindow::MainWindow(QWidget *parent)
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
 
+    if (ui->layoutWidget) {
+        ui->layoutWidget->setGeometry(QRect(21, 16, 620, 30));
+    }
+    if (ui->sprites) {
+        ui->sprites->move(645, 8);
+    }
+    if (ui->slider_espacement) {
+        ui->slider_espacement->move(645, 36);
+    }
+
+    setupModeButtons();
+
     // ==== MENU SELECTION DE SPRITES ====
     m_spriteSelector = new sprite_window(this); //pour le sélecteur de sprites
     addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
@@ -37,9 +50,12 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_spriteSelector, &sprite_window::spriteSelected, this, [this](int index) {
         this->sprites.select_sprite(index);
         this->m_selectedSpritePlacementIndex = index;
+        this->setInteractionMode(InteractionMode::Brush);
     });
     connect(m_spriteSelector, &sprite_window::spriteDoubleClicked, this, [this](int index) {
         this->sprites.select_sprite(index);
+        this->m_selectedSpritePlacementIndex = index;
+        this->setInteractionMode(InteractionMode::Brush);
         this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
     });
     connect(m_spriteSelector, &sprite_window::addSpriteRequested, this, [this]() {
@@ -61,7 +77,9 @@ MainWindow::MainWindow(QWidget *parent)
         ui->menubar,
         ui->statusbar,
         ui->sprites,
-        ui->slider_espacement
+        ui->slider_espacement,
+        m_btnObjectSelection,
+        m_btnObjectMove
     };
 
     for (QWidget* w : widgetsUI) {
@@ -116,8 +134,8 @@ MainWindow::MainWindow(QWidget *parent)
     ui->slider_espacement->setValue(static_cast<int>(sprites.getEspacement() * 100));
     connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v){
         ui->sizeLabel->setText(QString::number(v) + " px");
+        changer_taille(v);
         if (toolManager.getActiveTool()) {
-            toolManager.getActiveTool()->setTailleCurseur(static_cast<float>(v));
             update_curseur();
         }
     });
@@ -135,7 +153,66 @@ MainWindow::MainWindow(QWidget *parent)
     m_timerReseau->setInterval(REFRESH_RATE);
     connect(m_timerReseau, &QTimer::timeout, this, &MainWindow::envoyerTraitEnCours);
 
+    updateModeButtons();
     updateLayerDisplay();
+}
+
+void MainWindow::setupModeButtons()
+{
+    auto decorateButton = [](QPushButton* button) {
+        if (!button) return;
+        button->setCheckable(true);
+        button->setCursor(Qt::ArrowCursor);
+        button->setStyleSheet(
+            "QPushButton { padding: 4px 8px; }"
+            "QPushButton:checked {"
+            " background-color: #3498db;"
+            " color: white;"
+            " border: 1px solid #1d6fa5;"
+            " border-radius: 4px;"
+            " font-weight: 600;"
+            " }"
+        );
+    };
+
+    decorateButton(ui->btn_brosse);
+    decorateButton(ui->btn_gomme);
+
+    m_btnObjectSelection = new QPushButton(QStringLiteral("🔲 Sélection"), this);
+    m_btnObjectMove = new QPushButton(QStringLiteral("↔️ Décalage"), this);
+    decorateButton(m_btnObjectSelection);
+    decorateButton(m_btnObjectMove);
+
+    if (ui->horizontalLayout) {
+        ui->horizontalLayout->insertWidget(0, m_btnObjectSelection);
+        ui->horizontalLayout->insertWidget(1, m_btnObjectMove);
+    }
+
+    connect(m_btnObjectSelection, &QPushButton::clicked, this, &MainWindow::choix_selection_objets);
+    connect(m_btnObjectMove, &QPushButton::clicked, this, &MainWindow::choix_decalage_objets);
+}
+
+void MainWindow::updateModeButtons()
+{
+    if (m_btnObjectSelection) {
+        m_btnObjectSelection->setChecked(m_interactionMode == InteractionMode::ObjectSelection);
+    }
+    if (m_btnObjectMove) {
+        m_btnObjectMove->setChecked(m_interactionMode == InteractionMode::ObjectMove);
+    }
+    if (ui->btn_brosse) {
+        ui->btn_brosse->setChecked(m_interactionMode == InteractionMode::Brush);
+    }
+    if (ui->btn_gomme) {
+        ui->btn_gomme->setChecked(m_interactionMode == InteractionMode::Eraser);
+    }
+}
+
+void MainWindow::setInteractionMode(InteractionMode mode)
+{
+    m_interactionMode = mode;
+    updateModeButtons();
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
 void MainWindow::enableMouseTrackingRecursively(QWidget* widget) {
@@ -192,16 +269,52 @@ QPoint MainWindow::clampWorldToMap(const QPoint& worldPos) const
     );
 }
 
+QPoint MainWindow::screenToClampedWorldInMap(const QPoint& screenPos) const
+{
+    const QPoint posSurViewport = screenPos - QPoint(m_offsetX, m_offsetY);
+    return clampWorldToMap(screenToWorld(posSurViewport));
+}
+
 QPoint MainWindow::defaultSpriteDropWorldPos() const
 {
     const QPoint localCursor = mapFromGlobal(QCursor::pos());
     if (isInMapViewport(localCursor)) {
-        const QPoint posSurViewport = localCursor - QPoint(m_offsetX, m_offsetY);
-        return clampWorldToMap(screenToWorld(posSurViewport));
+        return screenToClampedWorldInMap(localCursor);
     }
 
     const QPoint viewportCenter((width() - m_offsetX) / 2, (height() - m_offsetY) / 2);
     return clampWorldToMap(screenToWorld(viewportCenter));
+}
+
+ObjectLayer* MainWindow::selectedObjectLayer()
+{
+    if (m_selectedObjectLayerId < 0) {
+        return nullptr;
+    }
+
+    return dynamic_cast<ObjectLayer*>(layer_manager.getLayer(m_selectedObjectLayerId));
+}
+
+ObjectLayer* MainWindow::currentEditableObjectLayer(bool preferSelectedLayer)
+{
+    if (preferSelectedLayer) {
+        if (auto* selectedLayer = selectedObjectLayer()) {
+            return selectedLayer;
+        }
+    }
+
+    if (auto* activeObjectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer())) {
+        return activeObjectLayer;
+    }
+
+    for (Layer* layer : layer_manager.getLayers()) {
+        if (auto* objectLayer = dynamic_cast<ObjectLayer*>(layer)) {
+            layer_manager.setActiveLayer(objectLayer->getId());
+            return objectLayer;
+        }
+    }
+
+    return nullptr;
 }
 
 ObjectLayer* MainWindow::ensureActiveObjectLayer()
@@ -235,6 +348,175 @@ PixelLayer* MainWindow::ensureActivePixelLayer()
     return pixelLayer;
 }
 
+QRect MainWindow::selectionRectFromPoints(const QPoint& a, const QPoint& b) const
+{
+    QRect rect(a, b);
+    rect = rect.normalized();
+    if (rect.width() == 0) {
+        rect.setWidth(1);
+    }
+    if (rect.height() == 0) {
+        rect.setHeight(1);
+    }
+    return rect;
+}
+
+void MainWindow::refreshSelectionBoundsFromObjects()
+{
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer || m_selectedObjectIds.isEmpty()) {
+        return;
+    }
+
+    const QRect bounds = objectLayer->boundingRectForObjects(m_selectedObjectIds);
+    if (bounds.isValid() && !bounds.isNull()) {
+        m_objectSelectionRectWorld = bounds.adjusted(-6, -6, 6, 6);
+    }
+}
+
+void MainWindow::clearObjectSelection(bool clearRectangle)
+{
+    m_selectedObjectIds.clear();
+    m_selectedObjectLayerId = -1;
+    m_isSelectingObjects = false;
+    m_isMovingSelectedObjects = false;
+    m_accumulatedMoveDelta = QPoint();
+    if (clearRectangle) {
+        m_objectSelectionRectWorld = QRect();
+    }
+}
+
+bool MainWindow::startObjectSelection(const QPoint& screenPos)
+{
+    if (!isInMapViewport(screenPos)) {
+        return false;
+    }
+
+    auto* objectLayer = currentEditableObjectLayer(false);
+    if (!objectLayer) {
+        return false;
+    }
+
+    m_isSelectingObjects = true;
+    m_selectionAnchorWorld = screenToClampedWorldInMap(screenPos);
+    m_objectSelectionRectWorld = selectionRectFromPoints(m_selectionAnchorWorld, m_selectionAnchorWorld);
+    m_selectedObjectIds.clear();
+    m_selectedObjectLayerId = objectLayer->getId();
+    layer_manager.setActiveLayer(objectLayer->getId());
+    updateLayerDisplay();
+    update();
+    return true;
+}
+
+void MainWindow::updateObjectSelection(const QPoint& screenPos)
+{
+    if (!m_isSelectingObjects || !isInMapViewport(screenPos)) {
+        return;
+    }
+
+    const QPoint currentWorld = screenToClampedWorldInMap(screenPos);
+    m_objectSelectionRectWorld = selectionRectFromPoints(m_selectionAnchorWorld, currentWorld);
+    update();
+}
+
+void MainWindow::finishObjectSelection()
+{
+    if (!m_isSelectingObjects) {
+        return;
+    }
+
+    m_isSelectingObjects = false;
+
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer) {
+        update();
+        return;
+    }
+
+    m_selectedObjectIds = objectLayer->objectIdsInRect(m_objectSelectionRectWorld);
+    if (!m_selectedObjectIds.isEmpty()) {
+        refreshSelectionBoundsFromObjects();
+    }
+
+    update();
+}
+
+bool MainWindow::startSelectedObjectsMove(const QPoint& screenPos)
+{
+    if (!isInMapViewport(screenPos) || m_selectedObjectIds.isEmpty()) {
+        return false;
+    }
+
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer) {
+        return false;
+    }
+
+    const QPoint worldPos = screenToClampedWorldInMap(screenPos);
+    QRect moveZone = m_objectSelectionRectWorld.normalized();
+    const QRect objectBounds = objectLayer->boundingRectForObjects(m_selectedObjectIds);
+    if (moveZone.isNull() || !moveZone.isValid()) {
+        moveZone = objectBounds;
+    }
+
+    if (!moveZone.contains(worldPos) && !objectBounds.contains(worldPos)) {
+        return false;
+    }
+
+    m_isMovingSelectedObjects = true;
+    m_lastMoveWorld = worldPos;
+    m_accumulatedMoveDelta = QPoint();
+    refreshCursorForPosition(screenPos);
+    return true;
+}
+
+void MainWindow::updateSelectedObjectsMove(const QPoint& screenPos)
+{
+    if (!m_isMovingSelectedObjects || !isInMapViewport(screenPos)) {
+        return;
+    }
+
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer) {
+        return;
+    }
+
+    const QPoint worldPos = screenToClampedWorldInMap(screenPos);
+    const QPoint delta = worldPos - m_lastMoveWorld;
+    if (delta.isNull()) {
+        return;
+    }
+
+    if (objectLayer->moveObjectsBy(m_selectedObjectIds, delta)) {
+        m_lastMoveWorld = worldPos;
+        m_accumulatedMoveDelta += delta;
+        if (m_objectSelectionRectWorld.isValid() && !m_objectSelectionRectWorld.isNull()) {
+            m_objectSelectionRectWorld.translate(delta);
+        } else {
+            refreshSelectionBoundsFromObjects();
+        }
+        update();
+    }
+}
+
+void MainWindow::finishSelectedObjectsMove()
+{
+    if (!m_isMovingSelectedObjects) {
+        return;
+    }
+
+    m_isMovingSelectedObjects = false;
+
+    auto* objectLayer = selectedObjectLayer();
+    if (objectLayer && !m_accumulatedMoveDelta.isNull() && !m_selectedObjectIds.isEmpty()) {
+        sendObjectMove(objectLayer->getId(), m_selectedObjectIds, m_accumulatedMoveDelta);
+    }
+
+    m_accumulatedMoveDelta = QPoint();
+    refreshSelectionBoundsFromObjects();
+    update();
+}
+
 bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
 {
     sprites.select_sprite(spriteIndex);
@@ -246,17 +528,19 @@ bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
 
     const QPoint clampedPos = clampWorldToMap(worldPos);
     const int spriteSize = qMax(1, ui->sliderTaille->value());
+    const QString objectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
-    if (!objectLayer->placeSpriteAt(spriteIndex, clampedPos, spriteSize)) {
+    if (!objectLayer->placeSpriteAt(spriteIndex, clampedPos, spriteSize, objectId)) {
         return false;
     }
 
+    updateLayerDisplay();
     update();
-    sendSpritePlacement(objectLayer->getId(), spriteIndex, clampedPos, spriteSize);
+    sendSpritePlacement(objectLayer->getId(), spriteIndex, clampedPos, spriteSize, objectId);
     return true;
 }
 
-void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth)
+void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId)
 {
     if (!m_ws || !m_ws->isValid()) {
         return;
@@ -265,6 +549,7 @@ void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint&
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
     payload["spriteIndex"] = spriteIndex;
+    payload["objectId"] = objectId;
     payload["x"] = worldPos.x();
     payload["y"] = worldPos.y();
     payload["size"] = penWidth;
@@ -285,22 +570,6 @@ void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint&
     m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
 }
 
-
-bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
-{
-    if (m_selectedSpritePlacementIndex < 0 || !isInMapViewport(screenPos)) {
-        return false;
-    }
-
-    const QPoint posSurViewport = screenPos - QPoint(m_offsetX, m_offsetY);
-    const QPoint worldPos = clampWorldToMap(screenToWorld(posSurViewport));
-
-    m_timerReseau->stop();
-    m_pointsTraitCourant.clear();
-    m_hasSentChunkDuringCurrentStroke = false;
-
-    return placeSpriteOnMap(m_selectedSpritePlacementIndex, worldPos);
-}
 void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
 {
     if (rawPayload.isEmpty()) {
@@ -318,10 +587,16 @@ void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
     const int y = spriteData.value("y").toInt();
     const int size = qMax(1, spriteData.value("size", 5).toInt());
     const QString imageBase64 = spriteData.value("imagePngBase64").toString();
+    QString objectId = spriteData.value("objectId").toString();
+    const qulonglong serverSeq = spriteData.value("serverSeq").toULongLong();
 
     auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getLayer(layerId));
     if (!objectLayer) {
         return;
+    }
+
+    if (objectId.isEmpty() && serverSeq > 0) {
+        objectId = QStringLiteral("legacy-%1-%2").arg(layerId).arg(serverSeq);
     }
 
     const QPoint targetPos = clampWorldToMap(QPoint(x, y));
@@ -331,16 +606,94 @@ void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
         const QByteArray pngBytes = QByteArray::fromBase64(imageBase64.toLatin1());
         QImage image;
         image.loadFromData(pngBytes, "PNG");
-        placed = objectLayer->placeSpriteImageAt(image, targetPos, size);
+        placed = objectLayer->placeSpriteImageAt(image, targetPos, size, objectId);
     }
 
     if (!placed && spriteIndex >= 0) {
-        placed = objectLayer->placeSpriteAt(spriteIndex, targetPos, size);
+        placed = objectLayer->placeSpriteAt(spriteIndex, targetPos, size, objectId);
     }
 
     if (placed) {
         update();
     }
+}
+
+void MainWindow::sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta)
+{
+    if (!m_ws || !m_ws->isValid() || objectIds.isEmpty() || delta.isNull()) {
+        return;
+    }
+
+    QJsonArray idsArray;
+    for (const QString& objectId : objectIds) {
+        idsArray.append(objectId);
+    }
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["objectIds"] = idsArray;
+    payload["dx"] = delta.x();
+    payload["dy"] = delta.y();
+
+    QJsonObject message;
+    message["type"] = "req.object.selection.move";
+    message["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::receiveObjectMove(const QVariantMap& rawPayload)
+{
+    if (rawPayload.isEmpty()) {
+        return;
+    }
+
+    QVariantMap moveData = rawPayload;
+    if (moveData.contains("move") && moveData["move"].canConvert<QVariantMap>()) {
+        moveData = moveData["move"].toMap();
+    }
+
+    const int layerId = moveData.value("layerId").toString().toInt();
+    auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getLayer(layerId));
+    if (!objectLayer) {
+        return;
+    }
+
+    QStringList objectIds;
+    const QVariantList idsList = moveData.value("objectIds").toList();
+    for (const QVariant& idValue : idsList) {
+        const QString objectId = idValue.toString();
+        if (!objectId.isEmpty()) {
+            objectIds.append(objectId);
+        }
+    }
+
+    const QPoint delta(moveData.value("dx").toInt(), moveData.value("dy").toInt());
+    if (objectIds.isEmpty() || delta.isNull()) {
+        return;
+    }
+
+    if (objectLayer->moveObjectsBy(objectIds, delta)) {
+        if (layerId == m_selectedObjectLayerId) {
+            refreshSelectionBoundsFromObjects();
+        }
+        update();
+    }
+}
+
+bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
+{
+    if (m_selectedSpritePlacementIndex < 0 || !isInMapViewport(screenPos)) {
+        return false;
+    }
+
+    const QPoint worldPos = screenToClampedWorldInMap(screenPos);
+
+    m_timerReseau->stop();
+    m_pointsTraitCourant.clear();
+    m_hasSentChunkDuringCurrentStroke = false;
+
+    return placeSpriteOnMap(m_selectedSpritePlacementIndex, worldPos);
 }
 
 QRect MainWindow::calculateBoundingRect(const QVector<QPoint>& points) {
@@ -363,6 +716,16 @@ QRect MainWindow::calculateBoundingRect(const QVector<QPoint>& points) {
 
 void MainWindow::mousePressEvent(QMouseEvent *event) {
     if (event->button() != Qt::LeftButton) {
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::ObjectSelection) {
+        startObjectSelection(event->pos());
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::ObjectMove) {
+        startSelectedObjectsMove(event->pos());
         return;
     }
 
@@ -410,7 +773,21 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
     }
     refreshCursorForPosition(event->pos());
 
+    if (m_isSelectingObjects) {
+        updateObjectSelection(event->pos());
+        return;
+    }
+
+    if (m_isMovingSelectedObjects) {
+        updateSelectedObjectsMove(event->pos());
+        return;
+    }
+
     if ((event->buttons() & Qt::LeftButton) && m_selectedSpritePlacementIndex >= 0) {
+        return;
+    }
+
+    if (m_interactionMode != InteractionMode::Brush && m_interactionMode != InteractionMode::Eraser) {
         return;
     }
 
@@ -444,22 +821,36 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton) {
-        m_timerReseau->stop();
-
-        bool shouldSendFinal =
-            (!m_pointsTraitCourant.isEmpty() && !m_hasSentChunkDuringCurrentStroke) ||
-            (m_pointsTraitCourant.size() >= 2);
-
-        if (shouldSendFinal) {
-            sendPoints(m_pointsTraitCourant);
-        }
-
-        m_pointsTraitCourant.clear();
-        m_hasSentChunkDuringCurrentStroke = false;
-
-        refreshCursorForPosition(event->pos());
+    if (event->button() != Qt::LeftButton) {
+        return;
     }
+
+    if (m_interactionMode == InteractionMode::ObjectSelection) {
+        finishObjectSelection();
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::ObjectMove) {
+        finishSelectedObjectsMove();
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    m_timerReseau->stop();
+
+    bool shouldSendFinal =
+        (!m_pointsTraitCourant.isEmpty() && !m_hasSentChunkDuringCurrentStroke) ||
+        (m_pointsTraitCourant.size() >= 2);
+
+    if (shouldSendFinal) {
+        sendPoints(m_pointsTraitCourant);
+    }
+
+    m_pointsTraitCourant.clear();
+    m_hasSentChunkDuringCurrentStroke = false;
+
+    refreshCursorForPosition(event->pos());
 }
 
 void MainWindow::paintEvent(QPaintEvent *event) {
@@ -511,6 +902,14 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         }
     }
 
+    if (m_objectSelectionRectWorld.isValid() && !m_objectSelectionRectWorld.isNull()) {
+        const QRect selectionRect = m_objectSelectionRectWorld.normalized();
+        QPen selectionPen(QColor(26, 83, 178, 220), 2.0 / m_zoom);
+        painter.setPen(selectionPen);
+        painter.setBrush(QColor(80, 160, 255, 70));
+        painter.drawRect(selectionRect);
+    }
+
     painter.setPen(QPen(Qt::red, 2.0 / m_zoom));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(documentRect);
@@ -525,6 +924,7 @@ void MainWindow::choix_brosse() {
     updateLayerDisplay();
 
     toolManager.setActiveTool(toolManager.getTools()[0]);
+    setInteractionMode(InteractionMode::Brush);
     int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
     ui->sliderTaille->setValue(tailleActuelle);
     update_curseur();
@@ -537,9 +937,34 @@ void MainWindow::choix_gomme() {
     updateLayerDisplay();
 
     toolManager.setActiveTool(toolManager.getTools()[1]);
+    setInteractionMode(InteractionMode::Eraser);
     int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
     ui->sliderTaille->setValue(tailleActuelle);
     update_curseur();
+}
+
+void MainWindow::choix_selection_objets()
+{
+    m_selectedSpritePlacementIndex = -1;
+    sprites.clear_selection();
+    if (auto* objectLayer = currentEditableObjectLayer(true)) {
+        layer_manager.setActiveLayer(objectLayer->getId());
+        updateLayerDisplay();
+    }
+    setInteractionMode(InteractionMode::ObjectSelection);
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+}
+
+void MainWindow::choix_decalage_objets()
+{
+    m_selectedSpritePlacementIndex = -1;
+    sprites.clear_selection();
+    if (auto* objectLayer = currentEditableObjectLayer(true)) {
+        layer_manager.setActiveLayer(objectLayer->getId());
+        updateLayerDisplay();
+    }
+    setInteractionMode(InteractionMode::ObjectMove);
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
 void MainWindow::changer_couleur() {
@@ -611,25 +1036,13 @@ void MainWindow::updateLayerDisplay()
 // ================================================================
 void MainWindow::onAddLayer()
 {
-    
+
     Layer* newLayer = layer_manager.createPixelLayer();
     int layerId = newLayer->getId();
     LayerType layerType = newLayer->getType();
 
 
     sendMsgLayer("create", layerId, newLayer->getName(), layerType);
-
-    // if (m_ws && m_ws->isValid() && newLayer) {
-    //     QJsonObject payload;
-    //     payload["layerId"] = QString::number(newLayer->getId());
-    //     payload["name"]    = newLayer->getName();
-
-    //     QJsonObject msg;
-    //     msg["type"]    = "req.layer.create";
-    //     msg["payload"] = payload;
-
-    //     m_ws->sendTextMessage(QJsonDocument(msg).toJson(QJsonDocument::Compact));
-    // }
 
     updateLayerDisplay();
     update();
@@ -641,6 +1054,10 @@ void MainWindow::onRemoveLayer()
     if (row >= 0) {
         QListWidgetItem* item = ui->layerList->item(row);
         int layerId = item->data(Qt::UserRole).toInt();
+
+        if (layerId == m_selectedObjectLayerId) {
+            clearObjectSelection();
+        }
 
         layer_manager.removeLayer(layerId);
         sendMsgLayer("delete", layerId, "", LayerType::unknown);
@@ -791,7 +1208,6 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
 
 // ================================================================
 // RESEAU — MESSAGES ENTRANTS
-// (correction : gestion des events layer.create / evt.layer.created)
 // ================================================================
 
 void MainWindow::onTextMessageReceived(const QString &message) {
@@ -811,7 +1227,21 @@ void MainWindow::onTextMessageReceived(const QString &message) {
         receivePoints(payload);
     }
     else if (type == "object.sprite.place" || type == "evt.object.sprite.placed") {
-        receiveSpritePlacement(payload);
+        QVariantMap enrichedPayload = payload;
+        const qulonglong serverSeq = data.value("serverSeq").toULongLong();
+        if (enrichedPayload.contains("sprite") && enrichedPayload["sprite"].canConvert<QVariantMap>()) {
+            QVariantMap spriteMap = enrichedPayload["sprite"].toMap();
+            if (!spriteMap.contains("serverSeq") && serverSeq > 0) {
+                spriteMap["serverSeq"] = static_cast<qulonglong>(serverSeq);
+            }
+            enrichedPayload["sprite"] = spriteMap;
+        } else if (!enrichedPayload.contains("serverSeq") && serverSeq > 0) {
+            enrichedPayload["serverSeq"] = static_cast<qulonglong>(serverSeq);
+        }
+        receiveSpritePlacement(enrichedPayload);
+    }
+    else if (type == "object.selection.move" || type == "evt.object.selection.moved") {
+        receiveObjectMove(payload);
     }
     // ---- Historique au join : layer créé avant notre arrivée ----
     // ---- OU Temps réel : un autre client vient de créer un layer ----
@@ -832,7 +1262,7 @@ void MainWindow::onTextMessageReceived(const QString &message) {
 //====================================================
 
 // ENVOI AU SERVEUR : Création d'un layer
-void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString& layerName, LayerType layerType) 
+void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString& layerName, LayerType layerType)
 {
     if (!m_ws || !m_ws->isValid() || action != "create") {
         return;
@@ -856,7 +1286,7 @@ void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString&
 
 
 //RÉCEPTION MSG DU SERVEUR : Quelqu'un d'autre a créé/supprimé un layer
-void MainWindow::receiveMsgLayer(const QVariantMap& layerData) 
+void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
 {
     if (layerData.isEmpty()) return;
 
@@ -867,7 +1297,7 @@ void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
 
     qDebug() << "Received layer message:" << action << "layerId=" << layerId;
 
-    if (action == "create") 
+    if (action == "create")
     {
         if (layer_manager.getLayer(layerId)) {
             qDebug() << "Layer" << layerId << "already exists !";
@@ -877,11 +1307,11 @@ void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
         // Créer le layer avec l'ID imposé et le type correct
         layer_manager.createLayerWithId(layerType, layerId, layerName);
         qDebug() << " Layer created:" << layerName << "with ID" << layerId;
-        
+
         updateLayerDisplay();
         update();
     }
-    else if (action == "delete") 
+    else if (action == "delete")
     {
         if (layer_manager.getLayer(layerId)) {
             qDebug() << "Layer" << layerId << "already exists !";
@@ -890,7 +1320,7 @@ void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
 
         layer_manager.removeLayer(layerId);
         qDebug() << " Layer deleted: ID" << layerId;
-        
+
         updateLayerDisplay();
         update();
     }
@@ -995,10 +1425,25 @@ bool MainWindow::isInMapViewport(const QPoint& pos) const {
 }
 
 void MainWindow::refreshCursorForPosition(const QPoint& pos) {
-    if (isInMapViewport(pos) && !m_mapCursor.pixmap().isNull()) {
+    if (!isInMapViewport(pos)) {
+        unsetCursor();
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::ObjectMove) {
+        setCursor(m_isMovingSelectedObjects ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::ObjectSelection || m_selectedSpritePlacementIndex >= 0) {
+        setCursor(Qt::CrossCursor);
+        return;
+    }
+
+    if (!m_mapCursor.pixmap().isNull()) {
         setCursor(m_mapCursor);
     } else {
-        unsetCursor();
+        setCursor(Qt::CrossCursor);
     }
 }
 
@@ -1066,10 +1511,10 @@ void MainWindow::dropEvent(QDropEvent *event)
         return;
     }
 
-    const QPoint posSurViewport = event->position().toPoint() - QPoint(m_offsetX, m_offsetY);
-    const QPoint worldPos = clampWorldToMap(screenToWorld(posSurViewport));
+    const QPoint worldPos = screenToClampedWorldInMap(event->position().toPoint());
 
     if (placeSpriteOnMap(spriteIndex, worldPos)) {
+        setInteractionMode(InteractionMode::Brush);
         event->acceptProposedAction();
         return;
     }
@@ -1090,4 +1535,3 @@ void MainWindow::toggle_sprite_window() {
         m_spriteSelector->raise();
     }
 }
-

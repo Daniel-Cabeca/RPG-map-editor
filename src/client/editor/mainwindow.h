@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QWheelEvent>
+#include <QPushButton>
 #include <cmath>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -18,6 +19,7 @@
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QStringList>
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -31,6 +33,13 @@ namespace Ui {
 class MainWindow;
 }
 QT_END_NAMESPACE
+
+enum class InteractionMode {
+    Brush,
+    Eraser,
+    ObjectSelection,
+    ObjectMove
+};
 
 class MainWindow : public QMainWindow
 {
@@ -92,11 +101,39 @@ private:
 
     QCursor m_mapCursor;
 
+    QPushButton* m_btnObjectSelection = nullptr;
+    QPushButton* m_btnObjectMove = nullptr;
+    InteractionMode m_interactionMode = InteractionMode::Brush;
+    bool m_isSelectingObjects = false;
+    bool m_isMovingSelectedObjects = false;
+    QPoint m_selectionAnchorWorld;
+    QRect m_objectSelectionRectWorld;
+    QStringList m_selectedObjectIds;
+    int m_selectedObjectLayerId = -1;
+    QPoint m_lastMoveWorld;
+    QPoint m_accumulatedMoveDelta;
+
     bool isInMapViewport(const QPoint& pos) const;
     void refreshCursorForPosition(const QPoint& pos);
 
     QRect worldRectToScreenRect(const QRect& worldRect, int paddingPx = 0) const;
     QRect strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const;
+
+    void setupModeButtons();
+    void updateModeButtons();
+    void setInteractionMode(InteractionMode mode);
+    QRect selectionRectFromPoints(const QPoint& a, const QPoint& b) const;
+    QPoint screenToClampedWorldInMap(const QPoint& screenPos) const;
+    ObjectLayer* selectedObjectLayer();
+    ObjectLayer* currentEditableObjectLayer(bool preferSelectedLayer = true);
+    void refreshSelectionBoundsFromObjects();
+    void clearObjectSelection(bool clearRectangle = true);
+    bool startObjectSelection(const QPoint& screenPos);
+    void updateObjectSelection(const QPoint& screenPos);
+    void finishObjectSelection();
+    bool startSelectedObjectsMove(const QPoint& screenPos);
+    void updateSelectedObjectsMove(const QPoint& screenPos);
+    void finishSelectedObjectsMove();
 
     void toggle_sprite_window();
     void reloadSpriteWindow();
@@ -105,8 +142,10 @@ private:
     ObjectLayer* ensureActiveObjectLayer();
     PixelLayer* ensureActivePixelLayer();
     bool placeSpriteOnMap(int spriteIndex, const QPoint& worldPos);
-    void sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth);
+    void sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId);
     void receiveSpritePlacement(const QVariantMap& rawPayload);
+    void sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta);
+    void receiveObjectMove(const QVariantMap& rawPayload);
     bool tryPlaceSelectedSpriteAt(const QPoint& screenPos);
 
 protected:
@@ -127,6 +166,8 @@ private slots:
     // ===== OUTILS =====
     void choix_brosse();
     void choix_gomme();
+    void choix_selection_objets();
+    void choix_decalage_objets();
     void changer_taille(int valeur);
     void changer_couleur();
 
@@ -137,7 +178,7 @@ private slots:
     void onLayerVisibilityChanged(QListWidgetItem* item);
 
     // ===== CALQUES SYNC =====
-    void sendMsgLayer(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);    
+    void sendMsgLayer(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);
     void receiveMsgLayer(const QVariantMap& layerData);
 
 
@@ -148,4 +189,3 @@ private slots:
 };
 
 #endif // MAINWINDOW_H
-

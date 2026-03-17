@@ -837,6 +837,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 // OBJECT SPRITE PLACE
                 // ----------------------------------------------------------------
+                
                 if (type == "req.object.sprite.place") {
                     std::string projectId;
                     {
@@ -884,6 +885,62 @@ static void session_thread(std::shared_ptr<Session> session) {
                         json{ {"ok", true}, {"serverSeq", seq} }, reqId));
 
                     std::cout << "Saved object sprite placement (seq=" << seq
+                              << ") project=" << projectId << "\n";
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // OBJECT SELECTION MOVE
+                // ----------------------------------------------------------------
+                if (type == "req.object.selection.move") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    bool hasObjectIds = payload.contains("objectIds") && payload["objectIds"].is_array();
+                    bool hasDx = payload.contains("dx") && payload["dx"].is_number_integer();
+                    bool hasDy = payload.contains("dy") && payload["dy"].is_number_integer();
+
+                    if (layerId.empty() || !hasObjectIds || !hasDx || !hasDy) {
+                        send_to_session(session, make_message("err.invalid_payload",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","layerId, objectIds, dx ou dy manquant"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string   timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    g_db->save_event(projectId, layerId, "object.selection.move", payload.dump(), seq, timestamp);
+
+                    broadcast_to_room(projectId, make_message("evt.object.selection.moved",
+                        json{ {"projectId",  projectId},
+                              {"serverSeq",  seq},
+                              {"fromConnId", session->id},
+                              {"userId",     session->userId},
+                              {"move",       payload} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.object.selection.moved",
+                        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+
+                    std::cout << "Saved object selection move (seq=" << seq
                               << ") project=" << projectId << "\n";
                     continue;
                 }

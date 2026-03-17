@@ -24,6 +24,8 @@ private :
     QStandardItemModel *model;
 signals:
     void spriteSelected(int index);
+    void spriteDoubleClicked(int index);
+    void addSpriteRequested();
 };
 
 #endif // SPRITE_WINDOW_H

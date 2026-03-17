@@ -118,6 +118,15 @@ const QImage sprite_loader::get_selectedSprite() const
     return sprites_loaded.front();
 }
 
+QImage sprite_loader::getSprite(int index) const
+{
+    if (index < 0 || index >= sprites_loaded.size()) {
+        return QImage();
+    }
+
+    return sprites_loaded[index];
+}
+
 const QVector<QImage>& sprite_loader::getSprites() const
 {
     return sprites_loaded;

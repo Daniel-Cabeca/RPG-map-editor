@@ -13,12 +13,25 @@ LayerManager::~LayerManager()
     layers.clear();
     layerMap.clear();
 
-    if (defaultSpriteLoader != nullptr) {
+    if (ownsDefaultSpriteLoader && defaultSpriteLoader != nullptr) {
         delete defaultSpriteLoader;
-        defaultSpriteLoader = nullptr;
     }
+    defaultSpriteLoader = nullptr;
 }
 
+void LayerManager::setDefaultSpriteLoader(sprite_loader* loader)
+{
+    if (!loader || loader == defaultSpriteLoader) {
+        return;
+    }
+
+    if (ownsDefaultSpriteLoader && defaultSpriteLoader != nullptr) {
+        delete defaultSpriteLoader;
+    }
+
+    defaultSpriteLoader = loader;
+    ownsDefaultSpriteLoader = false;
+}
 
 PixelLayer* LayerManager::createPixelLayer(QString name, int w, int h)
 {

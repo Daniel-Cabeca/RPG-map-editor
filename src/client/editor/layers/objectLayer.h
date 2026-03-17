@@ -29,6 +29,8 @@ public:
 
     void dessiner(const QPoint& start, const QPoint& end, const QPen& pen) override;
     void supprimer(const QPoint& start, const QPoint& end, float size) override;
+    bool placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth = 5);
+    bool placeSpriteImageAt(const QImage& sprite, const QPoint& center, int penWidth = 5);
 
     // Getters spécifiques
     const QVector<ObjetPlace>& getObjects() const { return objects; }

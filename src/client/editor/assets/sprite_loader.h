@@ -15,7 +15,9 @@ public:
 
     const QImage select_sprite(int new_sprite_id);
     const QImage get_selectedSprite() const;
+    QImage getSprite(int index) const;
     const QVector<QImage>& getSprites() const;
+    int getSelectedIndex() const { return selected_index; }
 
     float getEspacement() const;
     void setEspacement(int pourcentage);

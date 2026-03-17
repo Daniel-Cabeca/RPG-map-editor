@@ -15,7 +15,9 @@
 #include <QCursor>
 #include <QEvent>
 #include <QEnterEvent>
-
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -62,9 +64,9 @@ public:
 private:
     Ui::MainWindow *ui;
     ToolManager toolManager;
+    sprite_loader sprites;
     LayerManager layer_manager;
     sprite_window *m_spriteSelector = nullptr;
-    sprite_loader sprites;
 
     QRect calculateBoundingRect(const QVector<QPoint>& points);
 
@@ -75,7 +77,7 @@ private:
     double m_zoom = 1.0;
     QPointF m_camera{0, 0};
 
-    QPoint screenToWorld(const QPoint& p);
+    QPoint screenToWorld(const QPoint& p) const;
     void applyZoomAt(const QPoint& screenPos, double zoomFactor);
     void enableMouseTrackingRecursively(QWidget* widget);
 
@@ -86,6 +88,7 @@ private:
     QVector<QPoint> m_pointsTraitCourant;
     QTimer* m_timerReseau;
     bool m_hasSentChunkDuringCurrentStroke = false;
+    int m_selectedSpritePlacementIndex = -1;
 
     QCursor m_mapCursor;
 
@@ -96,6 +99,14 @@ private:
     QRect strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const;
 
     void toggle_sprite_window();
+    void reloadSpriteWindow();
+    QPoint clampWorldToMap(const QPoint& worldPos) const;
+    QPoint defaultSpriteDropWorldPos() const;
+    ObjectLayer* ensureActiveObjectLayer();
+    bool placeSpriteOnMap(int spriteIndex, const QPoint& worldPos);
+    void sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth);
+    void receiveSpritePlacement(const QVariantMap& rawPayload);
+    bool tryPlaceSelectedSpriteAt(const QPoint& screenPos);
 
 protected:
     // ===== Event ======
@@ -107,6 +118,9 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void leaveEvent(QEvent *event) override;
     void enterEvent(QEnterEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private slots:
     // ===== OUTILS =====

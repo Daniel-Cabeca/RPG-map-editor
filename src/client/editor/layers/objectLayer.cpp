@@ -50,6 +50,28 @@ void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float ta
     }
 }
 
+
+bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth)
+{
+    if (!spriteLoader) {
+        return false;
+    }
+
+    return placeSpriteImageAt(spriteLoader->getSprite(spriteIndex), center, penWidth);
+}
+
+bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth)
+{
+    if (spriteOriginal.isNull()) {
+        return false;
+    }
+
+    const QImage spriteActuel = redimensionnerSprite(spriteOriginal, penWidth);
+    QPainter painter(&getImage());
+    dessinerUnSprite(painter, center, spriteActuel);
+    return true;
+}
+
 void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite) 
 {
     //sauvegarde l'objet dans notre mémoire (la liste)

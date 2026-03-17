@@ -1,14 +1,60 @@
 #include "sprite_window.h"
 
+#include <QApplication>
+#include <QDrag>
+#include <QImage>
+#include <QMimeData>
+#include <QPixmap>
+#include <QPushButton>
 #include <QStandardItem>
 #include <QVBoxLayout>
-#include <QPushButton>
-#include <QFileDialog>
-#include <qapplication.h>
-#include <qcoreevent.h>
 
 namespace {
 constexpr int STANDARD_SIZE = 64;
+constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
+
+class SpriteListView final : public QListView
+{
+public:
+    using QListView::QListView;
+
+protected:
+    void startDrag(Qt::DropActions supportedActions) override
+    {
+        Q_UNUSED(supportedActions);
+
+        const QModelIndex index = currentIndex();
+        if (!index.isValid() || model() == nullptr) {
+            return;
+        }
+
+        auto* mimeData = new QMimeData();
+        mimeData->setData(SPRITE_MIME_TYPE, QByteArray::number(index.row()));
+
+        QPixmap dragPixmap;
+        const QVariant imageData = model()->data(index, Qt::UserRole + 1);
+        if (imageData.canConvert<QImage>()) {
+            const QImage image = qvariant_cast<QImage>(imageData);
+            dragPixmap = QPixmap::fromImage(
+                image.scaled(QSize(96, 96), Qt::KeepAspectRatio, Qt::SmoothTransformation)
+            );
+        } else {
+            const QVariant iconData = model()->data(index, Qt::DecorationRole);
+            if (iconData.canConvert<QIcon>()) {
+                dragPixmap = qvariant_cast<QIcon>(iconData).pixmap(96, 96);
+            }
+        }
+
+        auto* drag = new QDrag(this);
+        drag->setMimeData(mimeData);
+        if (!dragPixmap.isNull()) {
+            drag->setPixmap(dragPixmap);
+            drag->setHotSpot(QPoint(dragPixmap.width() / 2, dragPixmap.height() / 2));
+        }
+
+        drag->exec(Qt::CopyAction);
+    }
+};
 }
 
 sprite_window::sprite_window(QWidget *parent)
@@ -17,16 +63,16 @@ sprite_window::sprite_window(QWidget *parent)
     QWidget *container = new QWidget(this);
     QVBoxLayout *layout = new QVBoxLayout(container);
 
-    listView = new QListView(this);
+    listView = new SpriteListView(this);
     model = new QStandardItemModel(this);
 
     listView->setViewMode(QListView::IconMode);
-    listView->setMovement(QListView::Static); // Bloque le mouvement
+    listView->setMovement(QListView::Static);
     listView->setDragEnabled(true);
-    listView->setDragDropMode(QListView::DragOnly); // We only drag OUT of this widget
+    listView->setDragDropMode(QListView::DragOnly);
     listView->setDefaultDropAction(Qt::CopyAction);
 
-    listView->viewport()->installEventFilter(this); //to stop wheel scroll
+    listView->viewport()->installEventFilter(this);
 
     listView->setIconSize(QSize(STANDARD_SIZE, STANDARD_SIZE));
     listView->setGridSize(QSize(76, 76));
@@ -36,8 +82,6 @@ sprite_window::sprite_window(QWidget *parent)
     listView->setModel(model);
 
     QPushButton *addButton = new QPushButton("Ajouter un Sprite", this);
-
-    // Style CSS pour le bouton vert
     addButton->setStyleSheet(
         "QPushButton {"
         "   background-color: #2ecc71;"
@@ -49,27 +93,25 @@ sprite_window::sprite_window(QWidget *parent)
         "QPushButton:hover {"
         "   background-color: #27ae60;"
         "}"
-        );
+    );
 
-    layout->addWidget(listView); // La liste en haut
-    layout->addWidget(addButton); // Le bouton en bas
-
+    layout->addWidget(listView);
+    layout->addWidget(addButton);
     setWidget(container);
 
     connect(listView, &QListView::clicked, this, [this](const QModelIndex &index) {
         emit spriteSelected(index.row());
     });
 
-    connect(addButton, &QPushButton::clicked, this, [this]() {
-        QString fileName = QFileDialog::getOpenFileName(this,
-                                                        "Ouvrir une image", "", "Images (*.png)");
+    connect(listView, &QListView::doubleClicked, this, [this](const QModelIndex &index) {
+        emit spriteDoubleClicked(index.row());
+    });
 
-        if (!fileName.isEmpty()) {
-            QImage image(fileName);
-            this->add_sprite(image);
-        }
+    connect(addButton, &QPushButton::clicked, this, [this]() {
+        emit addSpriteRequested();
     });
 }
+
 void sprite_window::add_sprite(const QImage &image)
 {
     if (image.isNull()) {
@@ -85,8 +127,6 @@ void sprite_window::add_sprite(const QImage &image)
     auto *item = new QStandardItem();
     item->setEditable(false);
     item->setData(QIcon(pix), Qt::DecorationRole);
-
-    // Store the full image data so the canvas can receive the high-res version
     item->setData(image, Qt::UserRole + 1);
 
     model->appendRow(item);

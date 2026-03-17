@@ -752,6 +752,7 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     std::string layerId = payload.value("layerId", "");
                     std::string name    = payload.value("name", "");
+                    std::string layerType = payload.value("layerType", "pixel");
 
                     if (layerId.empty()) {
                         send_to_session(session, make_message("err.layer",
@@ -776,6 +777,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         json{ {"projectId", projectId},
                               {"layerId",   layerId},
                               {"name",      name},
+                              {"layerType", layerType},
                               {"userId",    session->userId},
                               {"username",  session->username} }
                     ), session->id);
@@ -829,6 +831,60 @@ static void session_thread(std::shared_ptr<Session> session) {
                         json{ {"ok", true}, {"serverSeq", seq} }, reqId));
 
                     std::cout << "Saved stroke (seq=" << seq << ") project=" << projectId << "\n";
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // OBJECT SPRITE PLACE
+                // ----------------------------------------------------------------
+                if (type == "req.object.sprite.place") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    int spriteIndex = payload.value("spriteIndex", -1);
+
+                    if (layerId.empty() || spriteIndex < 0) {
+                        send_to_session(session, make_message("err.invalid_payload",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","layerId ou spriteIndex manquant"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string   timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    g_db->save_event(projectId, layerId, "object.sprite.place", payload.dump(), seq, timestamp);
+
+                    broadcast_to_room(projectId, make_message("evt.object.sprite.placed",
+                        json{ {"projectId",  projectId},
+                              {"serverSeq",  seq},
+                              {"fromConnId", session->id},
+                              {"userId",     session->userId},
+                              {"sprite",     payload} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.object.sprite.accepted",
+                        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+
+                    std::cout << "Saved object sprite placement (seq=" << seq
+                              << ") project=" << projectId << "\n";
                     continue;
                 }
 

@@ -30,6 +30,7 @@ public:
     const QVector<Layer*>& getLayers() const { return layers; }
 
     // Setters
+    void setDefaultSpriteLoader(sprite_loader* loader);
     void setActiveLayer(int layerId);
     void toggleLayerVisibility(int layerId);
 
@@ -44,6 +45,7 @@ private:
     Layer* activeLayer = nullptr;
 
     sprite_loader* defaultSpriteLoader;
+    bool ownsDefaultSpriteLoader = true;
 };
 
 #endif // LAYERMANAGER_H

@@ -10,8 +10,14 @@
 #include <QColorDialog>
 #include <QAction>
 #include <QVector>
+#include <QBuffer>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QtGlobal>
+
+namespace {
+constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
+}
 
 int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
 float BRUSH_SIZE_INCREMENT = 10; //applies to how much the brush will be changed when pressing CTRL+wheel
@@ -21,17 +27,24 @@ MainWindow::MainWindow(QWidget *parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    layer_manager.setDefaultSpriteLoader(&sprites);
 
     // ==== MENU SELECTION DE SPRITES ====
     m_spriteSelector = new sprite_window(this); //pour le sélecteur de sprites
     addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
     m_spriteSelector->hide();
-    m_spriteSelector->clear_sprites();
-    for (const QImage& sprite : sprites.getSprites()) {
-        m_spriteSelector->add_sprite(sprite);
-    }
+    reloadSpriteWindow();
     connect(m_spriteSelector, &sprite_window::spriteSelected, this, [this](int index) {
         this->sprites.select_sprite(index);
+        this->m_selectedSpritePlacementIndex = index;
+    });
+    connect(m_spriteSelector, &sprite_window::spriteDoubleClicked, this, [this](int index) {
+        this->sprites.select_sprite(index);
+        this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
+    });
+    connect(m_spriteSelector, &sprite_window::addSpriteRequested, this, [this]() {
+        this->sprites.addSprite();
+        this->reloadSpriteWindow();
     });
     setAcceptDrops(true); // Allow the window to receive drops
 
@@ -159,6 +172,158 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
+void MainWindow::reloadSpriteWindow()
+{
+    if (!m_spriteSelector) {
+        return;
+    }
+
+    m_spriteSelector->clear_sprites();
+    for (const QImage& sprite : sprites.getSprites()) {
+        m_spriteSelector->add_sprite(sprite);
+    }
+}
+
+QPoint MainWindow::clampWorldToMap(const QPoint& worldPos) const
+{
+    return QPoint(
+        qBound(0, worldPos.x(), getMapWidth() - 1),
+        qBound(0, worldPos.y(), getMapHeight() - 1)
+    );
+}
+
+QPoint MainWindow::defaultSpriteDropWorldPos() const
+{
+    const QPoint localCursor = mapFromGlobal(QCursor::pos());
+    if (isInMapViewport(localCursor)) {
+        const QPoint posSurViewport = localCursor - QPoint(m_offsetX, m_offsetY);
+        return clampWorldToMap(screenToWorld(posSurViewport));
+    }
+
+    const QPoint viewportCenter((width() - m_offsetX) / 2, (height() - m_offsetY) / 2);
+    return clampWorldToMap(screenToWorld(viewportCenter));
+}
+
+ObjectLayer* MainWindow::ensureActiveObjectLayer()
+{
+    if (auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer())) {
+        return objectLayer;
+    }
+
+    ObjectLayer* objectLayer = layer_manager.createObjectLayer(&sprites, "", getMapWidth(), getMapHeight());
+    updateLayerDisplay();
+    sendMsgLayer("create", objectLayer->getId(), objectLayer->getName(), LayerType::Object);
+    return objectLayer;
+}
+
+bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
+{
+    sprites.select_sprite(spriteIndex);
+
+    ObjectLayer* objectLayer = ensureActiveObjectLayer();
+    if (!objectLayer) {
+        return false;
+    }
+
+    const QPoint clampedPos = clampWorldToMap(worldPos);
+    const int spriteSize = qMax(1, ui->sliderTaille->value());
+
+    if (!objectLayer->placeSpriteAt(spriteIndex, clampedPos, spriteSize)) {
+        return false;
+    }
+
+    update();
+    sendSpritePlacement(objectLayer->getId(), spriteIndex, clampedPos, spriteSize);
+    return true;
+}
+
+void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth)
+{
+    if (!m_ws || !m_ws->isValid()) {
+        return;
+    }
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["spriteIndex"] = spriteIndex;
+    payload["x"] = worldPos.x();
+    payload["y"] = worldPos.y();
+    payload["size"] = penWidth;
+
+    const QImage spriteImage = sprites.getSprite(spriteIndex);
+    if (!spriteImage.isNull()) {
+        QByteArray pngBytes;
+        QBuffer buffer(&pngBytes);
+        buffer.open(QIODevice::WriteOnly);
+        spriteImage.save(&buffer, "PNG");
+        payload["imagePngBase64"] = QString::fromLatin1(pngBytes.toBase64());
+    }
+
+    QJsonObject message;
+    message["type"] = "req.object.sprite.place";
+    message["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+
+bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
+{
+    if (m_selectedSpritePlacementIndex < 0 || !isInMapViewport(screenPos)) {
+        return false;
+    }
+
+    const QPoint posSurViewport = screenPos - QPoint(m_offsetX, m_offsetY);
+    const QPoint worldPos = clampWorldToMap(screenToWorld(posSurViewport));
+
+    m_timerReseau->stop();
+    m_pointsTraitCourant.clear();
+    m_hasSentChunkDuringCurrentStroke = false;
+
+    return placeSpriteOnMap(m_selectedSpritePlacementIndex, worldPos);
+}
+void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
+{
+    if (rawPayload.isEmpty()) {
+        return;
+    }
+
+    QVariantMap spriteData = rawPayload;
+    if (spriteData.contains("sprite") && spriteData["sprite"].canConvert<QVariantMap>()) {
+        spriteData = spriteData["sprite"].toMap();
+    }
+
+    const int layerId = spriteData.value("layerId").toString().toInt();
+    const int spriteIndex = spriteData.value("spriteIndex", -1).toInt();
+    const int x = spriteData.value("x").toInt();
+    const int y = spriteData.value("y").toInt();
+    const int size = qMax(1, spriteData.value("size", 5).toInt());
+    const QString imageBase64 = spriteData.value("imagePngBase64").toString();
+
+    auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getLayer(layerId));
+    if (!objectLayer) {
+        return;
+    }
+
+    const QPoint targetPos = clampWorldToMap(QPoint(x, y));
+
+    bool placed = false;
+    if (!imageBase64.isEmpty()) {
+        const QByteArray pngBytes = QByteArray::fromBase64(imageBase64.toLatin1());
+        QImage image;
+        image.loadFromData(pngBytes, "PNG");
+        placed = objectLayer->placeSpriteImageAt(image, targetPos, size);
+    }
+
+    if (!placed && spriteIndex >= 0) {
+        placed = objectLayer->placeSpriteAt(spriteIndex, targetPos, size);
+    }
+
+    if (placed) {
+        update();
+    }
+}
+
 QRect MainWindow::calculateBoundingRect(const QVector<QPoint>& points) {
     if (points.isEmpty()) return QRect();
 
@@ -178,31 +343,37 @@ QRect MainWindow::calculateBoundingRect(const QVector<QPoint>& points) {
 }
 
 void MainWindow::mousePressEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton) {
-        outil* currentTool  = toolManager.getActiveTool();
-        Layer* activeLayer = layer_manager.getActiveLayer();
+    if (event->button() != Qt::LeftButton) {
+        return;
+    }
 
-        if (currentTool && activeLayer) {
-            if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
-                QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
-                QPoint worldPos = screenToWorld(posSurViewport);
+    if (tryPlaceSelectedSpriteAt(event->pos())) {
+        return;
+    }
 
-                if (worldPos.x() >= 0 && worldPos.x() < 1500 &&
-                    worldPos.y() >= 0 && worldPos.y() < 1500) {
+    outil* currentTool  = toolManager.getActiveTool();
+    Layer* activeLayer = layer_manager.getActiveLayer();
 
-                    m_pointsTraitCourant.clear();
-                    m_hasSentChunkDuringCurrentStroke = false;
+    if (currentTool && activeLayer) {
+        if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
+            QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
+            QPoint worldPos = screenToWorld(posSurViewport);
 
-                    m_timerReseau->start();
+            if (worldPos.x() >= 0 && worldPos.x() < 1500 &&
+                worldPos.y() >= 0 && worldPos.y() < 1500) {
 
-                    currentTool->setDernierePosition(worldPos);
-                    currentTool->appliquer(worldPos, *activeLayer);
+                m_pointsTraitCourant.clear();
+                m_hasSentChunkDuringCurrentStroke = false;
 
-                    m_pointsTraitCourant.append(worldPos);
+                m_timerReseau->start();
 
-                    int brushSize = static_cast<int>(currentTool->getTailleCurseur());
-                    update(strokeDirtyRect(worldPos, worldPos, brushSize));
-                }
+                currentTool->setDernierePosition(worldPos);
+                currentTool->appliquer(worldPos, *activeLayer);
+
+                m_pointsTraitCourant.append(worldPos);
+
+                int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+                update(strokeDirtyRect(worldPos, worldPos, brushSize));
             }
         }
     }
@@ -219,6 +390,10 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
         }
     }
     refreshCursorForPosition(event->pos());
+
+    if ((event->buttons() & Qt::LeftButton) && m_selectedSpritePlacementIndex >= 0) {
+        return;
+    }
 
     if (event->buttons() & Qt::LeftButton) {
         outil* currentTool  = toolManager.getActiveTool();
@@ -606,6 +781,9 @@ void MainWindow::onTextMessageReceived(const QString &message) {
     else if (type == "pixel.brush.stroke") {
         receivePoints(payload);
     }
+    else if (type == "object.sprite.place" || type == "evt.object.sprite.placed") {
+        receiveSpritePlacement(payload);
+    }
     // ---- Historique au join : layer créé avant notre arrivée ----
     // ---- OU Temps réel : un autre client vient de créer un layer ----
     else if (type == "layer.create" || type == "evt.layer.created") {
@@ -624,31 +802,27 @@ void MainWindow::onTextMessageReceived(const QString &message) {
 
 //====================================================
 
-// ENVOI AU SERVEUR : Création ou suppression d'un layer
+// ENVOI AU SERVEUR : Création d'un layer
 void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString& layerName, LayerType layerType) 
 {
-    if (!m_ws || !m_ws->isValid()) {
-        qDebug() << "WebSocket not connected";
+    if (!m_ws || !m_ws->isValid() || action != "create") {
         return;
     }
 
-    // Construction du payload
     QJsonObject layerPayload;
-    layerPayload["action"] = action;  // "create" ou "delete"
-    layerPayload["layerId"] = layerId;
-    layerPayload["layerName"] = layerName;
+    layerPayload["layerId"] = QString::number(layerId);
+    layerPayload["name"] = layerName;
     layerPayload["layerType"] = layerTypeToString(layerType);
 
-    // Construction du message complet
     QJsonObject fullMessage;
-    fullMessage["type"] = "req.layer.sync";
+    fullMessage["type"] = "req.layer.create";
     fullMessage["payload"] = layerPayload;
 
-    // Conversion en JSON
     QJsonDocument doc(fullMessage);
     m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
 
-    qDebug() << "Layer message sent:" << action << "layerId=" << layerId;
+    qDebug() << "Layer create message sent: layerId=" << layerId
+             << "layerType=" << layerTypeToString(layerType);
 }
 
 
@@ -696,7 +870,7 @@ void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
 
 // ===== UTILITAIRES =====
 
-QPoint MainWindow::screenToWorld(const QPoint& p) {
+QPoint MainWindow::screenToWorld(const QPoint& p) const {
     return (m_camera + p / m_zoom).toPoint();
 }
 
@@ -828,6 +1002,51 @@ QRect MainWindow::strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSiz
     return worldRectToScreenRect(worldRect, 2);
 }
 
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (event->mimeData()->hasFormat(SPRITE_MIME_TYPE) && isInMapViewport(event->position().toPoint())) {
+        event->acceptProposedAction();
+        return;
+    }
+
+    event->ignore();
+}
+
+void MainWindow::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (event->mimeData()->hasFormat(SPRITE_MIME_TYPE) && isInMapViewport(event->position().toPoint())) {
+        event->acceptProposedAction();
+        return;
+    }
+
+    event->ignore();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    if (!event->mimeData()->hasFormat(SPRITE_MIME_TYPE)) {
+        event->ignore();
+        return;
+    }
+
+    bool ok = false;
+    const int spriteIndex = QString::fromUtf8(event->mimeData()->data(SPRITE_MIME_TYPE)).toInt(&ok);
+    if (!ok || spriteIndex < 0 || !isInMapViewport(event->position().toPoint())) {
+        event->ignore();
+        return;
+    }
+
+    const QPoint posSurViewport = event->position().toPoint() - QPoint(m_offsetX, m_offsetY);
+    const QPoint worldPos = clampWorldToMap(screenToWorld(posSurViewport));
+
+    if (placeSpriteOnMap(spriteIndex, worldPos)) {
+        event->acceptProposedAction();
+        return;
+    }
+
+    event->ignore();
+}
 
 void MainWindow::toggle_sprite_window() {
     if (!m_spriteSelector) return; // Safety check

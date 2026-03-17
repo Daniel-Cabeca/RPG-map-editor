@@ -31,6 +31,8 @@ set(PROJECT_SOURCES
     projects/permission_management.hpp
     projects/project_member.cpp
     projects/project_member.hpp
+    projects/role_dialog.cpp
+    projects/role_dialog.hpp
 
 
     editor/mainwindow.cpp

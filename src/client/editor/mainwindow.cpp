@@ -13,6 +13,7 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QHBoxLayout>
+#include <QSizePolicy>
 #include <QUuid>
 #include <QtGlobal>
 
@@ -30,17 +31,8 @@ MainWindow::MainWindow(QWidget *parent)
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
 
-    if (ui->layoutWidget) {
-        ui->layoutWidget->setGeometry(QRect(21, 16, 620, 30));
-    }
-    if (ui->sprites) {
-        ui->sprites->move(645, 8);
-    }
-    if (ui->slider_espacement) {
-        ui->slider_espacement->move(645, 36);
-    }
-
     setupModeButtons();
+    updateTopToolbarLayout();
 
     // ==== MENU SELECTION DE SPRITES ====
     m_spriteSelector = new sprite_window(this); //pour le sélecteur de sprites
@@ -156,6 +148,55 @@ MainWindow::MainWindow(QWidget *parent)
 
     updateModeButtons();
     updateLayerDisplay();
+}
+
+void MainWindow::updateTopToolbarLayout()
+{
+    QWidget* central = centralWidget();
+    if (!central) return;
+
+    constexpr int leftMargin = 20;
+    constexpr int topMargin = 10;
+    constexpr int gap = 16;
+    constexpr int rightMargin = 20;
+    constexpr int rightColumnWidth = 170;
+    constexpr int toolbarHeight = 36;
+
+    if (ui->horizontalLayout) {
+        ui->horizontalLayout->setContentsMargins(0, 0, 0, 0);
+        ui->horizontalLayout->setSpacing(8);
+        const int sliderIndex = ui->horizontalLayout->indexOf(ui->sliderTaille);
+        if (sliderIndex >= 0) {
+            ui->horizontalLayout->setStretch(sliderIndex, 1);
+        }
+    }
+
+    if (ui->sliderTaille) {
+        ui->sliderTaille->setMinimumWidth(150);
+        ui->sliderTaille->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+
+    if (ui->sizeLabel) {
+        ui->sizeLabel->setMinimumWidth(48);
+        ui->sizeLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        ui->sizeLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    }
+
+    const int availableWidth = central->width() - leftMargin - rightMargin;
+    const int leftWidth = qMax(640, availableWidth - rightColumnWidth - gap);
+    const int rightX = leftMargin + leftWidth + gap;
+
+    if (ui->layoutWidget) {
+        ui->layoutWidget->setGeometry(leftMargin, topMargin, leftWidth, toolbarHeight);
+    }
+
+    if (ui->sprites) {
+        ui->sprites->setGeometry(rightX, topMargin, rightColumnWidth, 24);
+    }
+
+    if (ui->slider_espacement) {
+        ui->slider_espacement->setGeometry(rightX, topMargin + 28, rightColumnWidth, 18);
+    }
 }
 
 void MainWindow::setupModeButtons()
@@ -1496,6 +1537,12 @@ QRect MainWindow::worldRectToScreenRect(const QRect& worldRect, int paddingPx) c
         worldRect.height() * m_zoom
     );
     return screen.toAlignedRect().adjusted(-paddingPx, -paddingPx, paddingPx, paddingPx);
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    updateTopToolbarLayout();
 }
 
 QRect MainWindow::strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const

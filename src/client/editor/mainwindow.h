@@ -20,6 +20,7 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QStringList>
+#include <QResizeEvent>
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -122,6 +123,7 @@ private:
     void setupModeButtons();
     void updateModeButtons();
     void setInteractionMode(InteractionMode mode);
+    void updateTopToolbarLayout();
     QRect selectionRectFromPoints(const QPoint& a, const QPoint& b) const;
     QPoint screenToClampedWorldInMap(const QPoint& screenPos) const;
     ObjectLayer* selectedObjectLayer();
@@ -161,6 +163,7 @@ protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     // ===== OUTILS =====

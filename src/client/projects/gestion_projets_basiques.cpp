@@ -240,7 +240,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
 /* /////////// Permissions /////////// */
 
-    // members list ok
+    // MEMBERS LIST OK
     if(type == "res.project.members.list_ok"){
         if (!payload.contains("membersList") || !payload.value("membersList").isArray()) {
             emit networkError("Réponse members_list_ok invalide : members list absent");

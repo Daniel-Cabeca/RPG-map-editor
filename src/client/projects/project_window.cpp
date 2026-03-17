@@ -247,7 +247,7 @@ ProjectRole GestionProjets::selectedProjectRole() const
 
     // temporaire pour test local
     // plus tard: lire le vrai rôle depuis ProjectMember                                                  ////////////////////////////////////////////
-    return static_cast<ProjectRole>(item->data(Qt::UserRole + 1).toInt());                                 //comme ca,    ProjectRole = enum (role)
+    return static_cast<ProjectRole>(item->data(Qt::UserRole + 1).toInt());                                 //a decommenter si serv marche    ProjectRole = enum (role)
     //return ProjectRole::Owner;
 }
 

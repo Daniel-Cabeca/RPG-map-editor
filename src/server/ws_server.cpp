@@ -89,10 +89,42 @@ static bool validate_password(const std::string& password) {
 struct ProjectMetaData {
     int id;
     std::string name;
+    std::string role;
 };
 
 void to_json(nlohmann::json& j, const ProjectMetaData& p) {
-    j = nlohmann::json{ {"id", p.id}, {"name", p.name} };
+    j = nlohmann::json{ 
+        {"id", p.id}, 
+        {"name", p.name},
+        {"role", p.role} 
+    };
+}
+
+struct ProjectMemberInfo {
+    int userId;
+    std::string username;
+    std::string role;
+};
+
+void to_json(nlohmann::json& j, const ProjectMemberInfo& m) {
+    j = nlohmann::json{
+        {"userId", m.userId},
+        {"username", m.username},
+        {"role", m.role}
+    };
+}
+
+
+static bool is_valid_project_role(const std::string& role) {
+    return role == "owner" || role == "editor" || role == "viewer";
+}
+
+static bool can_edit_project_content(const std::string& role) {
+    return role == "owner" || role == "editor";
+}
+
+static bool can_manage_permissions(const std::string& role) {
+    return role == "owner";
 }
 
 // ============================================================================
@@ -330,7 +362,7 @@ public:
         sqlite3_finalize(stmt1);
 
         // 2eme insert du createur dans la table project_members
-        const char* sql2 = "INSERT INTO project_members(project_id, user_id, role) VALUES (?, ?, 'creator');";
+        const char* sql2 = "INSERT INTO project_members(project_id, user_id, role) VALUES (?, ?, 'owner');";
         sqlite3_stmt* stmt2 = nullptr;
         if (sqlite3_prepare_v2(db, sql2, -1, &stmt2, nullptr) != SQLITE_OK) {
             exec_sql("ROLLBACK;");
@@ -394,6 +426,218 @@ public:
         sqlite3_finalize(stmt);
         return (rc == SQLITE_DONE);
     }
+
+    std::string get_user_role_in_project(int projectId, int userId) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return "";
+
+        const char* sql =
+            "SELECT role FROM project_members WHERE project_id = ? AND user_id = ?;";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return "";
+
+        sqlite3_bind_int(stmt, 1, projectId);
+        sqlite3_bind_int(stmt, 2, userId);
+
+        std::string role;
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            const unsigned char* txt = sqlite3_column_text(stmt, 0);
+            if (txt) role = reinterpret_cast<const char*>(txt);
+        }
+
+        sqlite3_finalize(stmt);
+        return role;
+    }
+
+    bool user_has_access_to_project(int projectId, int userId) {
+        return !get_user_role_in_project(projectId, userId).empty();
+    }
+
+    std::vector<ProjectMetaData> get_project_list_for_user(int userId) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        std::vector<ProjectMetaData> projectList;
+        if (!db) return projectList;
+
+        const char* sql =
+            "SELECT p.id, p.name, pm.role "
+            "FROM projects p "
+            "JOIN project_members pm ON pm.project_id = p.id "
+            "WHERE pm.user_id = ? "
+            "ORDER BY p.id ASC;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return projectList;
+
+        sqlite3_bind_int(stmt, 1, userId);
+
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            ProjectMetaData project;
+            project.id = sqlite3_column_int(stmt, 0);
+
+            const unsigned char* nameText = sqlite3_column_text(stmt, 1);
+            if (nameText) project.name = reinterpret_cast<const char*>(nameText);
+
+            const unsigned char* roleText = sqlite3_column_text(stmt, 2);
+            if (roleText) project.role = reinterpret_cast<const char*>(roleText);
+
+            projectList.push_back(project);
+        }
+
+        sqlite3_finalize(stmt);
+        return projectList;
+    }
+
+    std::vector<ProjectMemberInfo> get_project_members(int projectId) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        std::vector<ProjectMemberInfo> members;
+        if (!db) return members;
+
+        const char* sql =
+            "SELECT u.id, u.username, pm.role "
+            "FROM project_members pm "
+            "JOIN users u ON u.id = pm.user_id "
+            "WHERE pm.project_id = ? "
+            "ORDER BY "
+            "CASE pm.role "
+            " WHEN 'owner' THEN 0 "
+            " WHEN 'editor' THEN 1 "
+            " WHEN 'viewer' THEN 2 "
+            " ELSE 3 END, "
+            "u.username COLLATE NOCASE ASC;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return members;
+
+        sqlite3_bind_int(stmt, 1, projectId);
+
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            ProjectMemberInfo m;
+            m.userId = sqlite3_column_int(stmt, 0);
+
+            const unsigned char* userText = sqlite3_column_text(stmt, 1);
+            if (userText) m.username = reinterpret_cast<const char*>(userText);
+
+            const unsigned char* roleText = sqlite3_column_text(stmt, 2);
+            if (roleText) m.role = reinterpret_cast<const char*>(roleText);
+
+            members.push_back(m);
+        }
+
+        sqlite3_finalize(stmt);
+        return members;
+    }
+
+    bool update_project_member_role(int projectId, int targetUserId, const std::string& newRole) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db || !is_valid_project_role(newRole)) return false;
+
+        const char* sql =
+            "UPDATE project_members SET role = ? "
+            "WHERE project_id = ? AND user_id = ?;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
+
+        sqlite3_bind_text(stmt, 1, newRole.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int(stmt, 2, projectId);
+        sqlite3_bind_int(stmt, 3, targetUserId);
+
+        int rc = sqlite3_step(stmt);
+        bool ok = (rc == SQLITE_DONE && sqlite3_changes(db) > 0);
+        sqlite3_finalize(stmt);
+        return ok;
+    }
+
+    bool remove_project_member(int projectId, int targetUserId) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return false;
+
+        const char* sql =
+            "DELETE FROM project_members WHERE project_id = ? AND user_id = ?;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
+
+        sqlite3_bind_int(stmt, 1, projectId);
+        sqlite3_bind_int(stmt, 2, targetUserId);
+
+        int rc = sqlite3_step(stmt);
+        bool ok = (rc == SQLITE_DONE && sqlite3_changes(db) > 0);
+        sqlite3_finalize(stmt);
+        return ok;
+    }
+
+    int count_project_owners(int projectId) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return 0;
+
+        const char* sql =
+            "SELECT COUNT(*) FROM project_members "
+            "WHERE project_id = ? AND role = 'owner';";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return 0;
+
+        sqlite3_bind_int(stmt, 1, projectId);
+
+        int count = 0;
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            count = sqlite3_column_int(stmt, 0);
+        }
+
+        sqlite3_finalize(stmt);
+        return count;
+    }
+
+    bool transfer_project_ownership(int projectId, int oldOwnerUserId, int newOwnerUserId) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return false;
+
+        exec_sql("BEGIN TRANSACTION;");
+
+        const char* sql1 =
+            "UPDATE project_members SET role = 'editor' "
+            "WHERE project_id = ? AND user_id = ? AND role = 'owner';";
+
+        sqlite3_stmt* stmt1 = nullptr;
+        if (sqlite3_prepare_v2(db, sql1, -1, &stmt1, nullptr) != SQLITE_OK) {
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+
+        sqlite3_bind_int(stmt1, 1, projectId);
+        sqlite3_bind_int(stmt1, 2, oldOwnerUserId);
+
+        if (sqlite3_step(stmt1) != SQLITE_DONE || sqlite3_changes(db) == 0) {
+            sqlite3_finalize(stmt1);
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+        sqlite3_finalize(stmt1);
+
+        const char* sql2 =
+            "UPDATE project_members SET role = 'owner' "
+            "WHERE project_id = ? AND user_id = ?;";
+
+        sqlite3_stmt* stmt2 = nullptr;
+        if (sqlite3_prepare_v2(db, sql2, -1, &stmt2, nullptr) != SQLITE_OK) {
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+
+        sqlite3_bind_int(stmt2, 1, projectId);
+        sqlite3_bind_int(stmt2, 2, newOwnerUserId);
+
+        if (sqlite3_step(stmt2) != SQLITE_DONE || sqlite3_changes(db) == 0) {
+            sqlite3_finalize(stmt2);
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+        sqlite3_finalize(stmt2);
+
+        exec_sql("COMMIT;");
+        return true;
+    }
 };
 
 // Global database instance
@@ -443,7 +687,7 @@ static void broadcast_to_room(const std::string& projectId, const std::string& m
     for (auto& s : targets) send_to_session(s, msg);
 }
 
-/* Broadcast la modification de la liste des projets aux clients connectés */
+/* Broadcast la modification de la liste des projets aux clients connectés */                                           //pas utilisee
 static void broadcast_to_all(const std::string& msg, ConnId exceptId = 0) {
     std::vector<std::shared_ptr<Session>> targets;
     {
@@ -638,9 +882,8 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // LIST PROJECTS
                 // ----------------------------------------------------------------
                 if (type == "req.project.list") {
-                    auto projectList = g_db->get_project_list();
-                    broadcast_to_all(make_message("res.project.list_ok", json{ {"projectList", projectList} }, reqId));        //Connid a mettre apres(pas obligatoire pr l'instant)
-
+                    auto projectList = g_db->get_project_list_for_user(session->userId);
+                    send_to_session(session, make_message("res.project.list_ok", json{ {"projectList", projectList} }, reqId));
                     continue;
                 }
 
@@ -654,8 +897,20 @@ static void session_thread(std::shared_ptr<Session> session) {
                                   {"message","projectId manquant ou invalide"} }, reqId));
                         continue;
                     }
-                    int id = payload["projectId"].get<int>();
-                    bool ok = g_db->delete_project(id);
+
+                    int projectId = payload["projectId"].get<int>();
+                    if (projectId <= 0) {
+                        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId manquant ou invalide"}}, reqId));
+                        continue;
+                    }
+
+                    std::string role = g_db->get_user_role_in_project(projectId, session->userId);
+                    if (role != "owner") {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut supprimer ce projet"}}, reqId));
+                        continue;
+                    }
+
+                    bool ok = g_db->delete_project(projectId);
                     if (ok) {
                         send_to_session(session, make_message("res.project.deleted",
                             json{ {"success_state", true} }, reqId));
@@ -672,6 +927,19 @@ static void session_thread(std::shared_ptr<Session> session) {
                 if (type == "req.project.rename") {
                     std::string name = payload.value("name", "");
                     int projectId    = payload["projectId"].get<int>();
+
+                    if (projectId <= 0 || name.empty() || name.size() > 100) {
+                        send_to_session(session, make_message("err.invalid_payload",
+                        json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId ou name invalide"}}, reqId));
+                        continue;
+                    }
+
+                    std::string role = g_db->get_user_role_in_project(projectId, session->userId);
+                    if (role != "owner" && role != "editor") {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Permissions insuffisantes"}}, reqId));
+                        continue;
+                    }
+
                     bool ok = g_db->rename_project(projectId, name);
                     if (ok) {
                         send_to_session(session, make_message("res.project.renamed",
@@ -688,13 +956,17 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.project.join") {
                     if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
-                        send_to_session(session, make_message("err.invalid_payload",
-                            json{ {"code","ERR_INVALID_PAYLOAD"},
-                                  {"message","payload.projectId manquant"} }, reqId));
+                        send_to_session(session, make_message("err.invalid_payload", json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId manquant"} }, reqId));
                         continue;
                     }
 
-                    int projectIdInt      = payload["projectId"].get<int>();
+                    int projectIdInt = payload["projectId"].get<int>();
+                    std::string role = g_db->get_user_role_in_project(projectIdInt, session->userId);
+                    if (role.empty()) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas accès à ce projet"}}, reqId));
+                        continue;
+                    }
+
                     std::string projectId = std::to_string(projectIdInt);
 
                     {
@@ -707,11 +979,9 @@ static void session_thread(std::shared_ptr<Session> session) {
                     auto ps      = get_project_state(projectId);
                     auto history = g_db->load_events(projectId);
 
-                    // send_to_session(session, make_message("res.project.join_ok",        // Pas besoin d'autre chose que projectId pour le client pour l'instant
-                    //     json{ {"projectId", projectIdInt} }, reqId));
-
-                    send_to_session(session, make_message("res.project.joined",         //
+                    send_to_session(session, make_message("res.project.joined",         
                         json{ {"projectId",  projectId},
+                              {"role",       role},
                               {"currentSeq", ps->serverSeq},
                               {"eventCount", history.size()} }, reqId));
 
@@ -734,10 +1004,160 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
                 // ----------------------------------------------------------------
+                // UPDATE PROJECT MEMBER LIST
+                // ----------------------------------------------------------------
+                if(type == "req.project.members.list_ok") {
+                    int projectId = payload.value("projectId", 0);
+                    if (projectId <= 0) {
+                        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId invalide"}}, reqId));
+                        continue;
+                    }
+
+                    std::string role = g_db->get_user_role_in_project(projectId, session->userId);
+                    if (role != "owner") {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut voir cette liste"}}, reqId));
+                        continue;
+                    }
+
+                    auto members = g_db->get_project_members(projectId);
+
+                    send_to_session(session, make_message("res.project.members.list_ok", json{ {"projectId", projectId}, {"members", members}}, reqId));
+                    continue;
+                }
+
+
+                // ----------------------------------------------------------------
+                // CHANGE PROJECT MEMBER ROLE
+                // ----------------------------------------------------------------
+                if (type == "req.project.member.update_role") {
+                    int projectId     = payload.value("projectId", 0);
+                    int targetUserId  = payload.value("targetUserId", 0);
+                    std::string newRole = payload.value("role", "");
+
+                    if (projectId <= 0 || targetUserId <= 0 || !is_valid_project_role(newRole)) {
+                        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}, reqId));
+                        continue;
+                    }
+
+                    std::string requesterRole = g_db->get_user_role_in_project(projectId, session->userId);
+                    if (!can_manage_permissions(requesterRole)) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut modifier les rôles"}}, reqId));
+                        continue;
+                    }
+
+                    if (!g_db->user_has_access_to_project(projectId, targetUserId)) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable dans ce projet"}}, reqId));
+                        continue;
+                    }
+
+                    bool ok = false;
+
+                    if (newRole == "owner") {
+                        ok = g_db->transfer_project_ownership(projectId, session->userId, targetUserId);
+                    } 
+                    
+                    else {
+                        if (targetUserId == session->userId) {
+                            send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Le propriétaire ne peut pas se rétrograder lui-même ici"}}, reqId));
+                            continue;
+                        }
+                        ok = g_db->update_project_member_role(projectId, targetUserId, newRole);
+                    }
+
+                    if (!ok) {
+                        send_to_session(session, make_message("err.project", json{{"message","Impossible de modifier le rôle"}}, reqId));
+                        continue;
+                    }
+
+                    auto members = g_db->get_project_members(projectId);
+
+                    send_to_session(session, make_message("res.project.member.role_updated",
+                        json{
+                            {"projectId", projectId},
+                            {"targetUserId", targetUserId},
+                            {"role", newRole}
+                        }, reqId));
+
+                    broadcast_to_all(make_message("evt.project.members.updated",
+                        json{
+                            {"projectId", projectId},
+                            {"members", members}
+                        }));
+
+                    continue;
+                }
+
+
+                // ----------------------------------------------------------------
+                // DELETE MEMBER FROM PROJECT
+                // ----------------------------------------------------------------
+                if (type == "req.project.member.remove") {
+                    int projectId    = payload.value("projectId", 0);
+                    int targetUserId = payload.value("targetUserId", 0);
+
+                    if (projectId <= 0 || targetUserId <= 0) {
+                        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}, reqId));
+                        continue;
+                    }
+
+                    std::string requesterRole = g_db->get_user_role_in_project(projectId, session->userId);
+                    if (!can_manage_permissions(requesterRole)) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut retirer un membre"}}, reqId));
+                        continue;
+                    }
+
+                    if (targetUserId == session->userId) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Le propriétaire ne peut pas se supprimer lui-même"}}, reqId));
+                        continue;
+                    }
+
+                    std::string targetRole = g_db->get_user_role_in_project(projectId, targetUserId);
+                    if (targetRole.empty()) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable"}}, reqId));
+                        continue;
+                    }
+
+                    if (targetRole == "owner" && g_db->count_project_owners(projectId) <= 1) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Impossible de supprimer le dernier propriétaire"}}, reqId));
+                        continue;
+                    }
+
+                    bool ok = g_db->remove_project_member(projectId, targetUserId);
+                    if (!ok) {
+                        send_to_session(session, make_message("err.project", json{{"message","Impossible de supprimer ce membre"}}, reqId));
+                        continue;
+                    }
+
+                    auto members = g_db->get_project_members(projectId);
+
+                    send_to_session(session, make_message("res.project.member.removed",
+                        json{
+                            {"projectId", projectId},
+                            {"targetUserId", targetUserId}
+                        }, reqId));
+
+                    broadcast_to_all(make_message("evt.project.members.updated",
+                        json{
+                            {"projectId", projectId},
+                            {"members", members}
+                        }));
+
+                    continue;
+                }
+
+
+
+                // ----------------------------------------------------------------
                 // CREATE LAYER  <-- NOUVEAU HANDLER
                 // ----------------------------------------------------------------
                 if (type == "req.layer.create") {
                     std::string projectId;
+                    std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    if (!can_edit_project_content(projectRole)) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+                        continue;
+                    }
+
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
                         projectId = session->currentProjectId;
@@ -795,6 +1215,11 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.pixel.brush.stroke") {
                     std::string projectId;
+                    std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    if (!can_edit_project_content(projectRole)) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+                        continue;
+                    }
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
                         projectId = session->currentProjectId;
@@ -840,6 +1265,12 @@ static void session_thread(std::shared_ptr<Session> session) {
                 
                 if (type == "req.object.sprite.place") {
                     std::string projectId;
+                    std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    if (!can_edit_project_content(projectRole)) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+                        continue;
+                    }
+
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
                         projectId = session->currentProjectId;
@@ -894,6 +1325,12 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.object.selection.move") {
                     std::string projectId;
+                    std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    if (!can_edit_project_content(projectRole)) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+                        continue;
+                    }
+                    
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
                         projectId = session->currentProjectId;

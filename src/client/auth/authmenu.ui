@@ -14,8 +14,7 @@
    </rect>
   </property>
   <property name="font">
-   <font>
-   </font>
+   <font/>
   </property>
   <property name="windowTitle">
    <string>AuthMenu</string>
@@ -40,7 +39,7 @@
    <widget class="QLineEdit" name="password">
     <property name="geometry">
      <rect>
-      <x>190</x>
+      <x>180</x>
       <y>280</y>
       <width>191</width>
       <height>28</height>
@@ -56,8 +55,8 @@
    <widget class="QLineEdit" name="pseudo">
     <property name="geometry">
      <rect>
-      <x>190</x>
-      <y>220</y>
+      <x>180</x>
+      <y>190</y>
       <width>191</width>
       <height>28</height>
      </rect>
@@ -79,7 +78,6 @@
      <font>
       <family>Onyx</family>
       <pointsize>30</pointsize>
-      
      </font>
     </property>
     <property name="text">
@@ -90,8 +88,8 @@
    <widget class="QLabel" name="label_condition">
     <property name="geometry">
      <rect>
-      <x>190</x>
-      <y>250</y>
+      <x>180</x>
+      <y>220</y>
       <width>331</width>
       <height>20</height>
      </rect>
@@ -207,6 +205,15 @@
          </color>
         </brush>
        </colorrole>
+       <colorrole role="Link">
+        <brush brushstyle="SolidPattern">
+         <color alpha="255">
+          <red>255</red>
+          <green>255</green>
+          <blue>255</blue>
+         </color>
+        </brush>
+       </colorrole>
        <colorrole role="AlternateBase">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
@@ -240,15 +247,6 @@
           <red>0</red>
           <green>0</green>
           <blue>0</blue>
-         </color>
-        </brush>
-       </colorrole>
-       <colorrole role="Link">
-        <brush brushstyle="SolidPattern">
-         <color alpha="255">
-          <red>255</red>
-          <green>255</green>
-          <blue>255</blue>
          </color>
         </brush>
        </colorrole>
@@ -362,6 +360,15 @@
          </color>
         </brush>
        </colorrole>
+       <colorrole role="Link">
+        <brush brushstyle="SolidPattern">
+         <color alpha="255">
+          <red>255</red>
+          <green>255</green>
+          <blue>255</blue>
+         </color>
+        </brush>
+       </colorrole>
        <colorrole role="AlternateBase">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
@@ -395,15 +402,6 @@
           <red>0</red>
           <green>0</green>
           <blue>0</blue>
-         </color>
-        </brush>
-       </colorrole>
-       <colorrole role="Link">
-        <brush brushstyle="SolidPattern">
-         <color alpha="255">
-          <red>255</red>
-          <green>255</green>
-          <blue>255</blue>
          </color>
         </brush>
        </colorrole>
@@ -517,6 +515,15 @@
          </color>
         </brush>
        </colorrole>
+       <colorrole role="Link">
+        <brush brushstyle="SolidPattern">
+         <color alpha="255">
+          <red>255</red>
+          <green>76</green>
+          <blue>76</blue>
+         </color>
+        </brush>
+       </colorrole>
        <colorrole role="AlternateBase">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
@@ -553,15 +560,6 @@
          </color>
         </brush>
        </colorrole>
-       <colorrole role="Link">
-        <brush brushstyle="SolidPattern">
-         <color alpha="255">
-          <red>255</red>
-          <green>76</green>
-          <blue>76</blue>
-         </color>
-        </brush>
-       </colorrole>
       </disabled>
      </palette>
     </property>
@@ -576,7 +574,7 @@
     <property name="geometry">
      <rect>
       <x>190</x>
-      <y>310</y>
+      <y>320</y>
       <width>271</width>
       <height>20</height>
      </rect>
@@ -692,6 +690,15 @@
          </color>
         </brush>
        </colorrole>
+       <colorrole role="Link">
+        <brush brushstyle="SolidPattern">
+         <color alpha="255">
+          <red>255</red>
+          <green>255</green>
+          <blue>255</blue>
+         </color>
+        </brush>
+       </colorrole>
        <colorrole role="AlternateBase">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
@@ -725,15 +732,6 @@
           <red>0</red>
           <green>0</green>
           <blue>0</blue>
-         </color>
-        </brush>
-       </colorrole>
-       <colorrole role="Link">
-        <brush brushstyle="SolidPattern">
-         <color alpha="255">
-          <red>255</red>
-          <green>255</green>
-          <blue>255</blue>
          </color>
         </brush>
        </colorrole>
@@ -847,6 +845,15 @@
          </color>
         </brush>
        </colorrole>
+       <colorrole role="Link">
+        <brush brushstyle="SolidPattern">
+         <color alpha="255">
+          <red>255</red>
+          <green>255</green>
+          <blue>255</blue>
+         </color>
+        </brush>
+       </colorrole>
        <colorrole role="AlternateBase">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
@@ -880,15 +887,6 @@
           <red>0</red>
           <green>0</green>
           <blue>0</blue>
-         </color>
-        </brush>
-       </colorrole>
-       <colorrole role="Link">
-        <brush brushstyle="SolidPattern">
-         <color alpha="255">
-          <red>255</red>
-          <green>255</green>
-          <blue>255</blue>
          </color>
         </brush>
        </colorrole>
@@ -1002,6 +1000,15 @@
          </color>
         </brush>
        </colorrole>
+       <colorrole role="Link">
+        <brush brushstyle="SolidPattern">
+         <color alpha="255">
+          <red>255</red>
+          <green>76</green>
+          <blue>76</blue>
+         </color>
+        </brush>
+       </colorrole>
        <colorrole role="AlternateBase">
         <brush brushstyle="SolidPattern">
          <color alpha="255">
@@ -1038,15 +1045,6 @@
          </color>
         </brush>
        </colorrole>
-       <colorrole role="Link">
-        <brush brushstyle="SolidPattern">
-         <color alpha="255">
-          <red>255</red>
-          <green>76</green>
-          <blue>76</blue>
-         </color>
-        </brush>
-       </colorrole>
       </disabled>
      </palette>
     </property>
@@ -1077,7 +1075,7 @@
      <x>0</x>
      <y>0</y>
      <width>800</width>
-     <height>25</height>
+     <height>23</height>
     </rect>
    </property>
   </widget>

@@ -17,8 +17,8 @@
    <widget class="QPushButton" name="btn_pcreate">
     <property name="geometry">
      <rect>
-      <x>10</x>
-      <y>300</y>
+      <x>390</x>
+      <y>40</y>
       <width>121</width>
       <height>26</height>
      </rect>
@@ -40,8 +40,8 @@
    <widget class="QPushButton" name="btn_pdelete">
     <property name="geometry">
      <rect>
-      <x>140</x>
-      <y>300</y>
+      <x>390</x>
+      <y>100</y>
       <width>121</width>
       <height>26</height>
      </rect>
@@ -53,8 +53,8 @@
    <widget class="QPushButton" name="btn_renameProject">
     <property name="geometry">
      <rect>
-      <x>10</x>
-      <y>340</y>
+      <x>390</x>
+      <y>170</y>
       <width>121</width>
       <height>26</height>
      </rect>
@@ -66,8 +66,8 @@
    <widget class="QPushButton" name="btn_share">
     <property name="geometry">
      <rect>
-      <x>140</x>
-      <y>340</y>
+      <x>390</x>
+      <y>250</y>
       <width>121</width>
       <height>26</height>
      </rect>
@@ -79,8 +79,8 @@
    <widget class="QPushButton" name="btn_manageMembers">
     <property name="geometry">
      <rect>
-      <x>60</x>
-      <y>390</y>
+      <x>610</x>
+      <y>140</y>
       <width>151</width>
       <height>31</height>
      </rect>

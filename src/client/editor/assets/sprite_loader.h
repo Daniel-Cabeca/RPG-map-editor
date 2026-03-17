@@ -7,11 +7,13 @@
 #include <QString>
 #include <filesystem>
 
+class QWidget;
+
 class sprite_loader
 {
 public:
     sprite_loader();
-    void addSprite();
+    bool addSprite(QWidget* parent = nullptr);
 
     const QImage select_sprite(int new_sprite_id);
     void clear_selection();
@@ -28,8 +30,8 @@ private:
     int selected_index = -1;
 
     std::vector<std::string> retrieve_from_path(const std::string& path) const;
-    void load_from_path(const std::string& path);
-    void copyTo(const QString &source, const QString &destination);
+    bool load_from_path(const QString& path);
+    QString copyTo(const QString& source, const QString& destinationFolder);
 
     float espacement_objets = 1.0f;
 };

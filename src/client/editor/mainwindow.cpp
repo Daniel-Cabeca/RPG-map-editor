@@ -59,8 +59,9 @@ MainWindow::MainWindow(QWidget *parent)
         this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
     });
     connect(m_spriteSelector, &sprite_window::addSpriteRequested, this, [this]() {
-        this->sprites.addSprite();
-        this->reloadSpriteWindow();
+        if (this->sprites.addSprite(this->m_spriteSelector)) {
+            this->reloadSpriteWindow();
+        }
     });
     setAcceptDrops(true); // Allow the window to receive drops
 

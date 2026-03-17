@@ -67,6 +67,9 @@ MainWindow::MainWindow(QWidget *parent)
         ui->btn_gomme,
         ui->btn_couleur,
         ui->sliderTaille,
+        ui->sliderOpacite,
+        ui->opacityTitleLabel,
+        ui->opacityLabel,
         ui->menubar,
         ui->statusbar,
         ui->sprites,
@@ -132,6 +135,10 @@ MainWindow::MainWindow(QWidget *parent)
             update_curseur();
         }
     });
+    connect(ui->sliderOpacite, &QSlider::valueChanged, this, [this](int v){
+        ui->opacityLabel->setText(QString::number(v) + " %");
+        changer_opacite(v);
+    });
 
     connect(ui->btn_couleur, &QPushButton::clicked, this, &MainWindow::changer_couleur);
 
@@ -147,6 +154,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_timerReseau, &QTimer::timeout, this, &MainWindow::envoyerTraitEnCours);
 
     updateModeButtons();
+    updateBrushOpacityControls();
     updateLayerDisplay();
 }
 
@@ -165,21 +173,42 @@ void MainWindow::updateTopToolbarLayout()
     if (ui->horizontalLayout) {
         ui->horizontalLayout->setContentsMargins(0, 0, 0, 0);
         ui->horizontalLayout->setSpacing(8);
-        const int sliderIndex = ui->horizontalLayout->indexOf(ui->sliderTaille);
-        if (sliderIndex >= 0) {
-            ui->horizontalLayout->setStretch(sliderIndex, 1);
+        const int sizeSliderIndex = ui->horizontalLayout->indexOf(ui->sliderTaille);
+        if (sizeSliderIndex >= 0) {
+            ui->horizontalLayout->setStretch(sizeSliderIndex, 1);
+        }
+        const int opacitySliderIndex = ui->horizontalLayout->indexOf(ui->sliderOpacite);
+        if (opacitySliderIndex >= 0) {
+            ui->horizontalLayout->setStretch(opacitySliderIndex, 1);
         }
     }
 
     if (ui->sliderTaille) {
-        ui->sliderTaille->setMinimumWidth(150);
+        ui->sliderTaille->setMinimumWidth(115);
         ui->sliderTaille->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     }
 
     if (ui->sizeLabel) {
-        ui->sizeLabel->setMinimumWidth(48);
+        ui->sizeLabel->setMinimumWidth(46);
         ui->sizeLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         ui->sizeLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    }
+
+    if (ui->opacityTitleLabel) {
+        ui->opacityTitleLabel->setMinimumWidth(58);
+        ui->opacityTitleLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        ui->opacityTitleLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    }
+
+    if (ui->sliderOpacite) {
+        ui->sliderOpacite->setMinimumWidth(115);
+        ui->sliderOpacite->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+
+    if (ui->opacityLabel) {
+        ui->opacityLabel->setMinimumWidth(50);
+        ui->opacityLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        ui->opacityLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     }
 
     const int availableWidth = central->width() - leftMargin - rightMargin;
@@ -197,6 +226,33 @@ void MainWindow::updateTopToolbarLayout()
     if (ui->slider_espacement) {
         ui->slider_espacement->setGeometry(rightX, topMargin + 28, rightColumnWidth, 18);
     }
+}
+
+void MainWindow::updateBrushOpacityControls()
+{
+    const bool brushMode = (m_interactionMode == InteractionMode::Brush && m_selectedSpritePlacementIndex < 0);
+    outilbrosse* brosse = dynamic_cast<outilbrosse*>(toolManager.getActiveTool());
+    const bool enabled = (brushMode && brosse != nullptr);
+
+    if (ui->opacityTitleLabel) {
+        ui->opacityTitleLabel->setEnabled(enabled);
+    }
+    if (ui->sliderOpacite) {
+        ui->sliderOpacite->setEnabled(enabled);
+    }
+    if (ui->opacityLabel) {
+        ui->opacityLabel->setEnabled(enabled);
+    }
+
+    if (!brosse || !ui->sliderOpacite || !ui->opacityLabel) {
+        return;
+    }
+
+    const int opacityPercent = qBound(0, qRound(brosse->getOpacity() * 100.0f), 100);
+    const bool wasBlocked = ui->sliderOpacite->blockSignals(true);
+    ui->sliderOpacite->setValue(opacityPercent);
+    ui->sliderOpacite->blockSignals(wasBlocked);
+    ui->opacityLabel->setText(QString::number(opacityPercent) + " %");
 }
 
 void MainWindow::setupModeButtons()
@@ -254,6 +310,7 @@ void MainWindow::setInteractionMode(InteractionMode mode)
 {
     m_interactionMode = mode;
     updateModeButtons();
+    updateBrushOpacityControls();
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
@@ -969,6 +1026,9 @@ void MainWindow::choix_brosse() {
     setInteractionMode(InteractionMode::Brush);
     int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
     ui->sliderTaille->setValue(tailleActuelle);
+    if (auto* brosse = dynamic_cast<outilbrosse*>(toolManager.getActiveTool())) {
+        ui->sliderOpacite->setValue(qBound(0, qRound(brosse->getOpacity() * 100.0f), 100));
+    }
     update_curseur();
 }
 
@@ -1012,8 +1072,10 @@ void MainWindow::choix_decalage_objets()
 void MainWindow::changer_couleur() {
     outil* currentTool = toolManager.getActiveTool();
     if (outilbrosse* brosse = dynamic_cast<outilbrosse*>(currentTool)) {
-        QColor nouvelle = QColorDialog::getColor(brosse->getCouleur(), this);
+        QColor couleurActuelle = brosse->getCouleur();
+        QColor nouvelle = QColorDialog::getColor(couleurActuelle, this);
         if (nouvelle.isValid()) {
+            nouvelle.setAlphaF(couleurActuelle.alphaF());
             brosse->setCouleur(nouvelle);
         }
     }
@@ -1023,6 +1085,13 @@ void MainWindow::changer_taille(int valeur) {
     outil* currentTool = toolManager.getActiveTool();
     if (currentTool) {
         currentTool->setTailleCurseur(static_cast<float>(valeur));
+    }
+}
+
+void MainWindow::changer_opacite(int valeur) {
+    outil* currentTool = toolManager.getActiveTool();
+    if (outilbrosse* brosse = dynamic_cast<outilbrosse*>(currentTool)) {
+        brosse->setOpacity(static_cast<float>(qBound(0, valeur, 100)) / 100.0f);
     }
 }
 

@@ -15,6 +15,9 @@ class outilbrosse : public outil {
         QColor getCouleur() const { return couleur; }
         void setCouleur(const QColor &newCouleur);
 
+        float getOpacity() const { return couleur.alphaF(); }
+        void setOpacity(float newOpacity);
+
         float getTailleCurseur() const override { return taille_curseur; }
         void setTailleCurseur(float newTailleCurseur) override;
 

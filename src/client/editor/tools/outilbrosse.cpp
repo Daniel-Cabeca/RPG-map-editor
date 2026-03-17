@@ -1,3 +1,4 @@
+#include <QtGlobal>
 #include "outilbrosse.h"
 
 outilbrosse::outilbrosse() : outil()
@@ -14,7 +15,15 @@ void outilbrosse::appliquer(const QPoint &point, Layer &currentLayer)
 
 void outilbrosse::setCouleur(const QColor &newCouleur)
 {
-    couleur = newCouleur;
+    QColor couleurPreservee = newCouleur;
+    couleurPreservee.setAlphaF(couleur.alphaF());
+    couleur = couleurPreservee;
+    updatePen();
+}
+
+void outilbrosse::setOpacity(float newOpacity)
+{
+    couleur.setAlphaF(qBound(0.0f, newOpacity, 1.0f));
     updatePen();
 }
 

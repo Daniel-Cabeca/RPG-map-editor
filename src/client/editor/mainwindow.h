@@ -124,6 +124,7 @@ private:
     void updateModeButtons();
     void setInteractionMode(InteractionMode mode);
     void updateTopToolbarLayout();
+    void updateBrushOpacityControls();
     QRect selectionRectFromPoints(const QPoint& a, const QPoint& b) const;
     QPoint screenToClampedWorldInMap(const QPoint& screenPos) const;
     ObjectLayer* selectedObjectLayer();
@@ -172,6 +173,7 @@ private slots:
     void choix_selection_objets();
     void choix_decalage_objets();
     void changer_taille(int valeur);
+    void changer_opacite(int valeur);
     void changer_couleur();
 
     // ===== CALQUES =====

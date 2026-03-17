@@ -105,6 +105,11 @@ const QImage sprite_loader::select_sprite(int new_sprite_id)
     return get_selectedSprite();
 }
 
+void sprite_loader::clear_selection()
+{
+    selected_index = -1;
+}
+
 const QImage sprite_loader::get_selectedSprite() const
 {
     if (sprites_loaded.isEmpty()) {
@@ -115,7 +120,7 @@ const QImage sprite_loader::get_selectedSprite() const
         return sprites_loaded[selected_index];
     }
 
-    return sprites_loaded.front();
+    return QImage();
 }
 
 QImage sprite_loader::getSprite(int index) const

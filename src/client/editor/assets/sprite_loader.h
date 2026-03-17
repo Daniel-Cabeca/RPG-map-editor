@@ -14,6 +14,7 @@ public:
     void addSprite();
 
     const QImage select_sprite(int new_sprite_id);
+    void clear_selection();
     const QImage get_selectedSprite() const;
     QImage getSprite(int index) const;
     const QVector<QImage>& getSprites() const;

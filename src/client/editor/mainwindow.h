@@ -103,6 +103,7 @@ private:
     QPoint clampWorldToMap(const QPoint& worldPos) const;
     QPoint defaultSpriteDropWorldPos() const;
     ObjectLayer* ensureActiveObjectLayer();
+    PixelLayer* ensureActivePixelLayer();
     bool placeSpriteOnMap(int spriteIndex, const QPoint& worldPos);
     void sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth);
     void receiveSpritePlacement(const QVariantMap& rawPayload);

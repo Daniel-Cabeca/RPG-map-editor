@@ -216,6 +216,25 @@ ObjectLayer* MainWindow::ensureActiveObjectLayer()
     return objectLayer;
 }
 
+PixelLayer* MainWindow::ensureActivePixelLayer()
+{
+    if (auto* pixelLayer = dynamic_cast<PixelLayer*>(layer_manager.getActiveLayer())) {
+        return pixelLayer;
+    }
+
+    for (Layer* layer : layer_manager.getLayers()) {
+        if (auto* pixelLayer = dynamic_cast<PixelLayer*>(layer)) {
+            layer_manager.setActiveLayer(pixelLayer->getId());
+            return pixelLayer;
+        }
+    }
+
+    PixelLayer* pixelLayer = layer_manager.createPixelLayer("", getMapWidth(), getMapHeight());
+    updateLayerDisplay();
+    sendMsgLayer("create", pixelLayer->getId(), pixelLayer->getName(), LayerType::Pixel);
+    return pixelLayer;
+}
+
 bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
 {
     sprites.select_sprite(spriteIndex);
@@ -500,6 +519,11 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 }
 
 void MainWindow::choix_brosse() {
+    m_selectedSpritePlacementIndex = -1;
+    sprites.clear_selection();
+    ensureActivePixelLayer();
+    updateLayerDisplay();
+
     toolManager.setActiveTool(toolManager.getTools()[0]);
     int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
     ui->sliderTaille->setValue(tailleActuelle);
@@ -507,6 +531,11 @@ void MainWindow::choix_brosse() {
 }
 
 void MainWindow::choix_gomme() {
+    m_selectedSpritePlacementIndex = -1;
+    sprites.clear_selection();
+    ensureActivePixelLayer();
+    updateLayerDisplay();
+
     toolManager.setActiveTool(toolManager.getTools()[1]);
     int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
     ui->sliderTaille->setValue(tailleActuelle);

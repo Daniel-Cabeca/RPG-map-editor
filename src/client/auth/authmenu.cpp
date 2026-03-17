@@ -12,34 +12,7 @@ AuthMenu::AuthMenu(QWidget *parent)
     , ui(new Ui::AuthMenu)
 {
     ui->setupUi(this);
-    ui->centralwidget->setStyleSheet(R"(
-    QWidget#centralwidget {
-        background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:1,
-                                          stop:0 #bdc3c7, stop:1 #ffffff);
-    }
-    QLabel {
-        color: #2c3e50;
-    }
-    QPushButton {
-        color: #2c3e50;
-        border-radius: 8px;
-        padding: 8px;
-    }
-    QPushButton:hover {
-        background-color: #2c3e50;
-        color: white;
-    }
-    QLineEdit {
-        color: #2c3e50;
-        selection-background-color: #3498db;
-
-    }
-    QLineEdit:focus {
-        color: white;
-        background-color: #34495e;
-        border: 2px solid #3498db;
-    }
-)");
+    
     connect(&m_webSocket, &QWebSocket::connected, this, &AuthMenu::onConnected);
     connect(&m_webSocket, &QWebSocket::textMessageReceived, this, &AuthMenu::onTextMessageReceived);
 

@@ -72,6 +72,8 @@ void sprite_loader::addSprite()
     find_files.setWindowTitle("Choisissez le(s) sprite(s) à ajouter");
     find_files.setFileMode(QFileDialog::ExistingFiles);
     find_files.setNameFilter("Images PNG (*.png)");
+    find_files.setOption(QFileDialog::DontUseNativeDialog, false);
+    find_files.setStyleSheet("");
 
     const QString assetsDir = resolve_assets_dir();
     if (!assetsDir.isEmpty()) {

@@ -16,6 +16,7 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets WebSockets)
 
 set(PROJECT_SOURCES
         main.cpp
+        resources.qrc
 
     auth/authmenu.cpp
     auth/authmenu.h
@@ -30,7 +31,6 @@ set(PROJECT_SOURCES
     projects/permission_management.hpp
     projects/project_member.cpp
     projects/project_member.hpp
-
 
     editor/mainwindow.cpp
     editor/mainwindow.h
@@ -47,8 +47,6 @@ set(PROJECT_SOURCES
     editor/layers/layermanager.cpp
     editor/layers/layermanager.h
 
-
-
     editor/tools/outil.cpp
     editor/tools/outil.h
     editor/tools/outilbrosse.cpp
@@ -60,7 +58,7 @@ set(PROJECT_SOURCES
 
     editor/assets/sprite_loader.cpp
     editor/assets/sprite_loader.h
-    )
+)
 
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)

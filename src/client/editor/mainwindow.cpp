@@ -1258,31 +1258,59 @@ void MainWindow::onTextMessageReceived(const QString &message) {
             update();
         }
     }
+    // Layer supprimé
+    else if (type == "layer.delete" || type == "evt.layer.deleted") {
+        int layerId = payload["layerId"].toString().toInt();
+
+        if (layer_manager.getLayer(layerId)) {
+            if (layerId == m_selectedObjectLayerId) {
+                clearObjectSelection();
+            }
+            layer_manager.removeLayer(layerId);
+            updateLayerDisplay();
+            update();
+        }
+    }
 }
 
 //====================================================
-
-// ENVOI AU SERVEUR : Création d'un layer
+// ENVOI AU SERVEUR : Création ou suppression d'un layer
+//====================================================
 void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString& layerName, LayerType layerType)
 {
-    if (!m_ws || !m_ws->isValid() || action != "create") {
+    if (!m_ws || !m_ws->isValid()) {
         return;
     }
 
-    QJsonObject layerPayload;
-    layerPayload["layerId"] = QString::number(layerId);
-    layerPayload["name"] = layerName;
-    layerPayload["layerType"] = layerTypeToString(layerType);
+    if (action == "create") {
+        QJsonObject layerPayload;
+        layerPayload["layerId"]   = QString::number(layerId);
+        layerPayload["name"]      = layerName;
+        layerPayload["layerType"] = layerTypeToString(layerType);
 
-    QJsonObject fullMessage;
-    fullMessage["type"] = "req.layer.create";
-    fullMessage["payload"] = layerPayload;
+        QJsonObject fullMessage;
+        fullMessage["type"]    = "req.layer.create";
+        fullMessage["payload"] = layerPayload;
 
-    QJsonDocument doc(fullMessage);
-    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
+        QJsonDocument doc(fullMessage);
+        m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
 
-    qDebug() << "Layer create message sent: layerId=" << layerId
-             << "layerType=" << layerTypeToString(layerType);
+        qDebug() << "Layer create message sent: layerId=" << layerId
+                 << "layerType=" << layerTypeToString(layerType);
+
+    } else if (action == "delete") {
+        QJsonObject layerPayload;
+        layerPayload["layerId"] = QString::number(layerId);
+
+        QJsonObject fullMessage;
+        fullMessage["type"]    = "req.layer.delete";
+        fullMessage["payload"] = layerPayload;
+
+        QJsonDocument doc(fullMessage);
+        m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
+
+        qDebug() << "Layer delete message sent: layerId=" << layerId;
+    }
 }
 
 
@@ -1311,11 +1339,12 @@ void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
 
         updateLayerDisplay();
         update();
-    }
+    }  
+
     else if (action == "delete")
     {
-        if (layer_manager.getLayer(layerId)) {
-            qDebug() << "Layer" << layerId << "already exists !";
+        if (!layer_manager.getLayer(layerId)) {
+            qDebug() << "Layer" << layerId << "doesn't exist, nothing to delete.";
             return;
         }
 

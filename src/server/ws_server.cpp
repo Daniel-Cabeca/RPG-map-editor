@@ -1211,6 +1211,60 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
                 // ----------------------------------------------------------------
+                // DELETE LAYER
+                // ----------------------------------------------------------------
+                if (type == "req.layer.delete") 
+                {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+
+                    if (layerId.empty()) {
+                        send_to_session(session, make_message("err.layer",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","layerId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string   timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    g_db->save_event(projectId, layerId, "layer.delete", payload.dump(), seq, timestamp);
+
+                    // Notifier les autres clients du projet en temps réel
+                    broadcast_to_room(projectId, make_message("evt.layer.deleted",
+                        json{ {"projectId", projectId},
+                              {"layerId",   layerId},
+                              {"userId",    session->userId},
+                              {"username",  session->username} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.layer.deleted",
+                        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+
+                    std::cout << "Layer deleted (layerId=" << layerId
+                              << ") project=" << projectId << "\n";
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
                 // PIXEL BRUSH STROKE
                 // ----------------------------------------------------------------
                 if (type == "req.pixel.brush.stroke") {

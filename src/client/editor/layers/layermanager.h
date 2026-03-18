@@ -40,6 +40,11 @@ public:
     void setActiveLayer(int layerId);
     void toggleLayerVisibility(int layerId);
 
+    // Offset de rendu par layer
+    void setLayerOffset(int layerId, const QPoint& offset);
+    void moveLayerOffset(int layerId, const QPoint& delta);
+    void resetLayerOffset(int layerId);
+
     void removeLayer(int layerId);
 
 private:

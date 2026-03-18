@@ -206,3 +206,24 @@ void LayerManager::toggleLayerVisibility(int layerId)
     if (!layer) return;
     layer->toggleVisibility();
 }
+
+void LayerManager::setLayerOffset(int layerId, const QPoint& offset)
+{
+    Layer* layer = getLayer(layerId);
+    if (!layer) return;
+    layer->setOffset(offset);
+}
+
+void LayerManager::moveLayerOffset(int layerId, const QPoint& delta)
+{
+    Layer* layer = getLayer(layerId);
+    if (!layer) return;
+    layer->moveOffset(delta);
+}
+
+void LayerManager::resetLayerOffset(int layerId)
+{
+    Layer* layer = getLayer(layerId);
+    if (!layer) return;
+    layer->resetOffset();
+}

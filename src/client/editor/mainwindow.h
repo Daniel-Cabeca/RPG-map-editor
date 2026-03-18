@@ -202,6 +202,7 @@ private slots:
     void sendMsgLayer(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);
     void receiveMsgLayer(const QVariantMap& layerData);
 
+    void sendMsgMoveLayer(int layerId, int newIndex);
 
     // ===== Synchro =====
     void onTextMessageReceived(const QString &message);

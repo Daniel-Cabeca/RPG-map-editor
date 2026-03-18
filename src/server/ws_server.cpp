@@ -1327,6 +1327,68 @@ static void session_thread(std::shared_ptr<Session> session) {
                     continue;
                 }
 
+                //----------------------------------------------------------------
+                // MOVE LAYER
+                //----------------------------------------------------------------
+                if (type == "req.layer.move") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    int newIndex        = payload.value("newIndex", -1);
+
+                    if (layerId.empty()) {
+                        send_to_session(session, make_message("err.layer",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","layerId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    if (newIndex < 0) {
+                        send_to_session(session, make_message("err.layer",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","newIndex invalide"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string   timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    g_db->save_event(projectId, layerId, "layer.move", payload.dump(), seq, timestamp);
+
+                    broadcast_to_room(projectId, make_message("evt.layer.moved",
+                        json{ {"projectId", projectId},
+                              {"layerId",   layerId},
+                              {"newIndex",  newIndex},
+                              {"userId",    session->userId},
+                              {"username",  session->username} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.layer.moved",
+                        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+
+                    std::cout << "Layer moved (layerId=" << layerId
+                              << ", newIndex=" << newIndex
+                              << ") project=" << projectId << "\n";
+                    continue;
+                }
+
                 // ----------------------------------------------------------------
                 // PIXEL BRUSH STROKE
                 // ----------------------------------------------------------------

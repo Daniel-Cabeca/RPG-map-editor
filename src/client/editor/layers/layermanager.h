@@ -24,10 +24,16 @@ public:
     PixelLayer* createPixelLayerWithId(int id, QString name = "", int w = 1500, int h = 1500);
     ObjectLayer* createObjectLayerWithId(int id, sprite_loader* loader = nullptr, QString name = "", int w = 1500, int h = 1500);
 
+    // Priority
+    void priorityLayerUp(int layerId);
+    void priorityLayerDown(int layerId);
+    void moveLayerToIdx(int layerId, int idx);
+
     // Getters
-    Layer* getLayer(int layerId);
+    Layer* getLayer(int layerId) const { return layerMap.value(layerId, nullptr); }
     Layer* getActiveLayer() const { return activeLayer; }
     const QVector<Layer*>& getLayers() const { return layers; }
+    int getIdxLayer(int layerId) const { return layers.indexOf(getLayer(layerId)); }
 
     // Setters
     void setDefaultSpriteLoader(sprite_loader* loader);

@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QFontMetrics>
 #include <QHBoxLayout>
+#include <QCheckBox>
 #include <QSet>
 #include <QSizePolicy>
 #include <QUuid>
@@ -149,9 +150,8 @@ MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
     // ===== CONNEXIONS CALQUES =====
     connect(ui->btn_addLayer,    &QPushButton::clicked, this, &MainWindow::onAddLayer);
     connect(ui->btn_removeLayer, &QPushButton::clicked, this, &MainWindow::onRemoveLayer);
-
-    connect(ui->layerList, &QListWidget::itemClicked,  this, &MainWindow::onLayerClicked);
-    connect(ui->layerList, &QListWidget::itemChanged,  this, &MainWindow::onLayerVisibilityChanged);
+    connect(ui->layerList, &QListWidget::itemClicked, this, &MainWindow::onLayerClicked);
+    connect(ui->layerList, &QListWidget::itemChanged, this, &MainWindow::onLayerVisibilityChanged);
 
     m_timerReseau = new QTimer(this);
     m_timerReseau->setInterval(REFRESH_RATE);
@@ -1313,48 +1313,192 @@ void MainWindow::changer_opacite(int valeur) {
     }
 }
 
-// ===== CALQUES UI =====
+// ===== LAYERS UI =====
 
 void MainWindow::updateLayerDisplay()
 {
     ui->layerList->blockSignals(true);
     ui->layerList->clear();
 
-    Layer* activeLayer    = layer_manager.getActiveLayer();
-    const auto& layers     = layer_manager.getLayers();
+    Layer* activeLayer      = layer_manager.getActiveLayer();
+    const auto& layers      = layer_manager.getLayers();
+    const int   totalLayers = layers.size();
 
-    for (int i = layers.size() - 1; i >= 0; --i) {
+    // ── Styles ──────────────────────────────────────────────────────
+    static const QString rowStyleNormal = QStringLiteral(
+        "QWidget#layerRow {"
+        "  background-color: #3a3d42;"
+        "  border-bottom: 1px solid #1e2022;"
+        "}"
+        "QWidget#layerRow:hover {"
+        "  background-color: #4a7fa5;"
+        "}"
+    );
+    static const QString rowStyleActive = QStringLiteral(
+        "QWidget#layerRow {"
+        "  background-color: #2e6b44;"
+        "  border-bottom: 1px solid #1e2022;"
+        "}"
+    );
+
+    static const QString checkStyle = QStringLiteral(
+        "QCheckBox { spacing:0px; background:transparent; }"
+        "QCheckBox::indicator {"
+        "  width:13px; height:13px;"
+        "  border-radius:3px;"
+        "  border:1px solid #666;"
+        "  background:#2b2d31;"
+        "}"
+        "QCheckBox::indicator:checked {"
+        "  background:#4aa3e8;"
+        "  border:1px solid #4aa3e8;"
+        "}"
+        "QCheckBox::indicator:hover { border:1px solid #88bbdd; }"
+    );
+
+    // Conteneur des deux boutons : contour noir mat autour du groupe
+    static const QString arrowContainerStyle = QStringLiteral(
+        "QWidget#arrowContainer {"
+        "  background-color: #1a1c1e;"      // noir mat
+        "  border: 1px solid #111315;"
+        "  border-radius: 3px;"
+        "}"
+    );
+    // Bouton ▲ : fond bleu, séparation basse = ligne noire mate
+    static const QString btnUpStyle = QStringLiteral(
+        "QPushButton {"
+        "  background-color: #3d6a96;"
+        "  color: #dce8f5;"
+        "  border: none;"
+        "  border-bottom: 1px solid #111315;"  // séparation entre ▲ et ▼
+        "  border-radius: 0px;"
+        "  font-size: 9px; font-weight: bold;"
+        "  padding: 0px;"
+        "}"
+        "QPushButton:hover   { background-color: #5288b8; }"
+        "QPushButton:pressed { background-color: #2a4f72; }"
+        "QPushButton:disabled{ background-color: #252830; color: #485060; }"
+    );
+    // Bouton ▼ : même style sans border-bottom
+    static const QString btnDownStyle = QStringLiteral(
+        "QPushButton {"
+        "  background-color: #3d6a96;"
+        "  color: #dce8f5;"
+        "  border: none;"
+        "  border-radius: 0px;"
+        "  font-size: 9px; font-weight: bold;"
+        "  padding: 0px;"
+        "}"
+        "QPushButton:hover   { background-color: #5288b8; }"
+        "QPushButton:pressed { background-color: #2a4f72; }"
+        "QPushButton:disabled{ background-color: #252830; color: #485060; }"
+    );
+
+    static const QString nameLabelStyle = QStringLiteral(
+        "QLabel { color:#cdd1d8; font-size:12px; background:transparent; border:none; }"
+    );
+    static const QString nameLabelActiveStyle = QStringLiteral(
+        "QLabel { color:#ffffff; font-size:12px; font-weight:bold;"
+        "  background:transparent; border:none; }"
+    );
+
+    // ── Items ────────────────────────────────────────────────────────
+    for (int i = totalLayers - 1; i >= 0; --i) {
         Layer* layer = layers[i];
         if (!layer) continue;
 
+        const bool isActive = (layer == activeLayer);
+        const int  layerId  = layer->getId();
+
         QListWidgetItem* item = new QListWidgetItem();
-        item->setData(Qt::UserRole, layer->getId());
-
-        QString itemText = (layer->isVisible() ? "\U0001F441\uFE0F " : "\U0001F6AB ") + layer->getName();
-        item->setText(itemText);
-
-        ui->layerList->addItem(item);
-
+        item->setData(Qt::UserRole, layerId);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(layer->isVisible() ? Qt::Checked : Qt::Unchecked);
+        ui->layerList->addItem(item);
 
-        if (layer == activeLayer) {
-            item->setBackground(QColor(52, 152, 219));
-            item->setForeground(QColor(255, 255, 255));
-            ui->layerList->setCurrentItem(item);
-        } else {
-            item->setBackground(QColor(140, 140, 140));
-            item->setForeground(QColor(230, 220, 220));
-        }
-    }
+        // ── Row widget ───────────────────────────────────────────────
+        QWidget* row = new QWidget();
+        row->setObjectName("layerRow");
+        row->setAttribute(Qt::WA_StyledBackground, true);
+        row->setStyleSheet(isActive ? rowStyleActive : rowStyleNormal);
 
-    if (activeLayer) {
-        ui->layerInfoLabel->setText(
-            QString("\U0001F4CD Calque actif:\n%1\n\nID: %2\nVisible: %3")
-                .arg(activeLayer->getName())
-                .arg(activeLayer->getId())
-                .arg(activeLayer->isVisible() ? "Oui" : "Non")
-        );
+        QHBoxLayout* hbox = new QHBoxLayout(row);
+        hbox->setContentsMargins(6, 3, 4, 3);
+        hbox->setSpacing(6);
+
+        // Checkbox visibilité
+        QCheckBox* chkVisible = new QCheckBox(row);
+        chkVisible->setChecked(layer->isVisible());
+        chkVisible->setStyleSheet(checkStyle);
+        chkVisible->setCursor(Qt::ArrowCursor);
+        chkVisible->setToolTip("Visibilité");
+        chkVisible->setFixedSize(15, 15);
+
+        // Nom du calque
+        QLabel* nameLabel = new QLabel(layer->getName(), row);
+        nameLabel->setStyleSheet(isActive ? nameLabelActiveStyle : nameLabelStyle);
+        nameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        nameLabel->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
+
+        // Conteneur noir mat des boutons ▲▼
+        QWidget* arrowContainer = new QWidget(row);
+        arrowContainer->setObjectName("arrowContainer");
+        arrowContainer->setAttribute(Qt::WA_StyledBackground, true);
+        arrowContainer->setStyleSheet(arrowContainerStyle);
+        arrowContainer->setFixedSize(28, 30);
+
+        QVBoxLayout* vbox = new QVBoxLayout(arrowContainer);
+        vbox->setContentsMargins(1, 1, 1, 1);
+        vbox->setSpacing(0);
+
+        QPushButton* btnUp   = new QPushButton("▲", arrowContainer);
+        QPushButton* btnDown = new QPushButton("▼", arrowContainer);
+        btnUp->setFixedSize(26, 14);
+        btnDown->setFixedSize(26, 14);
+        btnUp->setStyleSheet(btnUpStyle);
+        btnDown->setStyleSheet(btnDownStyle);
+        btnUp->setCursor(Qt::ArrowCursor);
+        btnDown->setCursor(Qt::ArrowCursor);
+        btnUp->setToolTip("Monter le calque");
+        btnDown->setToolTip("Descendre le calque");
+        btnUp->setEnabled(i < totalLayers - 1);
+        btnDown->setEnabled(i > 0);
+
+        vbox->addWidget(btnUp);
+        vbox->addWidget(btnDown);
+
+        hbox->addWidget(chkVisible);
+        hbox->addWidget(nameLabel);
+        hbox->addWidget(arrowContainer);
+
+        item->setSizeHint(QSize(0, 34));
+        ui->layerList->setItemWidget(item, row);
+
+        if (isActive) ui->layerList->setCurrentItem(item);
+
+        // ── Connexions ───────────────────────────────────────────────
+        connect(chkVisible, &QCheckBox::toggled, this, [this, layerId](bool checked) {
+            Layer* l = layer_manager.getLayer(layerId);
+            if (l && l->isVisible() != checked) {
+                layer_manager.toggleLayerVisibility(layerId);
+                updateLayerDisplay();
+                update();
+            }
+        });
+
+        connect(btnUp, &QPushButton::clicked, this, [this, layerId]() {
+            layer_manager.priorityLayerUp(layerId);
+            sendMsgMoveLayer(layerId, layer_manager.getIdxLayer(layerId));
+            updateLayerDisplay();
+            update();
+        });
+
+        connect(btnDown, &QPushButton::clicked, this, [this, layerId]() {
+            layer_manager.priorityLayerDown(layerId);
+            sendMsgMoveLayer(layerId, layer_manager.getIdxLayer(layerId));
+            updateLayerDisplay();
+            update();
+        });
     }
 
     ui->layerList->blockSignals(false);
@@ -1416,7 +1560,6 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
     updateLayerDisplay();
     update();
 }
-
 // ===== RESEAU — ENVOI =====
 void MainWindow::sendPoints(const QVector<QPoint>& points) {
     if (!m_ws || !m_ws->isValid()) return;
@@ -1641,6 +1784,23 @@ void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString&
     }
 }
 
+void MainWindow::sendMsgMoveLayer(int layerId, int newIndex)
+{
+    if (!m_ws || !m_ws->isValid()) return;
+
+    QJsonObject layerPayload;
+    layerPayload["layerId"]  = QString::number(layerId);
+    layerPayload["newIndex"] = newIndex;
+
+    QJsonObject fullMessage;
+    fullMessage["type"]    = "req.layer.move";
+    fullMessage["payload"] = layerPayload;
+
+    QJsonDocument doc(fullMessage);
+    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
+
+    qDebug() << "Layer move message sent: layerId=" << layerId << "newIndex=" << newIndex;
+}
 
 //RÉCEPTION MSG DU SERVEUR : Quelqu'un d'autre a créé/supprimé un layer
 void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
@@ -1682,7 +1842,28 @@ void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
         updateLayerDisplay();
         update();
     }
+
+    else if (action == "move")
+    {
+        int newIndex = layerData.value("newIndex", -1).toInt();
+
+        if (!layer_manager.getLayer(layerId)) {
+            qDebug() << "Layer" << layerId << "doesn't exist, cannot move.";
+            return;
+        }
+        if (newIndex < 0) {
+            qDebug() << "Invalid newIndex for layer move:" << newIndex;
+            return;
+        }
+
+        layer_manager.moveLayerToIdx(layerId, newIndex);
+        qDebug() << " Layer moved: ID" << layerId << "-> index" << newIndex;
+
+        updateLayerDisplay();
+        update();
+    }
 }
+
 
 
 // ===== UTILITAIRES =====

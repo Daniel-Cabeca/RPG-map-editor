@@ -784,6 +784,108 @@ void MainWindow::receiveObjectMove(const QVariantMap& rawPayload)
     }
 }
 
+void MainWindow::sendObjectDelete(int layerId, const QStringList& objectIds)
+{
+    if (!m_ws || !m_ws->isValid() || objectIds.isEmpty()) {
+        return;
+    }
+
+    QJsonArray idsArray;
+    for (const QString& objectId : objectIds) {
+        if (!objectId.isEmpty()) {
+            idsArray.append(objectId);
+        }
+    }
+
+    if (idsArray.isEmpty()) {
+        return;
+    }
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["objectIds"] = idsArray;
+
+    QJsonObject message;
+    message["type"] = "req.object.selection.delete";
+    message["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::receiveObjectDelete(const QVariantMap& rawPayload)
+{
+    if (rawPayload.isEmpty()) {
+        return;
+    }
+
+    QVariantMap deleteData = rawPayload;
+    if (deleteData.contains("deletion") && deleteData["deletion"].canConvert<QVariantMap>()) {
+        deleteData = deleteData["deletion"].toMap();
+    }
+
+    const int layerId = deleteData.value("layerId").toString().toInt();
+    auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getLayer(layerId));
+    if (!objectLayer) {
+        return;
+    }
+
+    QStringList objectIds;
+    const QVariantList idsList = deleteData.value("objectIds").toList();
+    for (const QVariant& idValue : idsList) {
+        const QString objectId = idValue.toString();
+        if (!objectId.isEmpty()) {
+            objectIds.append(objectId);
+        }
+    }
+
+    if (objectIds.isEmpty()) {
+        return;
+    }
+
+    if (!objectLayer->removeObjectsByIds(objectIds)) {
+        return;
+    }
+
+    if (layerId == m_selectedObjectLayerId) {
+        const QSet<QString> deletedSet(objectIds.begin(), objectIds.end());
+        QStringList remainingSelection;
+        remainingSelection.reserve(m_selectedObjectIds.size());
+        for (const QString& objectId : std::as_const(m_selectedObjectIds)) {
+            if (!deletedSet.contains(objectId)) {
+                remainingSelection.append(objectId);
+            }
+        }
+
+        m_selectedObjectIds = remainingSelection;
+        if (m_selectedObjectIds.isEmpty()) {
+            clearObjectSelection();
+        } else {
+            refreshSelectionBoundsFromObjects();
+        }
+    }
+
+    update();
+}
+
+void MainWindow::deleteSelectedObjects()
+{
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer || m_selectedObjectIds.isEmpty()) {
+        return;
+    }
+
+    const QStringList objectIdsToDelete = m_selectedObjectIds;
+    if (!objectLayer->removeObjectsByIds(objectIdsToDelete)) {
+        return;
+    }
+
+    const int layerId = objectLayer->getId();
+    clearObjectSelection();
+    updateLayerDisplay();
+    update();
+    sendObjectDelete(layerId, objectIdsToDelete);
+}
+
 bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId)
 {
     if (!m_ws || !m_ws->isValid() || spriteImage.isNull()) {
@@ -1572,6 +1674,9 @@ void MainWindow::onTextMessageReceived(const QString &message) {
     else if (type == "object.selection.move" || type == "evt.object.selection.moved") {
         receiveObjectMove(payload);
     }
+    else if (type == "object.selection.delete" || type == "evt.object.selection.deleted") {
+        receiveObjectDelete(payload);
+    }
     // ---- Historique au join : layer créé avant notre arrivée ----
     // ---- OU Temps réel : un autre client vient de créer un layer ----
     else if (type == "layer.create" || type == "evt.layer.created") {
@@ -1768,6 +1873,13 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
             event->accept();
             return;
         }
+    }
+
+    if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)
+        && !(event->modifiers() & Qt::ControlModifier)) {
+        deleteSelectedObjects();
+        event->accept();
+        return;
     }
 
     double moveAmount = 50.0 / m_zoom;

@@ -37,6 +37,7 @@ public:
     QStringList objectIdsInRect(const QRect& selectionRect) const;
     QRect boundingRectForObjects(const QStringList& objectIds) const;
     bool moveObjectsBy(const QStringList& objectIds, const QPoint& delta);
+    bool removeObjectsByIds(const QStringList& objectIds);
 
     // Getters spécifiques
     const QVector<ObjetPlace>& getObjects() const { return objects; }

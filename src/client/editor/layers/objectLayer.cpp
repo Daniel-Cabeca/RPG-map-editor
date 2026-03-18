@@ -139,6 +139,31 @@ bool ObjectLayer::moveObjectsBy(const QStringList& objectIds, const QPoint& delt
     return movedAny;
 }
 
+bool ObjectLayer::removeObjectsByIds(const QStringList& objectIds)
+{
+    if (objectIds.isEmpty()) {
+        return false;
+    }
+
+    const QSet<QString> idSet(objectIds.begin(), objectIds.end());
+    bool removedAny = false;
+
+    for (int i = objects.size() - 1; i >= 0; --i) {
+        if (!idSet.contains(objects.at(i).objectId)) {
+            continue;
+        }
+
+        objects.removeAt(i);
+        removedAny = true;
+    }
+
+    if (removedAny) {
+        redessinerCouche();
+    }
+
+    return removedAny;
+}
+
 void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite, const QString& objectId)
 {
     //sauvegarde l'objet dans notre mémoire (la liste)

@@ -162,6 +162,9 @@ private:
     void receiveSpritePlacement(const QVariantMap& rawPayload);
     void sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta);
     void receiveObjectMove(const QVariantMap& rawPayload);
+    void sendObjectDelete(int layerId, const QStringList& objectIds);
+    void receiveObjectDelete(const QVariantMap& rawPayload);
+    void deleteSelectedObjects();
     void copySelectedObjects();
     void pasteCopiedObjects();
     bool sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId);

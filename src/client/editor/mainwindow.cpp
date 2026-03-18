@@ -13,6 +13,7 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QHBoxLayout>
+#include <QSet>
 #include <QSizePolicy>
 #include <QUuid>
 #include <QtGlobal>
@@ -780,6 +781,116 @@ void MainWindow::receiveObjectMove(const QVariantMap& rawPayload)
     }
 }
 
+bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId)
+{
+    if (!m_ws || !m_ws->isValid() || spriteImage.isNull()) {
+        return false;
+    }
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["spriteIndex"] = -1;
+    payload["objectId"] = objectId;
+    payload["x"] = worldPos.x();
+    payload["y"] = worldPos.y();
+    payload["size"] = 5;
+
+    QByteArray pngBytes;
+    QBuffer buffer(&pngBytes);
+    buffer.open(QIODevice::WriteOnly);
+    spriteImage.save(&buffer, "PNG");
+    payload["imagePngBase64"] = QString::fromLatin1(pngBytes.toBase64());
+
+    QJsonObject message;
+    message["type"] = "req.object.sprite.place";
+    message["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+    return true;
+}
+
+void MainWindow::copySelectedObjects()
+{
+    m_copiedObjects.clear();
+    m_copyAnchorWorld = QPoint();
+    m_pasteCount = 0;
+
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer || m_selectedObjectIds.isEmpty()) {
+        return;
+    }
+
+    const QRect bounds = objectLayer->boundingRectForObjects(m_selectedObjectIds);
+    if (!bounds.isValid() || bounds.isNull()) {
+        return;
+    }
+
+    m_copyAnchorWorld = bounds.center();
+
+    const QSet<QString> selectedSet(m_selectedObjectIds.begin(), m_selectedObjectIds.end());
+    for (const ObjetPlace& obj : objectLayer->getObjects()) {
+        if (!selectedSet.contains(obj.objectId)) {
+            continue;
+        }
+
+        CopiedObjectData copied;
+        copied.sprite = obj.sprite;
+        copied.relativeCenter = obj.centre - m_copyAnchorWorld;
+        m_copiedObjects.append(copied);
+    }
+}
+
+void MainWindow::pasteCopiedObjects()
+{
+    if (m_copiedObjects.isEmpty()) {
+        return;
+    }
+
+    ObjectLayer* objectLayer = ensureActiveObjectLayer();
+    if (!objectLayer) {
+        return;
+    }
+
+    const QPoint pasteOffset(24 * (m_pasteCount + 1), 24 * (m_pasteCount + 1));
+
+    QPoint baseAnchor;
+    if (m_objectSelectionRectWorld.isValid() && !m_objectSelectionRectWorld.isNull()) {
+        baseAnchor = m_objectSelectionRectWorld.center();
+    }
+    else if (isInMapViewport(mapFromGlobal(QCursor::pos()))) {
+        baseAnchor = screenToClampedWorldInMap(mapFromGlobal(QCursor::pos()));
+    }
+    else {
+        baseAnchor = defaultSpriteDropWorldPos();
+    }
+
+    clearObjectSelection(false);
+
+    QStringList newIds;
+    for (const CopiedObjectData& copied : std::as_const(m_copiedObjects)) {
+        const QPoint targetPos = clampWorldToMap(baseAnchor + pasteOffset + copied.relativeCenter);
+        const QString newObjectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+
+        const bool placed = objectLayer->placeSpriteImageAt(copied.sprite, targetPos, 5, newObjectId);
+        if (!placed) {
+            continue;
+        }
+
+        sendSpritePlacementImage(objectLayer->getId(), copied.sprite, targetPos, newObjectId);
+        newIds.append(newObjectId);
+    }
+
+    if (!newIds.isEmpty()) {
+        m_selectedObjectLayerId = objectLayer->getId();
+        m_selectedObjectIds = newIds;
+        refreshSelectionBoundsFromObjects();
+        updateLayerDisplay();
+        update();
+        ++m_pasteCount;
+    }
+}
+
+
 bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
 {
     if (m_selectedSpritePlacementIndex < 0 || !isInMapViewport(screenPos)) {
@@ -1538,6 +1649,20 @@ void MainWindow::setWs(QWebSocket *ws) {
 
 void MainWindow::keyPressEvent(QKeyEvent *event)
 {
+    if (event->modifiers() & Qt::ControlModifier) {
+        if (event->key() == Qt::Key_C) {
+            copySelectedObjects();
+            event->accept();
+            return;
+        }
+
+        if (event->key() == Qt::Key_V) {
+            pasteCopiedObjects();
+            event->accept();
+            return;
+        }
+    }
+
     double moveAmount = 50.0 / m_zoom;
     QPointF delta(0, 0);
 

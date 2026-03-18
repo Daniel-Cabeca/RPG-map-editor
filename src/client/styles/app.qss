@@ -500,3 +500,58 @@ QFileDialog QScrollBar::handle:vertical:hover,
 QFileDialog QScrollBar::handle:horizontal:hover {
     background: #909090;
 }
+
+
+/* ===== Correctif spécifique QColorDialog ===== */
+
+QColorDialog {
+    background-color: #f3f3f3;
+    color: #111111;
+}
+
+QColorDialog QLabel {
+    color: #111111;
+    background: transparent;
+}
+
+QColorDialog QLineEdit,
+QColorDialog QSpinBox {
+    background-color: #ffffff;
+    color: #111111;
+    border: 1px solid #b8b8b8;
+    border-radius: 4px;
+    padding: 4px 6px;
+}
+
+QColorDialog QPushButton {
+    background-color: #353840;
+    color: #f2f4f8;
+    border: 1px solid #444854;
+    border-radius: 8px;
+    padding: 6px 12px;
+    min-height: 30px;
+    min-width: 90px;
+}
+
+QColorDialog QPushButton:hover {
+    background-color: #404552;
+    border: 1px solid #4f8cff;
+}
+
+QColorDialog QAbstractSpinBox {
+    background-color: #ffffff;
+    color: #111111;
+    border: 1px solid #b8b8b8;
+    border-radius: 4px;
+}
+
+QColorDialog QAbstractSpinBox::up-button,
+QColorDialog QAbstractSpinBox::down-button {
+    background-color: #e8e8e8;
+    border-left: 1px solid #b8b8b8;
+}
+
+QColorDialog QAbstractSpinBox::up-button:hover,
+QColorDialog QAbstractSpinBox::down-button:hover {
+    background-color: #dcdcdc;
+}

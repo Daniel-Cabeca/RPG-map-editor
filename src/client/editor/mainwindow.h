@@ -21,6 +21,7 @@
 #include <QDropEvent>
 #include <QStringList>
 #include <QResizeEvent>
+#include <QImage>
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -111,6 +112,14 @@ private:
     QRect m_objectSelectionRectWorld;
     QStringList m_selectedObjectIds;
     int m_selectedObjectLayerId = -1;
+    struct CopiedObjectData {
+        QImage sprite;
+        QPoint relativeCenter;
+    };
+
+    QVector<CopiedObjectData> m_copiedObjects;
+    QPoint m_copyAnchorWorld;
+    int m_pasteCount = 0;
     QPoint m_lastMoveWorld;
     QPoint m_accumulatedMoveDelta;
 
@@ -149,6 +158,9 @@ private:
     void receiveSpritePlacement(const QVariantMap& rawPayload);
     void sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta);
     void receiveObjectMove(const QVariantMap& rawPayload);
+    void copySelectedObjects();
+    void pasteCopiedObjects();
+    bool sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId);
     bool tryPlaceSelectedSpriteAt(const QPoint& screenPos);
 
 protected:

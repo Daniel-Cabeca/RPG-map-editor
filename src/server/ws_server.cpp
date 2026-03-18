@@ -1152,11 +1152,11 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.layer.create") {
                     std::string projectId;
-                    std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    if (!can_edit_project_content(projectRole)) {
-                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-                        continue;
-                    }
+                    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    // if (!can_edit_project_content(projectRole)) {
+                    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+                    //     continue;
+                    // }
 
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -1269,11 +1269,11 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.pixel.brush.stroke") {
                     std::string projectId;
-                    std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    if (!can_edit_project_content(projectRole)) {
-                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-                        continue;
-                    }
+                    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    // if (!can_edit_project_content(projectRole)) {
+                    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+                    //     continue;
+                    // }
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
                         projectId = session->currentProjectId;
@@ -1319,11 +1319,11 @@ static void session_thread(std::shared_ptr<Session> session) {
                 
                 if (type == "req.object.sprite.place") {
                     std::string projectId;
-                    std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    if (!can_edit_project_content(projectRole)) {
-                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-                        continue;
-                    }
+                    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    // if (!can_edit_project_content(projectRole)) {
+                    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+                    //     continue;
+                    // }
 
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -1379,11 +1379,11 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.object.selection.move") {
                     std::string projectId;
-                    std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    if (!can_edit_project_content(projectRole)) {
-                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-                        continue;
-                    }
+                    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    // if (!can_edit_project_content(projectRole)) {
+                    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+                    //     continue;
+                    // }
                     
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);

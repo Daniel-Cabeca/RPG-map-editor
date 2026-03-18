@@ -1403,10 +1403,13 @@ static void session_thread(std::shared_ptr<Session> session) {
                     std::string layerId = payload.value("layerId", "");
                     int spriteIndex = payload.value("spriteIndex", -1);
 
-                    if (layerId.empty() || spriteIndex < 0) {
+                    std::string imagePngBase64 = payload.value("imagePngBase64", "");
+                    const bool hasSpriteIndex = (spriteIndex >= 0);
+                    const bool hasInlineImage = !imagePngBase64.empty();
+                    if (layerId.empty() || (!hasSpriteIndex && !hasInlineImage)) {
                         send_to_session(session, make_message("err.invalid_payload",
                             json{ {"code","ERR_INVALID_PAYLOAD"},
-                                  {"message","layerId ou spriteIndex manquant"} }, reqId));
+                                  {"message","layerId ou manquant ou sprite absent (spriteIndex/imagePngBase64)"} }, reqId));
                         continue;
                     }
 

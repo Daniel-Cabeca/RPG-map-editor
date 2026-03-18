@@ -26,7 +26,7 @@ void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payl
 }
 
 /* Envoie requete de creation d'un projet au serveur */
-void ProjectRepository::sendRequest_create(std::string name) {
+void ProjectRepository::sendRequest_create(std::string name, double metersPerPixel) {
     if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
     emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
     return;
@@ -35,6 +35,7 @@ void ProjectRepository::sendRequest_create(std::string name) {
     QJsonObject payload;                                                               //donnees de la requete
     payload["name"] = QString::fromStdString(name);
     payload["userId"] = userId;
+    payload["metersPerPixel"] = metersPerPixel;
     sendRequest("req.project.create",payload);                                      
 }
 
@@ -201,7 +202,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             meta.id = obj.value("id").toInt();
             meta.name = obj.value("name").toString().toStdString();
             meta.role = roleFromString(obj.value("role").toString("viewer"));   ///////////////Unknown a implementer
-
+            meta.metersPerPixel = obj.value("metersPerPixel").toDouble(1.0);
 
             projects.emplace(meta.id, meta);
 
@@ -224,9 +225,9 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
     // JOIN OK
     if (type == "res.project.joined") {
-        
         ProjectId id = payload.value("projectId").toInt();                                      // serv envoie id
-        emit projectOpened(id);                                                                  // signal 
+        double metersPerPixel = payload.value("metersPerPixel").toDouble(1.0);
+        emit projectOpened(id, metersPerPixel);                                                  // signal 
         return;
     }
 

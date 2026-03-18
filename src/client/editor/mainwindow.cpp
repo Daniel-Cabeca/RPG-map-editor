@@ -12,6 +12,8 @@
 #include <QBuffer>
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QPainter>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QSet>
 #include <QSizePolicy>
@@ -25,9 +27,10 @@ constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
 int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
 float BRUSH_SIZE_INCREMENT = 10; //applies to how much the brush will be changed when pressing CTRL+wheel
 
-MainWindow::MainWindow(QWidget *parent)
+MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
+    , m_metersPerPixel(metersPerPixel > 0.0 ? metersPerPixel : 1.0)
 {
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
@@ -1063,6 +1066,108 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     refreshCursorForPosition(event->pos());
 }
 
+QString MainWindow::formatDistanceMeters(double meters) const
+{
+    if (meters >= 1000.0) {
+        const double kilometers = meters / 1000.0;
+        if (kilometers >= 10.0 || qFuzzyCompare(kilometers, std::round(kilometers))) {
+            return QString::number(std::round(kilometers)) + " km";
+        }
+        return QString::number(kilometers, 'f', 1) + " km";
+    }
+
+    if (meters >= 10.0 || qFuzzyCompare(meters, std::round(meters))) {
+        return QString::number(std::round(meters)) + " m";
+    }
+    if (meters >= 1.0) {
+        return QString::number(meters, 'f', 1) + " m";
+    }
+    if (meters >= 0.1) {
+        return QString::number(meters, 'f', 2) + " m";
+    }
+    return QString::number(meters, 'f', 3) + " m";
+}
+
+void MainWindow::drawScaleOverlay(QPainter& painter, const QRectF& viewport) const
+{
+    if (m_metersPerPixel <= 0.0 || m_zoom <= 0.0) {
+        return;
+    }
+
+    constexpr double targetScreenPx = 140.0;
+    const double targetMeters = (targetScreenPx * m_metersPerPixel) / m_zoom;
+    if (targetMeters <= 0.0) {
+        return;
+    }
+
+    const double exponent = std::floor(std::log10(targetMeters));
+    const double magnitude = std::pow(10.0, exponent);
+    const double normalized = targetMeters / magnitude;
+
+    double niceNormalized = 1.0;
+    if (normalized >= 7.5) {
+        niceNormalized = 10.0;
+    } else if (normalized >= 3.5) {
+        niceNormalized = 5.0;
+    } else if (normalized >= 1.5) {
+        niceNormalized = 2.0;
+    }
+
+    const double displayedMeters = niceNormalized * magnitude;
+    const double barWidthPx = (displayedMeters / m_metersPerPixel) * m_zoom;
+    if (barWidthPx < 24.0) {
+        return;
+    }
+
+    const QString primaryLabel = formatDistanceMeters(displayedMeters);
+    const QString secondaryLabel = QString("1 px = %1")
+        .arg(formatDistanceMeters(m_metersPerPixel));
+
+    QFont labelFont = painter.font();
+    labelFont.setPointSizeF(std::max(8.0, labelFont.pointSizeF()));
+    painter.setFont(labelFont);
+    QFontMetrics metrics(labelFont);
+
+    const int textWidth = std::max(metrics.horizontalAdvance(primaryLabel),
+                                   metrics.horizontalAdvance(secondaryLabel));
+    const int overlayWidth = static_cast<int>(std::ceil(std::max<double>(barWidthPx, textWidth) + 32.0));
+    const int overlayHeight = metrics.height() * 2 + 30;
+    const int margin = 16;
+
+    QRect overlayRect(
+        static_cast<int>(viewport.right()) - overlayWidth - margin,
+        static_cast<int>(viewport.bottom()) - overlayHeight - margin,
+        overlayWidth,
+        overlayHeight
+    );
+
+    painter.save();
+    painter.setClipping(false);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(20, 20, 20, 185));
+    painter.drawRoundedRect(overlayRect, 8, 8);
+
+    const int left = overlayRect.left() + 16;
+    const int baselineY = overlayRect.top() + overlayHeight - 15;
+    const int barTopY = baselineY - 8;
+
+    painter.setPen(QPen(Qt::white, 2));
+    painter.drawLine(QPointF(left, baselineY), QPointF(left + barWidthPx, baselineY));
+    painter.drawLine(QPointF(left, baselineY), QPointF(left, barTopY));
+    painter.drawLine(QPointF(left + barWidthPx, baselineY), QPointF(left + barWidthPx, barTopY));
+
+    painter.drawText(QRect(left, overlayRect.top() + 8, overlayRect.width() - 32, metrics.height()),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     primaryLabel);
+    painter.drawText(QRect(left, overlayRect.top() + 8 + metrics.height(), overlayRect.width() - 32, metrics.height()),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     secondaryLabel);
+
+    painter.restore();
+}
+
 void MainWindow::paintEvent(QPaintEvent *event) {
     QPainter painter(this);
 
@@ -1091,6 +1196,7 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     QRectF clippedWorld = exposedWorld.intersected(documentRect);
     if (clippedWorld.isEmpty()) {
         painter.restore();
+        drawScaleOverlay(painter, viewport);
         return;
     }
 
@@ -1125,6 +1231,7 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     painter.drawRect(documentRect);
 
     painter.restore();
+    drawScaleOverlay(painter, viewport);
 }
 
 void MainWindow::choix_brosse() {

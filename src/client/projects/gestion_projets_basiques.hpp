@@ -20,6 +20,7 @@ struct ProjectMetaData {                                                        
     ProjectId id;
     std::string name;
     ProjectRole role;
+    double metersPerPixel = 1.0;
 };
 
 class ProjectRepository : public QObject  {
@@ -30,7 +31,7 @@ class ProjectRepository : public QObject  {
         void projectCreated(ProjectId id);
         void projectListReceived(const std::vector<ProjectMetaData>& list);
         void projectDeleted(bool success);
-        void projectOpened(ProjectId id);
+        void projectOpened(ProjectId id, double metersPerPixel);
         void projectRenamed(bool success);
         void membersListReceived(const std::vector<ProjectMember>& members);
         void memberRoleUpdated(bool success);
@@ -53,7 +54,7 @@ class ProjectRepository : public QObject  {
         void sendRequest(const QString& name, const QJsonObject& payload);
 
         /* Envoie requete de creation d'un projet au serveur */
-        void sendRequest_create(std::string name);
+        void sendRequest_create(std::string name, double metersPerPixel);
 
         /* Envoie requete de d'ouverture d'un projet au serveur */
         void sendRequest_join(const ProjectId projectId);

@@ -22,6 +22,7 @@
 #include <QStringList>
 #include <QResizeEvent>
 #include <QImage>
+#include <QPainter>
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -48,7 +49,7 @@ class MainWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    MainWindow(QWidget *parent = nullptr);
+    explicit MainWindow(double metersPerPixel = 1.0, QWidget *parent = nullptr);
     ~MainWindow();
 
     void update_curseur();
@@ -73,6 +74,9 @@ public:
     void setWs(QWebSocket* ws);
 
 private:
+    QString formatDistanceMeters(double meters) const;
+    void drawScaleOverlay(QPainter& painter, const QRectF& viewport) const;
+
     Ui::MainWindow *ui;
     ToolManager toolManager;
     sprite_loader sprites;
@@ -94,7 +98,7 @@ private:
 
     int m_offsetX = 310;
     int m_offsetY = 60;
-
+    double m_metersPerPixel = 1.0;
 
     QVector<QPoint> m_pointsTraitCourant;
     QTimer* m_timerReseau;

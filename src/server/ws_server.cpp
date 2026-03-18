@@ -14,6 +14,7 @@
 #include <string>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 
 #include <sqlite3.h>
 #include <nlohmann/json.hpp>
@@ -90,13 +91,15 @@ struct ProjectMetaData {
     int id;
     std::string name;
     std::string role;
+    double metersPerPixel = 1.0;
 };
 
 void to_json(nlohmann::json& j, const ProjectMetaData& p) {
     j = nlohmann::json{ 
         {"id", p.id}, 
         {"name", p.name},
-        {"role", p.role} 
+        {"role", p.role},
+        {"metersPerPixel", p.metersPerPixel} 
     };
 }
 
@@ -147,6 +150,28 @@ private:
         return true;
     }
 
+    bool column_exists_unlocked(const char* table, const char* column) {
+        if (!db) return false;
+
+        const std::string sql = std::string("PRAGMA table_info(") + table + ");";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
+            return false;
+        }
+
+        bool found = false;
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            const unsigned char* nameText = sqlite3_column_text(stmt, 1);
+            if (nameText && std::string(column) == std::string(reinterpret_cast<const char*>(nameText))) {
+                found = true;
+                break;
+            }
+        }
+
+        sqlite3_finalize(stmt);
+        return found;
+    }
+
 public:
     DatabaseManager(const std::string& db_path) {
         int rc = sqlite3_open(db_path.c_str(), &db);
@@ -178,9 +203,13 @@ public:
         exec_sql(
             "CREATE TABLE IF NOT EXISTS projects ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            " name TEXT NOT NULL"
+            " name TEXT NOT NULL,"
+            " meters_per_pixel REAL NOT NULL DEFAULT 1.0"
             ");"
         );
+        if (!column_exists_unlocked("projects", "meters_per_pixel")) {
+            exec_sql("ALTER TABLE projects ADD COLUMN meters_per_pixel REAL NOT NULL DEFAULT 1.0;");
+        }
         exec_sql(
             "CREATE TABLE IF NOT EXISTS project_members ("
             " project_id INTEGER NOT NULL,"
@@ -334,7 +363,7 @@ public:
     }
 
     // Retourne l'Id du projet > 0 si réussi
-    int create_project(const std::string& name, int creatorId) {
+    int create_project(const std::string& name, int creatorId, double metersPerPixel) {
         std::lock_guard<std::mutex> lock(db_mutex);
         if (name.empty()) return -1;
 
@@ -342,7 +371,7 @@ public:
         exec_sql("BEGIN TRANSACTION;");
         
         // Premier Insert du nom du projet dans la table projects
-        const char* sql1 = "INSERT INTO projects(name) VALUES (?);";
+        const char* sql1 = "INSERT INTO projects(name, meters_per_pixel) VALUES (?, ?);";
         sqlite3_stmt* stmt1 = nullptr;
         if (sqlite3_prepare_v2(db, sql1, -1, &stmt1, nullptr) != SQLITE_OK) {
             exec_sql("ROLLBACK;");
@@ -350,6 +379,7 @@ public:
             return -1;
         }
         sqlite3_bind_text(stmt1, 1, name.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_double(stmt1, 2, metersPerPixel);
         
         if (sqlite3_step(stmt1) != SQLITE_DONE) {
             sqlite3_finalize(stmt1);
@@ -390,7 +420,7 @@ public:
     std::vector<ProjectMetaData> get_project_list() {
         std::lock_guard<std::mutex> lock(db_mutex);
         std::vector<ProjectMetaData> projectList;
-        const char* sql = "SELECT id, name FROM projects;";
+        const char* sql = "SELECT id, name, meters_per_pixel FROM projects;";
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return projectList;
         while (sqlite3_step(stmt) == SQLITE_ROW) {
@@ -398,6 +428,7 @@ public:
             project.id = sqlite3_column_int(stmt, 0);
             const unsigned char* nameText = sqlite3_column_text(stmt, 1);
             if (nameText) project.name = reinterpret_cast<const char*>(nameText);
+            project.metersPerPixel = sqlite3_column_double(stmt, 2);
             projectList.push_back(project);
         }
         sqlite3_finalize(stmt);
@@ -449,6 +480,29 @@ public:
         return role;
     }
 
+    double get_project_meters_per_pixel(int projectId) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return 1.0;
+
+        const char* sql =
+            "SELECT meters_per_pixel FROM projects WHERE id = ?;";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return 1.0;
+
+        sqlite3_bind_int(stmt, 1, projectId);
+
+        double metersPerPixel = 1.0;
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            metersPerPixel = sqlite3_column_double(stmt, 0);
+            if (!std::isfinite(metersPerPixel) || metersPerPixel <= 0.0) {
+                metersPerPixel = 1.0;
+            }
+        }
+
+        sqlite3_finalize(stmt);
+        return metersPerPixel;
+    }
+
     bool user_has_access_to_project(int projectId, int userId) {
         return !get_user_role_in_project(projectId, userId).empty();
     }
@@ -459,7 +513,7 @@ public:
         if (!db) return projectList;
 
         const char* sql =
-            "SELECT p.id, p.name, pm.role "
+            "SELECT p.id, p.name, pm.role, p.meters_per_pixel "
             "FROM projects p "
             "JOIN project_members pm ON pm.project_id = p.id "
             "WHERE pm.user_id = ? "
@@ -480,6 +534,7 @@ public:
             const unsigned char* roleText = sqlite3_column_text(stmt, 2);
             if (roleText) project.role = reinterpret_cast<const char*>(roleText);
 
+            project.metersPerPixel = sqlite3_column_double(stmt, 3);
             projectList.push_back(project);
         }
 
@@ -862,12 +917,18 @@ static void session_thread(std::shared_ptr<Session> session) {
                 if (type == "req.project.create") {
                     std::string name = payload.value("name", "");
                     int creatorId    = payload["userId"].get<int>();
+                    double metersPerPixel = payload.value("metersPerPixel", 1.0);
                     if (name.empty() || name.size() > 100) {
                         send_to_session(session, make_message("err.project",
                             json{ {"message","Nom de projet invalide (1-100 caracteres)"} }, reqId));
                         continue;
                     }
-                    int projectId = g_db->create_project(name,creatorId);
+                    if (!std::isfinite(metersPerPixel) || metersPerPixel <= 0.0) {
+                        send_to_session(session, make_message("err.project",
+                            json{ {"message","Échelle invalide : le nombre de mètres par pixel doit être strictement positif"} }, reqId));
+                        continue;
+                    }
+                    int projectId = g_db->create_project(name, creatorId, metersPerPixel);
                     if (projectId > 0) {
                         send_to_session(session, make_message("res.project.create_ok",
                             json{ {"projectId", projectId} }, reqId));
@@ -968,6 +1029,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     }
 
                     std::string projectId = std::to_string(projectIdInt);
+                    const double metersPerPixel = g_db->get_project_meters_per_pixel(projectIdInt);
 
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -980,8 +1042,9 @@ static void session_thread(std::shared_ptr<Session> session) {
                     auto history = g_db->load_events(projectId);
 
                     send_to_session(session, make_message("res.project.joined",         
-                        json{ {"projectId",  projectId},
+                        json{ {"projectId",  projectIdInt},
                               {"role",       role},
+                              {"metersPerPixel", metersPerPixel},
                               {"currentSeq", ps->serverSeq},
                               {"eventCount", history.size()} }, reqId));
 

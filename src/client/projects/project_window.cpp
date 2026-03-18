@@ -101,11 +101,11 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
         QMessageBox::information(this, "Suppression", "Projet supprimé !");
     });
 
-    connect(repo.get(), &ProjectRepository::projectOpened, this, [this](int id){
+    connect(repo.get(), &ProjectRepository::projectOpened, this, [this](int id, double metersPerPixel){
 
         // Ouvre l'éditeur puis permet de revenir au menu des projets.
 
-        MainWindow* mainWindow = new MainWindow(this);        //this = GestionProjets (parent)
+        MainWindow* mainWindow = new MainWindow(metersPerPixel, this);        //this = GestionProjets (parent)
         mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
         mainWindow->setWs(m_webSocket); //transmet le websocket actif
 
@@ -280,7 +280,19 @@ void GestionProjets::on_btn_pcreate_clicked()
     QString name = QInputDialog::getText(this,"", "Nom du projet :", QLineEdit::Normal,"", &ok);
     if (!ok || name.trimmed().isEmpty()) return;
 
-        repo->sendRequest_create(name.toStdString());
+    double metersPerPixel = QInputDialog::getDouble(
+        this,
+        "Créer un projet",
+        "Échelle (mètres par pixel) :",
+        1.0,
+        0.0001,
+        1000000.0,
+        4,
+        &ok
+    );
+    if (!ok) return;
+
+    repo->sendRequest_create(name.toStdString(), metersPerPixel);
 
 }
 

@@ -22,6 +22,10 @@
 #include <boost/beast/websocket.hpp>
 #include <boost/asio/ip/tcp.hpp>
 
+#include <boost/random/random_device.hpp>
+#include <boost/random/uniform_int_distribution.hpp>
+
+
 namespace asio = boost::asio;
 namespace beast = boost::beast;
 namespace ws = beast::websocket;
@@ -229,6 +233,14 @@ public:
             " payload TEXT NOT NULL,"
             " server_seq INTEGER NOT NULL,"
             " timestamp TEXT NOT NULL"
+            ");"
+        );
+        exec_sql(
+            "CREATE TABLE IF NOT EXISTS share_code ("
+            " code TEXT UNIQUE NOT NULL,"
+            " projectId INTEGER NOT NULL,"
+            " role TEXT NOT NULL,"
+            " used BOOLEAN DEFAULT 0"
             ");"
         );
         exec_sql("CREATE INDEX IF NOT EXISTS idx_project ON events(project_id);");
@@ -450,11 +462,15 @@ public:
         std::lock_guard<std::mutex> lock(db_mutex);
         const char* sql = "UPDATE projects SET name = ? WHERE id = ?;";
         sqlite3_stmt* stmt = nullptr;
+
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
+
         sqlite3_bind_text(stmt, 1, new_name.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(stmt, 2, id);
+
         int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
+        
         return (rc == SQLITE_DONE);
     }
 
@@ -505,6 +521,88 @@ public:
 
     bool user_has_access_to_project(int projectId, int userId) {
         return !get_user_role_in_project(projectId, userId).empty();
+    }
+
+    bool verif_role(int userId,int projectId,const std::string& new_role){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return false;
+
+        const char* sql = "SELECT role FROM project_members WHERE project_id = ? AND user_id = ?;";
+        sqlite3_stmt* stmt = nullptr;
+
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
+            return false;
+        }
+
+        sqlite3_bind_int(stmt, 1, projectId);
+        sqlite3_bind_int(stmt, 2, userId);
+
+        bool result = false;
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            // Read the role string from the database
+            const unsigned char* roleText = sqlite3_column_text(stmt, 0);
+            if (roleText) {
+                std::string role = reinterpret_cast<const char*>(roleText);
+
+                if (role == "OWNER" || role == "EDITOR" || new_role == "VIEWER") {
+                    result = true; 
+                } 
+                else{
+                    result = false;
+                }
+            }
+        }
+    sqlite3_finalize(stmt);
+    return result;
+    }
+
+    std::string generate_code(){
+        const std::string charset = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        boost::random::random_device rng;
+        boost::random::uniform_int_distribution<> dist(0,charset.size() -1);
+        std::string result;
+        result.reserve(8);
+        for (int i = 0;i< 8;i++){
+            result += charset[dist(rng)];
+        }
+        return result;
+    }
+
+    bool add_code(int projectId,const std::string& new_role){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        int rc;
+        if (!db) return false;
+        const char* sql = "INSERT INTO share_projects(code,projectId,role) VALUES (?,?,?);";
+        sqlite3_stmt* stmt = nullptr;
+
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+                std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
+                return false;
+        }
+        // Loop to guarantee unique code
+        while (true){
+            std::string code = generate_code();
+            
+            sqlite3_bind_text(stmt, 1, code.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int(stmt,2,projectId);
+            sqlite3_bind_text(stmt,3,new_role.c_str(),-1,SQLITE_TRANSIENT);
+
+            rc = sqlite3_step(stmt);
+            if (rc == SQLITE_DONE){ // Successful insertion
+                break;
+            }
+            else if (rc == SQLITE_CONSTRAINT){ //UNIQUEness violated
+                sqlite3_clear_bindings(stmt);
+                sqlite3_reset(stmt);
+            }
+            else{ // DB error
+                break;
+            }
+        }
+        sqlite3_finalize(stmt);
+        return (rc == SQLITE_DONE);
+
     }
 
     std::vector<ProjectMetaData> get_project_list_for_user(int userId) {
@@ -1042,7 +1140,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     auto history = g_db->load_events(projectId);
 
                     send_to_session(session, make_message("res.project.joined",         
-                        json{ {"projectId",  projectIdInt},
+                        json{ {"projectId",  projectId},
                               {"role",       role},
                               {"metersPerPixel", metersPerPixel},
                               {"currentSeq", ps->serverSeq},
@@ -1209,6 +1307,33 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
 
+
+                // ----------------------------------------------------------------
+                // SHARE PROJECT
+                // ----------------------------------------------------------------
+                if (type == "req.project.share") {
+                    int userId = payload["userId"].get<int>();
+                    int projectId = payload["projectId"].get<int>();
+                    std::string new_role = payload.value("role","");
+
+                    // verify that the user can send this type of invite
+                    // fonction qui verif si user = proprio, sinon verif que le role attribué est designer, et verif que role = userId role, sinon ok
+                    if (!g_db->verif_role(userId,projectId,new_role)){
+                        send_to_session(session, make_message("err.project",
+                            json{ {"message","requete nécessite + grande authorité"} }, reqId));
+                        continue;
+                    }
+                    // generate and add new unique code to share_code table, along role and projectId
+                    bool success = g_db->add_code(projectId,new_role);
+                    if (success) {
+                        send_to_session(session, make_message("res.project.shared",
+                            json{ {"success_state", true} }, reqId));
+                    } else {
+                        send_to_session(session, make_message("err.project",
+                            json{ {"message","Erreur lors du partage"} }, reqId));
+                    }
+                    continue;
+                }
 
                 // ----------------------------------------------------------------
                 // CREATE LAYER  <-- NOUVEAU HANDLER
@@ -1444,12 +1569,6 @@ static void session_thread(std::shared_ptr<Session> session) {
                 
                 if (type == "req.object.sprite.place") {
                     std::string projectId;
-                    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    // if (!can_edit_project_content(projectRole)) {
-                    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-                    //     continue;
-                    // }
-
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
                         projectId = session->currentProjectId;
@@ -1507,12 +1626,6 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.object.selection.move") {
                     std::string projectId;
-                    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    // if (!can_edit_project_content(projectRole)) {
-                    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-                    //     continue;
-                    // }
-                    
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
                         projectId = session->currentProjectId;

@@ -16,8 +16,8 @@ endif()
 target_link_libraries(ws_server PRIVATE nlohmann_json::nlohmann_json)
 
 # ── Boost ─────────────────────────────────────────────────────────────────────
-find_package(Boost REQUIRED COMPONENTS system)
-target_link_libraries(ws_server PRIVATE Boost::system)
+find_package(Boost REQUIRED COMPONENTS system random)
+target_link_libraries(ws_server PRIVATE Boost::system Boost::random)
 
 # ── SQLite3 : vcpkg (Windows) ou système (Linux) ──────────────────────────────
 find_package(unofficial-sqlite3 CONFIG QUIET)

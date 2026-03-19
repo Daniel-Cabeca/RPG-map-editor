@@ -293,8 +293,12 @@ void MainWindow::updateTopToolbarLayout()
     if (ui->slider_espacement) {
         ui->slider_espacement->setGeometry(rightX, topMargin + 28, rightColumnWidth, 18);
     }
-}
 
+    // ── Fix: calcul dynamique de m_offsetY ──────────────────────────────
+    const int menubarH = menuBar() ? menuBar()->height() : 23;
+    m_offsetY = menubarH + topMargin + toolbarHeight + 6;
+    // ────────────────────────────────────────────────────────────────────────
+}
 void MainWindow::updateBrushOpacityControls()
 {
     const bool brushMode = (m_interactionMode == InteractionMode::Brush && m_selectedSpritePlacementIndex < 0);
@@ -1520,12 +1524,15 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 
     painter.fillRect(rect(), QColor("#2b2d31"));
 
-    QRectF viewport(m_offsetX, m_offsetY, width() - m_offsetX, height() - m_offsetY);
-    QRect exposed = event->rect().intersected(viewport.toRect());
+    const QRect viewport(m_offsetX, m_offsetY, width() - m_offsetX, height() - m_offsetY);
+
+    // ── Fix :f lip AVANT le fillRect du fond canvas ──────────────────────
+    painter.setClipRect(viewport);
+    // ────────────────────────────────────────────────────────────────────────
+
+    const QRect exposed = event->rect().intersected(viewport);
     if (exposed.isEmpty()) return;
     painter.fillRect(viewport, QColor("#1c1e21"));
-
-    painter.setClipRect(viewport);
 
     painter.save();
     painter.translate(m_offsetX, m_offsetY);
@@ -1535,7 +1542,7 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     QRectF exposedWorld(
         m_camera.x() + (exposed.x() - m_offsetX) / m_zoom,
         m_camera.y() + (exposed.y() - m_offsetY) / m_zoom,
-        exposed.width()  / m_zoom,
+        exposed.width() / m_zoom,
         exposed.height() / m_zoom
     );
 
@@ -1551,7 +1558,7 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     if (!checkerInit) {
         checker.fill(Qt::white);
         QPainter pC(&checker);
-        pC.fillRect(0,  0,  16, 16, QColor(210, 210, 210));
+        pC.fillRect(0, 0, 16, 16, QColor(210, 210, 210));
         pC.fillRect(16, 16, 16, 16, QColor(210, 210, 210));
         pC.end();
         checkerInit = true;
@@ -1560,12 +1567,8 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 
     for (Layer* layer : layer_manager.getLayers()) {
         if (!layer || !layer->isVisible()) continue;
-
-        // Décalage visuel : on translate la source dans l'image du layer
-        // La destination (clippedWorld) reste identique → le contenu hors carte
-        // est naturellement clippé par le documentRect déjà appliqué
-        const QPoint  off = layer->getOffset();
-        const QRectF  src = clippedWorld.translated(-off.x(), -off.y());
+        const QPoint off = layer->getOffset();
+        const QRectF src = clippedWorld.translated(-off.x(), -off.y());
         painter.drawImage(clippedWorld, layer->getImage(), src);
     }
 

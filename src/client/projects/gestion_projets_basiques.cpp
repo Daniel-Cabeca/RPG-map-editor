@@ -201,8 +201,9 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             ProjectMetaData meta;
             meta.id = obj.value("id").toInt();
             meta.name = obj.value("name").toString().toStdString();
-            meta.role = roleFromString(obj.value("role").toString("viewer"));   ///////////////Unknown a implementer
+            meta.role = roleFromString(obj.value("role").toString("viewer"));
             meta.metersPerPixel = obj.value("metersPerPixel").toDouble(1.0);
+
 
             projects.emplace(meta.id, meta);
 

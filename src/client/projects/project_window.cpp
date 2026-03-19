@@ -18,6 +18,7 @@
 #include <QPushButton>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QRadioButton>
 
 #include "project_window.h"
 #include "gestion_projets_basiques.hpp"
@@ -83,8 +84,6 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
         //refresh la liste
         repo->sendRequest_projectlist();
 
-        //popup
-        QMessageBox::information(this, "Succès", "Projet créé !");
     });
 
     connect(repo.get(), &ProjectRepository::projectListReceived,this, [this](const std::vector<ProjectMetaData>& list){displayProjects(list);});
@@ -341,12 +340,6 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
     disableProjectActions();
     m_selectedProjectId = -1;
 
-
-
-    // --- PAS NÉCESSAIRE ---
-    // if (projects.empty()) {
-    //     QMessageBox::information(this, "Liste", "Aucun projet trouvé.");
-    // }    
 }
 
 
@@ -434,63 +427,95 @@ void GestionProjets::on_btn_renameProject_clicked()
     repo->sendRequest_rename(id, newName.toStdString());
 }
 
-void GestionProjets::showShareDialog(const QString& link)
-{
+void GestionProjets::showShareDialog(){
+
     QDialog dialog(this);
-    dialog.setWindowTitle("Partager le projet");
+    dialog.setWindowTitle("Share / Join project");
     dialog.setModal(true);
-    dialog.resize(420, 140);
+    dialog.resize(420, 260);
 
     QVBoxLayout* mainLayout = new QVBoxLayout(&dialog);
 
-    QLabel* label = new QLabel("Copiez ce lien de partage :", &dialog);
-    mainLayout->addWidget(label);
 
-    QLineEdit* linkEdit = new QLineEdit(link, &dialog);
-    linkEdit->setReadOnly(true);
-    linkEdit->setCursorPosition(0);
-    linkEdit->setSelection(0, link.length());                       // sélectionne tout directement
-    linkEdit->setStyleSheet(
-    "QLineEdit {"
-    " padding: 6px;"
-    " border: 1px solid #000000;"
-    " border-radius: 6px;"
-    " background: grey;"
-    "}"
-    );
-    mainLayout->addWidget(linkEdit);
+    /* ===== Create share code ===== */
+    QLabel* createLabel = new QLabel("Create a share code:", &dialog);
+    mainLayout->addWidget(createLabel);
 
-    QHBoxLayout* buttonsLayout = new QHBoxLayout();
+    QRadioButton* editorRadio = new QRadioButton("Editor", &dialog);
+    QRadioButton* spectatorRadio = new QRadioButton("Spectator", &dialog);
+    spectatorRadio->setChecked(true);
 
-    QPushButton* copyButton = new QPushButton("Copier", &dialog);
-    QPushButton* closeButton = new QPushButton("Fermer", &dialog);
+    mainLayout->addWidget(editorRadio);
+    mainLayout->addWidget(spectatorRadio);
 
-    buttonsLayout->addWidget(copyButton);
-    buttonsLayout->addWidget(closeButton);
+    QPushButton* generateButton = new QPushButton("Generate code", &dialog);
+    mainLayout->addWidget(generateButton);
 
-    mainLayout->addLayout(buttonsLayout);
+    QLineEdit* generatedCodeEdit = new QLineEdit(&dialog);
+    generatedCodeEdit->setReadOnly(true);
+    generatedCodeEdit->setPlaceholderText("Generated code will appear here");
+    mainLayout->addWidget(generatedCodeEdit);
 
-    // connect(copyButton, &QPushButton::clicked, this, [link]() {
-    //     QGuiApplication::clipboard()->setText(link);
-    //     QMessageBox::information(nullptr, "Copié", "Le lien a été copié.");
-    // });
+    QPushButton* copyButton = new QPushButton("Copy code", &dialog);
+    mainLayout->addWidget(copyButton);
+
+
+    /* ===== Join with code ===== */
+    QLabel* joinLabel = new QLabel("Join a project with a code:", &dialog);
+    mainLayout->addWidget(joinLabel);
+
+    QLineEdit* joinCodeEdit = new QLineEdit(&dialog);
+    joinCodeEdit->setPlaceholderText("Paste code here");
+    mainLayout->addWidget(joinCodeEdit);
+
+    QPushButton* joinButton = new QPushButton("Join", &dialog);
+    mainLayout->addWidget(joinButton);
+
+    QPushButton* closeButton = new QPushButton("Close", &dialog);
+    mainLayout->addWidget(closeButton);
+
+    connect(generateButton, &QPushButton::clicked, this, [generatedCodeEdit, spectatorRadio]() {
+        QString role = spectatorRadio->isChecked() ? "SPECTATOR" : "EDITOR";
+
+        // fake code for now ////////////////////////////////////////////////////////////////////////////////////////KARAZ A MODIFIER
+        QString code = QString("SHARE-%1-XYZ").arg(role);
+        generatedCodeEdit->setText(code);
+    });
+
+    connect(copyButton, &QPushButton::clicked, this, [generatedCodeEdit]() {
+        if (generatedCodeEdit->text().isEmpty()) return;
+        QGuiApplication::clipboard()->setText(generatedCodeEdit->text());
+    });
+
+    connect(joinButton, &QPushButton::clicked, this, [&, joinCodeEdit]() {
+        QString code = joinCodeEdit->text().trimmed();
+
+        if (code.isEmpty()) {
+            QMessageBox::warning(&dialog, "Join project", "Please enter a code.");
+            return;
+        }
+
+        QMessageBox::information(&dialog, "Join project", "Code received: " + code);
+
+        // server:                                                                       ////////////////////////////////////////////////////////////////////
+        // repo->sendRequest_joinWithCode(code.toStdString());
+    });
 
     connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::accept);
 
     dialog.exec();
 }
 
+
+
+
 void GestionProjets::on_btn_share_clicked()
-{
+{       
     QListWidgetItem* item = ui->listProjects->currentItem();
     if (!item) return;
-
-    int id = item->data(Qt::UserRole).toInt();
-
-    QString code = QString("SHARE-%1-XYZ").arg(id);
-
-    showShareDialog(code);
+    showShareDialog();
 }
+
 
 
 

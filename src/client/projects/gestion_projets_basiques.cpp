@@ -48,7 +48,7 @@ void ProjectRepository::sendRequest_join(const ProjectId projectId) {
 
     QJsonObject payload;
     payload["projectId"] = projectId;
-    sendRequest("req.project.join", payload);                                      
+    sendRequest("req.project.join", payload);
 }
 
 /* Envoie requete de suppression d'un projet au serveur */
@@ -159,7 +159,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
     // ERREUR GENERIQUE PROJET
     if (type == "err.project") {                                                                                            
-        const QString msg = payload.value("message").toString(root.value("message").toString("Erreur projet")); 
+        const QString msg = payload.value("message").toString(root.value("message").toString("Erreur projet"));
         emit networkError(msg);
         return;
     }

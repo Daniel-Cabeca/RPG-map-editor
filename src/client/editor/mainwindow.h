@@ -9,6 +9,9 @@
 #include <QJsonArray>
 #include <QWheelEvent>
 #include <QPushButton>
+class QToolButton;
+class QMenu;
+class QPainter;
 #include <cmath>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -42,6 +45,13 @@ enum class InteractionMode {
     ObjectSelection,
     ObjectMove,
     LayerOffset
+};
+
+enum class ShapeDrawMode {
+    None,
+    Circle,
+    Rectangle,
+    Diamond
 };
 
 class MainWindow : public QMainWindow
@@ -108,6 +118,8 @@ private:
     QPushButton* m_btnObjectSelection = nullptr;
     QPushButton* m_btnObjectMove      = nullptr;
     QPushButton* m_btnLayerOffset     = nullptr;
+    QToolButton* m_btnShapes          = nullptr;
+    QMenu* m_shapesMenu               = nullptr;
 
     // Drag de couche (mode LayerOffset)
     bool   m_isDraggingLayer      = false;
@@ -117,6 +129,10 @@ private:
     QPushButton* m_btnOffsetReset = nullptr;
     static constexpr int OFFSET_STEP = 10;
     InteractionMode m_interactionMode = InteractionMode::Brush;
+    ShapeDrawMode m_shapeDrawMode = ShapeDrawMode::None;
+    bool m_isDraggingShape = false;
+    QPoint m_shapeAnchorWorld;
+    QPoint m_shapeCurrentWorld;
     bool m_isSelectingObjects = false;
     bool m_isMovingSelectedObjects = false;
     QPoint m_selectionAnchorWorld;
@@ -143,10 +159,16 @@ private:
     void setupModeButtons();
     void setupOffsetButtons();
     void updateModeButtons();
+    void updateShapesButtonLabel();
+    void activateShapeMode(ShapeDrawMode mode);
     void setInteractionMode(InteractionMode mode);
     void updateTopToolbarLayout();
     void updateBrushOpacityControls();
     QRect selectionRectFromPoints(const QPoint& a, const QPoint& b) const;
+    QRect currentShapeRectWorld() const;
+    QVector<QPoint> buildShapeStrokePoints(const QRect& worldRect) const;
+    void drawShapePreview(QPainter& painter) const;
+    bool isShapeDrawingActive() const;
     QPoint screenToClampedWorldInMap(const QPoint& screenPos) const;
     ObjectLayer* selectedObjectLayer();
     ObjectLayer* currentEditableObjectLayer(bool preferSelectedLayer = true);

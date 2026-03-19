@@ -5,13 +5,19 @@
 #include "./ui_mainwindow.h"
 #include "editor/layers/layermanager.h"
 #include "editor/layers/layer.h"
+#include "editor/layers/pixelLayer.h"
 
 #include <QColorDialog>
 #include <QAction>
+#include <QActionGroup>
 #include <QVector>
 #include <QBuffer>
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QPainter>
+#include <QToolButton>
+#include <QMenu>
+#include <QPolygon>
 #include <QHBoxLayout>
 #include <QCheckBox>
 #include <QSet>
@@ -21,6 +27,55 @@
 
 namespace {
 constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
+constexpr double SHAPE_PI = 3.14159265358979323846;
+
+QString shapeModeName(ShapeDrawMode mode)
+{
+    switch (mode) {
+    case ShapeDrawMode::Circle:    return QStringLiteral("Cercle");
+    case ShapeDrawMode::Rectangle: return QStringLiteral("Rectangle");
+    case ShapeDrawMode::Diamond:   return QStringLiteral("Losange");
+    case ShapeDrawMode::None:
+    default:                       return QStringLiteral("Aucune");
+    }
+}
+
+void appendUniquePoint(QVector<QPoint>& points, const QPoint& point)
+{
+    if (points.isEmpty() || points.last() != point) {
+        points.append(point);
+    }
+}
+
+void appendLinePoints(QVector<QPoint>& points, QPoint start, QPoint end)
+{
+    int x0 = start.x();
+    int y0 = start.y();
+    const int x1 = end.x();
+    const int y1 = end.y();
+
+    const int dx = std::abs(x1 - x0);
+    const int sx = (x0 < x1) ? 1 : -1;
+    const int dy = -std::abs(y1 - y0);
+    const int sy = (y0 < y1) ? 1 : -1;
+    int err = dx + dy;
+
+    while (true) {
+        appendUniquePoint(points, QPoint(x0, y0));
+        if (x0 == x1 && y0 == y1) {
+            break;
+        }
+        const int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 += sy;
+        }
+    }
+}
 }
 
 int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
@@ -46,11 +101,17 @@ MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
     connect(m_spriteSelector, &sprite_window::spriteSelected, this, [this](int index) {
         this->sprites.select_sprite(index);
         this->m_selectedSpritePlacementIndex = index;
+        this->m_shapeDrawMode = ShapeDrawMode::None;
+        this->m_isDraggingShape = false;
+        this->updateShapesButtonLabel();
         this->setInteractionMode(InteractionMode::Brush);
     });
     connect(m_spriteSelector, &sprite_window::spriteDoubleClicked, this, [this](int index) {
         this->sprites.select_sprite(index);
         this->m_selectedSpritePlacementIndex = index;
+        this->m_shapeDrawMode = ShapeDrawMode::None;
+        this->m_isDraggingShape = false;
+        this->updateShapesButtonLabel();
         this->setInteractionMode(InteractionMode::Brush);
         this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
     });
@@ -81,6 +142,7 @@ MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
         m_btnObjectSelection,
         m_btnObjectMove,
         m_btnLayerOffset,
+        m_btnShapes,
         m_btnOffsetReset
     };
 
@@ -288,15 +350,50 @@ void MainWindow::setupModeButtons()
     decorateButton(m_btnObjectMove);
     decorateButton(m_btnLayerOffset);
 
+    m_btnShapes = new QToolButton(this);
+    m_shapesMenu = new QMenu(m_btnShapes);
+    if (m_btnShapes) {
+        m_btnShapes->setCursor(Qt::ArrowCursor);
+        m_btnShapes->setText(QStringLiteral("⬡ Formes"));
+        m_btnShapes->setPopupMode(QToolButton::InstantPopup);
+        m_btnShapes->setMenu(m_shapesMenu);
+        m_btnShapes->setStyleSheet(QStringLiteral("QToolButton { padding: 4px 8px; }"));
+        m_btnShapes->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    }
+
+    if (m_shapesMenu) {
+        auto* shapeGroup = new QActionGroup(m_shapesMenu);
+        shapeGroup->setExclusive(true);
+        QAction* circleAction = m_shapesMenu->addAction(QStringLiteral("Cercle"));
+        QAction* rectangleAction = m_shapesMenu->addAction(QStringLiteral("Rectangle"));
+        QAction* diamondAction = m_shapesMenu->addAction(QStringLiteral("Losange"));
+        for (QAction* action : {circleAction, rectangleAction, diamondAction}) {
+            action->setCheckable(true);
+            shapeGroup->addAction(action);
+        }
+
+        connect(circleAction, &QAction::triggered, this, [this]() { activateShapeMode(ShapeDrawMode::Circle); });
+        connect(rectangleAction, &QAction::triggered, this, [this]() { activateShapeMode(ShapeDrawMode::Rectangle); });
+        connect(diamondAction, &QAction::triggered, this, [this]() { activateShapeMode(ShapeDrawMode::Diamond); });
+    }
+
     if (ui->horizontalLayout) {
         ui->horizontalLayout->insertWidget(0, m_btnObjectSelection);
         ui->horizontalLayout->insertWidget(1, m_btnObjectMove);
         ui->horizontalLayout->insertWidget(2, m_btnLayerOffset);
+        const int eraserIndex = ui->horizontalLayout->indexOf(ui->btn_gomme);
+        if (eraserIndex >= 0) {
+            ui->horizontalLayout->insertWidget(eraserIndex + 1, m_btnShapes);
+        } else {
+            ui->horizontalLayout->addWidget(m_btnShapes);
+        }
     }
 
     connect(m_btnObjectSelection, &QPushButton::clicked, this, &MainWindow::choix_selection_objets);
     connect(m_btnObjectMove,      &QPushButton::clicked, this, &MainWindow::choix_decalage_objets);
     connect(m_btnLayerOffset,     &QPushButton::clicked, this, &MainWindow::choix_layer_offset);
+
+    updateShapesButtonLabel();
 }
 
 void MainWindow::setupOffsetButtons()
@@ -335,6 +432,49 @@ void MainWindow::updateModeButtons()
         ui->btn_brosse->setChecked(m_interactionMode == InteractionMode::Brush);
     if (ui->btn_gomme)
         ui->btn_gomme->setChecked(m_interactionMode == InteractionMode::Eraser);
+}
+
+void MainWindow::updateShapesButtonLabel()
+{
+    if (!m_btnShapes) {
+        return;
+    }
+
+    m_btnShapes->setText(QStringLiteral("⬡ Formes"));
+    if (m_shapeDrawMode == ShapeDrawMode::None) {
+        m_btnShapes->setToolTip(QStringLiteral("Choisir une forme à dessiner"));
+        return;
+    }
+
+    m_btnShapes->setToolTip(QStringLiteral("Forme active : %1").arg(shapeModeName(m_shapeDrawMode)));
+}
+
+void MainWindow::activateShapeMode(ShapeDrawMode mode)
+{
+    m_selectedSpritePlacementIndex = -1;
+    sprites.clear_selection();
+    m_isDraggingShape = false;
+    m_shapeDrawMode = mode;
+
+    ensureActivePixelLayer();
+    updateLayerDisplay();
+
+    if (!toolManager.getTools().isEmpty()) {
+        toolManager.setActiveTool(toolManager.getTools()[0]);
+    }
+
+    setInteractionMode(InteractionMode::Brush);
+    updateShapesButtonLabel();
+
+    if (toolManager.getActiveTool()) {
+        ui->sliderTaille->setValue(static_cast<int>(toolManager.getActiveTool()->getTailleCurseur()));
+    }
+    if (auto* brosse = dynamic_cast<outilbrosse*>(toolManager.getActiveTool())) {
+        ui->sliderOpacite->setValue(qBound(0, qRound(brosse->getOpacity() * 100.0f), 100));
+    }
+
+    update_curseur();
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
 void MainWindow::setInteractionMode(InteractionMode mode)
@@ -489,6 +629,111 @@ QRect MainWindow::selectionRectFromPoints(const QPoint& a, const QPoint& b) cons
         rect.setHeight(1);
     }
     return rect;
+}
+
+QRect MainWindow::currentShapeRectWorld() const
+{
+    return selectionRectFromPoints(m_shapeAnchorWorld, m_shapeCurrentWorld);
+}
+
+QVector<QPoint> MainWindow::buildShapeStrokePoints(const QRect& worldRect) const
+{
+    QVector<QPoint> points;
+    const QRect rect = worldRect.normalized();
+    if (!rect.isValid()) {
+        return points;
+    }
+
+    const int left = rect.left();
+    const int right = rect.right();
+    const int top = rect.top();
+    const int bottom = rect.bottom();
+    const int centerX = rect.center().x();
+    const int centerY = rect.center().y();
+
+    switch (m_shapeDrawMode) {
+    case ShapeDrawMode::Rectangle:
+        appendLinePoints(points, QPoint(left, top), QPoint(right, top));
+        appendLinePoints(points, QPoint(right, top), QPoint(right, bottom));
+        appendLinePoints(points, QPoint(right, bottom), QPoint(left, bottom));
+        appendLinePoints(points, QPoint(left, bottom), QPoint(left, top));
+        break;
+
+    case ShapeDrawMode::Diamond:
+        appendLinePoints(points, QPoint(centerX, top), QPoint(right, centerY));
+        appendLinePoints(points, QPoint(right, centerY), QPoint(centerX, bottom));
+        appendLinePoints(points, QPoint(centerX, bottom), QPoint(left, centerY));
+        appendLinePoints(points, QPoint(left, centerY), QPoint(centerX, top));
+        break;
+
+    case ShapeDrawMode::Circle: {
+        const double rx = qMax(0.5, rect.width() / 2.0);
+        const double ry = qMax(0.5, rect.height() / 2.0);
+        const QPointF center = rect.center();
+        const int steps = qMax(24, qRound(SHAPE_PI * (rx + ry)));
+        for (int i = 0; i <= steps; ++i) {
+            const double angle = (2.0 * SHAPE_PI * i) / static_cast<double>(steps);
+            const int x = qRound(center.x() + rx * std::cos(angle));
+            const int y = qRound(center.y() + ry * std::sin(angle));
+            appendUniquePoint(points, QPoint(x, y));
+        }
+        break;
+    }
+
+    case ShapeDrawMode::None:
+    default:
+        break;
+    }
+
+    return points;
+}
+
+void MainWindow::drawShapePreview(QPainter& painter) const
+{
+    if (!m_isDraggingShape || m_shapeDrawMode == ShapeDrawMode::None) {
+        return;
+    }
+
+    QColor previewColor(255, 255, 255, 220);
+    if (auto* brosse = dynamic_cast<outilbrosse*>(toolManager.getActiveTool())) {
+        previewColor = brosse->getCouleur();
+        previewColor.setAlpha(220);
+    }
+
+    QPen previewPen(previewColor, 2.0 / m_zoom);
+    previewPen.setCosmetic(false);
+    painter.setPen(previewPen);
+    painter.setBrush(Qt::NoBrush);
+
+    const QRect rect = currentShapeRectWorld().normalized();
+    switch (m_shapeDrawMode) {
+    case ShapeDrawMode::Circle:
+        painter.drawEllipse(rect);
+        break;
+    case ShapeDrawMode::Rectangle:
+        painter.drawRect(rect);
+        break;
+    case ShapeDrawMode::Diamond: {
+        QPolygon diamond;
+        diamond << QPoint(rect.center().x(), rect.top())
+                << QPoint(rect.right(), rect.center().y())
+                << QPoint(rect.center().x(), rect.bottom())
+                << QPoint(rect.left(), rect.center().y());
+        painter.drawPolygon(diamond);
+        break;
+    }
+    case ShapeDrawMode::None:
+    default:
+        break;
+    }
+}
+
+bool MainWindow::isShapeDrawingActive() const
+{
+    return m_interactionMode == InteractionMode::Brush
+        && m_shapeDrawMode != ShapeDrawMode::None
+        && m_selectedSpritePlacementIndex < 0
+        && dynamic_cast<PixelLayer*>(layer_manager.getActiveLayer()) != nullptr;
 }
 
 void MainWindow::refreshSelectionBoundsFromObjects()
@@ -1084,6 +1329,21 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
         return;
     }
 
+    if (isShapeDrawingActive()) {
+        if (!isInMapViewport(event->pos()) || !toolManager.getActiveTool()) {
+            return;
+        }
+
+        m_timerReseau->stop();
+        m_pointsTraitCourant.clear();
+        m_hasSentChunkDuringCurrentStroke = false;
+        m_isDraggingShape = true;
+        m_shapeAnchorWorld = screenToClampedWorldInMap(event->pos());
+        m_shapeCurrentWorld = m_shapeAnchorWorld;
+        update();
+        return;
+    }
+
     outil* currentTool  = toolManager.getActiveTool();
     Layer* activeLayer = layer_manager.getActiveLayer();
 
@@ -1149,6 +1409,15 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
         return;
     }
 
+    if (m_isDraggingShape && (event->buttons() & Qt::LeftButton)) {
+        const QPoint newWorld = screenToClampedWorldInMap(event->pos());
+        if (newWorld != m_shapeCurrentWorld) {
+            m_shapeCurrentWorld = newWorld;
+            update();
+        }
+        return;
+    }
+
     if ((event->buttons() & Qt::LeftButton) && m_selectedSpritePlacementIndex >= 0) {
         return;
     }
@@ -1205,6 +1474,27 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 
     if (m_interactionMode == InteractionMode::ObjectMove) {
         finishSelectedObjectsMove();
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_isDraggingShape) {
+        m_shapeCurrentWorld = screenToClampedWorldInMap(event->pos());
+
+        auto* activePixelLayer = dynamic_cast<PixelLayer*>(layer_manager.getActiveLayer());
+        outil* currentTool = toolManager.getActiveTool();
+        const QVector<QPoint> shapePoints = buildShapeStrokePoints(currentShapeRectWorld());
+
+        if (activePixelLayer && currentTool && !shapePoints.isEmpty()) {
+            currentTool->setDernierePosition(shapePoints.first());
+            for (const QPoint& point : shapePoints) {
+                currentTool->appliquer(point, *activePixelLayer);
+            }
+            sendPoints(shapePoints);
+        }
+
+        m_isDraggingShape = false;
+        update();
         refreshCursorForPosition(event->pos());
         return;
     }
@@ -1287,6 +1577,8 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         painter.drawRect(selectionRect);
     }
 
+    drawShapePreview(painter);
+
     painter.setPen(QPen(Qt::red, 2.0 / m_zoom));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(documentRect);
@@ -1296,6 +1588,9 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 
 void MainWindow::choix_brosse() {
     m_selectedSpritePlacementIndex = -1;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
     sprites.clear_selection();
     ensureActivePixelLayer();
     updateLayerDisplay();
@@ -1312,6 +1607,9 @@ void MainWindow::choix_brosse() {
 
 void MainWindow::choix_gomme() {
     m_selectedSpritePlacementIndex = -1;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
     sprites.clear_selection();
     ensureActivePixelLayer();
     updateLayerDisplay();
@@ -1326,6 +1624,9 @@ void MainWindow::choix_gomme() {
 void MainWindow::choix_selection_objets()
 {
     m_selectedSpritePlacementIndex = -1;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
     sprites.clear_selection();
     if (auto* objectLayer = currentEditableObjectLayer(true)) {
         layer_manager.setActiveLayer(objectLayer->getId());
@@ -1338,6 +1639,9 @@ void MainWindow::choix_selection_objets()
 void MainWindow::choix_decalage_objets()
 {
     m_selectedSpritePlacementIndex = -1;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
     sprites.clear_selection();
     if (auto* objectLayer = currentEditableObjectLayer(true)) {
         layer_manager.setActiveLayer(objectLayer->getId());
@@ -1579,6 +1883,9 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 void MainWindow::choix_layer_offset()
 {
     m_selectedSpritePlacementIndex = -1;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
     sprites.clear_selection();
     m_isDraggingLayer = false;
     setInteractionMode(InteractionMode::LayerOffset);
@@ -2121,7 +2428,13 @@ void MainWindow::dropEvent(QDropEvent *event)
     const QPoint worldPos = screenToClampedWorldInMap(event->position().toPoint());
 
     if (placeSpriteOnMap(spriteIndex, worldPos)) {
+        m_selectedSpritePlacementIndex = spriteIndex;
+        sprites.select_sprite(spriteIndex);
+        m_shapeDrawMode = ShapeDrawMode::None;
+        m_isDraggingShape = false;
+        updateShapesButtonLabel();
         setInteractionMode(InteractionMode::Brush);
+        refreshCursorForPosition(event->position().toPoint());
         event->acceptProposedAction();
         return;
     }

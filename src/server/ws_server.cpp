@@ -539,7 +539,6 @@ public:
         sqlite3_bind_int(stmt, 2, userId);
 
         bool result = false;
-        // only works if user is even part of the project
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             // Read the role string from the database
             const unsigned char* roleText = sqlite3_column_text(stmt, 0);
@@ -1318,7 +1317,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     std::string new_role = payload.value("role","");
 
                     // verify that the user can send this type of invite
-                    // fonction qui verif si user = owner ou editor, ou que le role partagé = spectator, sinon ok
+                    // fonction qui verif si user = proprio, sinon verif que le role attribué est designer, et verif que role = userId role, sinon ok
                     if (!g_db->verif_role(userId,projectId,new_role)){
                         send_to_session(session, make_message("err.project",
                             json{ {"message","requete nécessite + grande authorité"} }, reqId));
@@ -1361,6 +1360,7 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     std::string layerId = payload.value("layerId", "");
                     std::string name    = payload.value("name", "");
+                    std::string layerType = payload.value("layerType", "pixel");
 
                     if (layerId.empty()) {
                         send_to_session(session, make_message("err.layer",
@@ -1385,6 +1385,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         json{ {"projectId", projectId},
                               {"layerId",   layerId},
                               {"name",      name},
+                              {"layerType", layerType},
                               {"userId",    session->userId},
                               {"username",  session->username} }
                     ), session->id);

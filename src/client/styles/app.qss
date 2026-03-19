@@ -336,14 +336,12 @@ QToolButton:checked {
 /* ===== Dock widgets ===== */
 QDockWidget {
     color: #f2f4f8;
-    titlebar-close-icon: none;
-    titlebar-normal-icon: none;
 }
 
 QDockWidget::title {
     background-color: #2b2d31;
     text-align: left;
-    padding: 8px 12px;
+    padding: 6px 12px;
     border-bottom: 1px solid #3a3d44;
     font-weight: 600;
 }
@@ -352,6 +350,51 @@ QDockWidget > QWidget {
     background-color: #23252b;
 }
 
+/* Bouton fermer du dock */
+QDockWidget::close-button {
+    background-color: transparent;
+    border: none;
+    border-radius: 4px;
+    padding: 2px;
+    subcontrol-position: top right;
+    subcontrol-origin: margin;
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 16px;
+    height: 16px;
+}
+
+QDockWidget::close-button:hover {
+    background-color: #c0392b;
+}
+
+QDockWidget::close-button:pressed {
+    background-color: #922b21;
+}
+
+/* Bouton flottant du dock */
+QDockWidget::float-button {
+    background-color: transparent;
+    border: none;
+    border-radius: 4px;
+    padding: 2px;
+    subcontrol-position: top right;
+    subcontrol-origin: margin;
+    position: absolute;
+    top: 4px;
+    right: 24px;
+    width: 16px;
+    height: 16px;
+}
+
+QDockWidget::float-button:hover {
+    background-color: #404552;
+}
+
+QDockWidget::float-button:pressed {
+    background-color: #2f333b;
+}
 /* ===== Frames ===== */
 QFrame {
     border-color: #3a3d44;

@@ -21,12 +21,10 @@ QLabel {
     background: transparent;
 }
 
-/* Labels secondaires */
 QLabel[secondary="true"] {
     color: #aeb6c2;
 }
 
-/* Labels d'état */
 QLabel[success="true"] {
     color: #57c27d;
     font-weight: 600;
@@ -64,14 +62,14 @@ QDoubleSpinBox:focus {
 }
 
 /* ===== Boutons ===== */
+/* CORRECTION : suppression de min-height/min-width globaux qui cassaient
+   les petits boutons (flèches de calques, boutons sprite, etc.)         */
 QPushButton {
     background-color: #353840;
     color: #f2f4f8;
     border: 1px solid #444854;
     border-radius: 8px;
-    padding: 6px 12px;
-    min-height: 30px;
-    min-width: 90px;
+    padding: 4px 8px;
     font-weight: 500;
 }
 
@@ -103,6 +101,9 @@ QPushButton[primary="true"] {
     color: white;
     border: 1px solid #6da0ff;
     font-weight: 600;
+    min-height: 30px;
+    min-width: 90px;
+    padding: 6px 12px;
 }
 
 QPushButton[primary="true"]:hover {
@@ -120,6 +121,9 @@ QPushButton[danger="true"] {
     color: #ffecef;
     border: 1px solid #a44b57;
     font-weight: 600;
+    min-height: 30px;
+    min-width: 90px;
+    padding: 6px 12px;
 }
 
 QPushButton[danger="true"]:hover {
@@ -408,7 +412,6 @@ QToolTip {
 }
 
 /* ===== Correctif spécifique QFileDialog ===== */
-
 QFileDialog {
     background-color: #f3f3f3;
     color: #111111;
@@ -501,9 +504,7 @@ QFileDialog QScrollBar::handle:horizontal:hover {
     background: #909090;
 }
 
-
 /* ===== Correctif spécifique QColorDialog ===== */
-
 QColorDialog {
     background-color: #f3f3f3;
     color: #111111;

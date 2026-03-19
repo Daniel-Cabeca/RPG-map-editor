@@ -12,9 +12,8 @@
 #include <QBuffer>
 #include <QKeyEvent>
 #include <QMimeData>
-#include <QPainter>
-#include <QFontMetrics>
 #include <QHBoxLayout>
+#include <QCheckBox>
 #include <QSet>
 #include <QSizePolicy>
 #include <QUuid>
@@ -30,12 +29,13 @@ float BRUSH_SIZE_INCREMENT = 10; //applies to how much the brush will be changed
 MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
-    , m_metersPerPixel(metersPerPixel > 0.0 ? metersPerPixel : 1.0)
+    , m_metersPerPixel(metersPerPixel)
 {
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
 
     setupModeButtons();
+    setupOffsetButtons();
     updateTopToolbarLayout();
 
     // ==== MENU SELECTION DE SPRITES ====
@@ -79,7 +79,9 @@ MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
         ui->sprites,
         ui->slider_espacement,
         m_btnObjectSelection,
-        m_btnObjectMove
+        m_btnObjectMove,
+        m_btnLayerOffset,
+        m_btnOffsetReset
     };
 
     for (QWidget* w : widgetsUI) {
@@ -149,9 +151,8 @@ MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
     // ===== CONNEXIONS CALQUES =====
     connect(ui->btn_addLayer,    &QPushButton::clicked, this, &MainWindow::onAddLayer);
     connect(ui->btn_removeLayer, &QPushButton::clicked, this, &MainWindow::onRemoveLayer);
-
-    connect(ui->layerList, &QListWidget::itemClicked,  this, &MainWindow::onLayerClicked);
-    connect(ui->layerList, &QListWidget::itemChanged,  this, &MainWindow::onLayerVisibilityChanged);
+    connect(ui->layerList, &QListWidget::itemClicked, this, &MainWindow::onLayerClicked);
+    connect(ui->layerList, &QListWidget::itemChanged, this, &MainWindow::onLayerVisibilityChanged);
 
     m_timerReseau = new QTimer(this);
     m_timerReseau->setInterval(REFRESH_RATE);
@@ -281,33 +282,59 @@ void MainWindow::setupModeButtons()
     decorateButton(ui->btn_gomme);
 
     m_btnObjectSelection = new QPushButton(QStringLiteral("🔲 Sélection"), this);
-    m_btnObjectMove = new QPushButton(QStringLiteral("↔️ Décalage"), this);
+    m_btnObjectMove      = new QPushButton(QStringLiteral("↔️ Décalage"), this);
+    m_btnLayerOffset     = new QPushButton(QStringLiteral("⤢ Couche"), this);
     decorateButton(m_btnObjectSelection);
     decorateButton(m_btnObjectMove);
+    decorateButton(m_btnLayerOffset);
 
     if (ui->horizontalLayout) {
         ui->horizontalLayout->insertWidget(0, m_btnObjectSelection);
         ui->horizontalLayout->insertWidget(1, m_btnObjectMove);
+        ui->horizontalLayout->insertWidget(2, m_btnLayerOffset);
     }
 
     connect(m_btnObjectSelection, &QPushButton::clicked, this, &MainWindow::choix_selection_objets);
-    connect(m_btnObjectMove, &QPushButton::clicked, this, &MainWindow::choix_decalage_objets);
+    connect(m_btnObjectMove,      &QPushButton::clicked, this, &MainWindow::choix_decalage_objets);
+    connect(m_btnLayerOffset,     &QPushButton::clicked, this, &MainWindow::choix_layer_offset);
+}
+
+void MainWindow::setupOffsetButtons()
+{
+    const QString resetBtnStyle = QStringLiteral(
+        "QPushButton {"
+        "  background-color: #744210; color: #fef3c7;"
+        "  border: none; border-radius: 3px;"
+        "  font-size: 10px; padding: 3px 6px;"
+        "}"
+        "QPushButton:hover   { background-color: #975a16; }"
+        "QPushButton:pressed { background-color: #52300a; }"
+    );
+
+    m_btnOffsetReset = new QPushButton(QStringLiteral("⊙ Reset couche"), this);
+    m_btnOffsetReset->setStyleSheet(resetBtnStyle);
+    m_btnOffsetReset->setCursor(Qt::ArrowCursor);
+    m_btnOffsetReset->setToolTip("Remettre le décalage de la couche active à zéro");
+
+    if (ui->horizontalLayout) {
+        ui->horizontalLayout->addWidget(m_btnOffsetReset);
+    }
+
+    connect(m_btnOffsetReset, &QPushButton::clicked, this, &MainWindow::onLayerOffsetReset);
 }
 
 void MainWindow::updateModeButtons()
 {
-    if (m_btnObjectSelection) {
+    if (m_btnObjectSelection)
         m_btnObjectSelection->setChecked(m_interactionMode == InteractionMode::ObjectSelection);
-    }
-    if (m_btnObjectMove) {
+    if (m_btnObjectMove)
         m_btnObjectMove->setChecked(m_interactionMode == InteractionMode::ObjectMove);
-    }
-    if (ui->btn_brosse) {
+    if (m_btnLayerOffset)
+        m_btnLayerOffset->setChecked(m_interactionMode == InteractionMode::LayerOffset);
+    if (ui->btn_brosse)
         ui->btn_brosse->setChecked(m_interactionMode == InteractionMode::Brush);
-    }
-    if (ui->btn_gomme) {
+    if (ui->btn_gomme)
         ui->btn_gomme->setChecked(m_interactionMode == InteractionMode::Eraser);
-    }
 }
 
 void MainWindow::setInteractionMode(InteractionMode mode)
@@ -1034,6 +1061,15 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
         return;
     }
 
+    if (m_interactionMode == InteractionMode::LayerOffset) {
+        if (isInMapViewport(event->pos()) && layer_manager.getActiveLayer()) {
+            m_isDraggingLayer     = true;
+            m_layerDragLastScreen = event->pos();
+            refreshCursorForPosition(event->pos());
+        }
+        return;
+    }
+
     if (m_interactionMode == InteractionMode::ObjectSelection) {
         startObjectSelection(event->pos());
         return;
@@ -1088,6 +1124,21 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
     }
     refreshCursorForPosition(event->pos());
 
+    if (m_isDraggingLayer && (event->buttons() & Qt::LeftButton)) {
+        const QPoint screenDelta = event->pos() - m_layerDragLastScreen;
+        const QPoint worldDelta(qRound(screenDelta.x() / m_zoom),
+                                qRound(screenDelta.y() / m_zoom));
+        if (!worldDelta.isNull()) {
+            Layer* active = layer_manager.getActiveLayer();
+            if (active) {
+                layer_manager.moveLayerOffset(active->getId(), worldDelta);
+                update();
+            }
+            m_layerDragLastScreen = event->pos();
+        }
+        return;
+    }
+
     if (m_isSelectingObjects) {
         updateObjectSelection(event->pos());
         return;
@@ -1140,6 +1191,12 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         return;
     }
 
+    if (m_interactionMode == InteractionMode::LayerOffset) {
+        m_isDraggingLayer = false;
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
     if (m_interactionMode == InteractionMode::ObjectSelection) {
         finishObjectSelection();
         refreshCursorForPosition(event->pos());
@@ -1166,108 +1223,6 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     m_hasSentChunkDuringCurrentStroke = false;
 
     refreshCursorForPosition(event->pos());
-}
-
-QString MainWindow::formatDistanceMeters(double meters) const
-{
-    if (meters >= 1000.0) {
-        const double kilometers = meters / 1000.0;
-        if (kilometers >= 10.0 || qFuzzyCompare(kilometers, std::round(kilometers))) {
-            return QString::number(std::round(kilometers)) + " km";
-        }
-        return QString::number(kilometers, 'f', 1) + " km";
-    }
-
-    if (meters >= 10.0 || qFuzzyCompare(meters, std::round(meters))) {
-        return QString::number(std::round(meters)) + " m";
-    }
-    if (meters >= 1.0) {
-        return QString::number(meters, 'f', 1) + " m";
-    }
-    if (meters >= 0.1) {
-        return QString::number(meters, 'f', 2) + " m";
-    }
-    return QString::number(meters, 'f', 3) + " m";
-}
-
-void MainWindow::drawScaleOverlay(QPainter& painter, const QRectF& viewport) const
-{
-    if (m_metersPerPixel <= 0.0 || m_zoom <= 0.0) {
-        return;
-    }
-
-    constexpr double targetScreenPx = 140.0;
-    const double targetMeters = (targetScreenPx * m_metersPerPixel) / m_zoom;
-    if (targetMeters <= 0.0) {
-        return;
-    }
-
-    const double exponent = std::floor(std::log10(targetMeters));
-    const double magnitude = std::pow(10.0, exponent);
-    const double normalized = targetMeters / magnitude;
-
-    double niceNormalized = 1.0;
-    if (normalized >= 7.5) {
-        niceNormalized = 10.0;
-    } else if (normalized >= 3.5) {
-        niceNormalized = 5.0;
-    } else if (normalized >= 1.5) {
-        niceNormalized = 2.0;
-    }
-
-    const double displayedMeters = niceNormalized * magnitude;
-    const double barWidthPx = (displayedMeters / m_metersPerPixel) * m_zoom;
-    if (barWidthPx < 24.0) {
-        return;
-    }
-
-    const QString primaryLabel = formatDistanceMeters(displayedMeters);
-    const QString secondaryLabel = QString("1 px = %1")
-        .arg(formatDistanceMeters(m_metersPerPixel));
-
-    QFont labelFont = painter.font();
-    labelFont.setPointSizeF(std::max(8.0, labelFont.pointSizeF()));
-    painter.setFont(labelFont);
-    QFontMetrics metrics(labelFont);
-
-    const int textWidth = std::max(metrics.horizontalAdvance(primaryLabel),
-                                   metrics.horizontalAdvance(secondaryLabel));
-    const int overlayWidth = static_cast<int>(std::ceil(std::max<double>(barWidthPx, textWidth) + 32.0));
-    const int overlayHeight = metrics.height() * 2 + 30;
-    const int margin = 16;
-
-    QRect overlayRect(
-        static_cast<int>(viewport.right()) - overlayWidth - margin,
-        static_cast<int>(viewport.bottom()) - overlayHeight - margin,
-        overlayWidth,
-        overlayHeight
-    );
-
-    painter.save();
-    painter.setClipping(false);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(20, 20, 20, 185));
-    painter.drawRoundedRect(overlayRect, 8, 8);
-
-    const int left = overlayRect.left() + 16;
-    const int baselineY = overlayRect.top() + overlayHeight - 15;
-    const int barTopY = baselineY - 8;
-
-    painter.setPen(QPen(Qt::white, 2));
-    painter.drawLine(QPointF(left, baselineY), QPointF(left + barWidthPx, baselineY));
-    painter.drawLine(QPointF(left, baselineY), QPointF(left, barTopY));
-    painter.drawLine(QPointF(left + barWidthPx, baselineY), QPointF(left + barWidthPx, barTopY));
-
-    painter.drawText(QRect(left, overlayRect.top() + 8, overlayRect.width() - 32, metrics.height()),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     primaryLabel);
-    painter.drawText(QRect(left, overlayRect.top() + 8 + metrics.height(), overlayRect.width() - 32, metrics.height()),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     secondaryLabel);
-
-    painter.restore();
 }
 
 void MainWindow::paintEvent(QPaintEvent *event) {
@@ -1298,7 +1253,6 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     QRectF clippedWorld = exposedWorld.intersected(documentRect);
     if (clippedWorld.isEmpty()) {
         painter.restore();
-        drawScaleOverlay(painter, viewport);
         return;
     }
 
@@ -1315,9 +1269,14 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     painter.fillRect(clippedWorld, QBrush(checker));
 
     for (Layer* layer : layer_manager.getLayers()) {
-        if (layer && layer->isVisible()) {
-            painter.drawImage(clippedWorld, layer->getImage(), clippedWorld);
-        }
+        if (!layer || !layer->isVisible()) continue;
+
+        // Décalage visuel : on translate la source dans l'image du layer
+        // La destination (clippedWorld) reste identique → le contenu hors carte
+        // est naturellement clippé par le documentRect déjà appliqué
+        const QPoint  off = layer->getOffset();
+        const QRectF  src = clippedWorld.translated(-off.x(), -off.y());
+        painter.drawImage(clippedWorld, layer->getImage(), src);
     }
 
     if (m_objectSelectionRectWorld.isValid() && !m_objectSelectionRectWorld.isNull()) {
@@ -1333,7 +1292,6 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     painter.drawRect(documentRect);
 
     painter.restore();
-    drawScaleOverlay(painter, viewport);
 }
 
 void MainWindow::choix_brosse() {
@@ -1415,48 +1373,144 @@ void MainWindow::changer_opacite(int valeur) {
     }
 }
 
-// ===== CALQUES UI =====
+// ===== LAYERS UI =====
 
 void MainWindow::updateLayerDisplay()
 {
     ui->layerList->blockSignals(true);
     ui->layerList->clear();
 
-    Layer* activeLayer    = layer_manager.getActiveLayer();
-    const auto& layers     = layer_manager.getLayers();
+    Layer* activeLayer      = layer_manager.getActiveLayer();
+    const auto& layers      = layer_manager.getLayers();
+    const int   totalLayers = layers.size();
 
-    for (int i = layers.size() - 1; i >= 0; --i) {
+    static const QString rowStyleNormal = QStringLiteral(
+        "QWidget#layerRow { background-color:#3a3d42; border-bottom:1px solid #1e2022; }"
+        "QWidget#layerRow:hover { background-color:#4a7fa5; }"
+    );
+    static const QString rowStyleActive = QStringLiteral(
+        "QWidget#layerRow { background-color:#2e6b44; border-bottom:1px solid #1e2022; }"
+    );
+    static const QString checkStyle = QStringLiteral(
+        "QCheckBox { spacing:0px; background:transparent; }"
+        "QCheckBox::indicator { width:13px; height:13px; border-radius:3px;"
+        "  border:1px solid #666; background:#2b2d31; }"
+        "QCheckBox::indicator:checked { background:#4aa3e8; border:1px solid #4aa3e8; }"
+        "QCheckBox::indicator:hover   { border:1px solid #88bbdd; }"
+    );
+    static const QString arrowContainerStyle = QStringLiteral(
+        "QWidget#arrowContainer { background-color:#1a1c1e;"
+        "  border:1px solid #111315; border-radius:3px; }"
+    );
+    static const QString btnUpStyle = QStringLiteral(
+        "QPushButton { background-color:#3d6a96; color:#dce8f5; border:none;"
+        "  border-bottom:1px solid #111315; border-radius:0px;"
+        "  font-size:9px; font-weight:bold; padding:0px; }"
+        "QPushButton:hover   { background-color:#5288b8; }"
+        "QPushButton:pressed { background-color:#2a4f72; }"
+        "QPushButton:disabled{ background-color:#252830; color:#485060; }"
+    );
+    static const QString btnDownStyle = QStringLiteral(
+        "QPushButton { background-color:#3d6a96; color:#dce8f5; border:none;"
+        "  border-radius:0px; font-size:9px; font-weight:bold; padding:0px; }"
+        "QPushButton:hover   { background-color:#5288b8; }"
+        "QPushButton:pressed { background-color:#2a4f72; }"
+        "QPushButton:disabled{ background-color:#252830; color:#485060; }"
+    );
+    static const QString nameLabelStyle = QStringLiteral(
+        "QLabel { color:#cdd1d8; font-size:12px; background:transparent; border:none; }"
+    );
+    static const QString nameLabelActiveStyle = QStringLiteral(
+        "QLabel { color:#ffffff; font-size:12px; font-weight:bold;"
+        "  background:transparent; border:none; }"
+    );
+
+    for (int i = totalLayers - 1; i >= 0; --i) {
         Layer* layer = layers[i];
         if (!layer) continue;
 
+        const bool isActive = (layer == activeLayer);
+        const int  layerId  = layer->getId();
+
         QListWidgetItem* item = new QListWidgetItem();
-        item->setData(Qt::UserRole, layer->getId());
-
-        QString itemText = (layer->isVisible() ? "\U0001F441\uFE0F " : "\U0001F6AB ") + layer->getName();
-        item->setText(itemText);
-
-        ui->layerList->addItem(item);
-
+        item->setData(Qt::UserRole, layerId);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(layer->isVisible() ? Qt::Checked : Qt::Unchecked);
+        ui->layerList->addItem(item);
 
-        if (layer == activeLayer) {
-            item->setBackground(QColor(52, 152, 219));
-            item->setForeground(QColor(255, 255, 255));
-            ui->layerList->setCurrentItem(item);
-        } else {
-            item->setBackground(QColor(140, 140, 140));
-            item->setForeground(QColor(230, 220, 220));
-        }
-    }
+        QWidget* row = new QWidget();
+        row->setObjectName("layerRow");
+        row->setAttribute(Qt::WA_StyledBackground, true);
+        row->setStyleSheet(isActive ? rowStyleActive : rowStyleNormal);
 
-    if (activeLayer) {
-        ui->layerInfoLabel->setText(
-            QString("\U0001F4CD Calque actif:\n%1\n\nID: %2\nVisible: %3")
-                .arg(activeLayer->getName())
-                .arg(activeLayer->getId())
-                .arg(activeLayer->isVisible() ? "Oui" : "Non")
-        );
+        QHBoxLayout* hbox = new QHBoxLayout(row);
+        hbox->setContentsMargins(6, 3, 4, 3);
+        hbox->setSpacing(6);
+
+        QCheckBox* chkVisible = new QCheckBox(row);
+        chkVisible->setChecked(layer->isVisible());
+        chkVisible->setStyleSheet(checkStyle);
+        chkVisible->setCursor(Qt::ArrowCursor);
+        chkVisible->setToolTip("Visibilité");
+        chkVisible->setFixedSize(15, 15);
+
+        QLabel* nameLabel = new QLabel(layer->getName(), row);
+        nameLabel->setStyleSheet(isActive ? nameLabelActiveStyle : nameLabelStyle);
+        nameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        nameLabel->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
+
+        QWidget* arrowContainer = new QWidget(row);
+        arrowContainer->setObjectName("arrowContainer");
+        arrowContainer->setAttribute(Qt::WA_StyledBackground, true);
+        arrowContainer->setStyleSheet(arrowContainerStyle);
+        arrowContainer->setFixedSize(28, 30);
+
+        QVBoxLayout* vbox = new QVBoxLayout(arrowContainer);
+        vbox->setContentsMargins(1, 1, 1, 1);
+        vbox->setSpacing(0);
+
+        QPushButton* btnUp   = new QPushButton("▲", arrowContainer);
+        QPushButton* btnDown = new QPushButton("▼", arrowContainer);
+        btnUp->setFixedSize(26, 14);
+        btnDown->setFixedSize(26, 14);
+        btnUp->setStyleSheet(btnUpStyle);
+        btnDown->setStyleSheet(btnDownStyle);
+        btnUp->setCursor(Qt::ArrowCursor);
+        btnDown->setCursor(Qt::ArrowCursor);
+        btnUp->setEnabled(i < totalLayers - 1);
+        btnDown->setEnabled(i > 0);
+        vbox->addWidget(btnUp);
+        vbox->addWidget(btnDown);
+
+        hbox->addWidget(chkVisible);
+        hbox->addWidget(nameLabel);
+        hbox->addWidget(arrowContainer);
+
+        item->setSizeHint(QSize(0, 34));
+        ui->layerList->setItemWidget(item, row);
+
+        if (isActive) ui->layerList->setCurrentItem(item);
+
+        connect(chkVisible, &QCheckBox::toggled, this, [this, layerId](bool checked) {
+            Layer* l = layer_manager.getLayer(layerId);
+            if (l && l->isVisible() != checked) {
+                layer_manager.toggleLayerVisibility(layerId);
+                updateLayerDisplay();
+                update();
+            }
+        });
+        connect(btnUp, &QPushButton::clicked, this, [this, layerId]() {
+            layer_manager.priorityLayerUp(layerId);
+            sendMsgMoveLayer(layerId, layer_manager.getIdxLayer(layerId));
+            updateLayerDisplay();
+            update();
+        });
+        connect(btnDown, &QPushButton::clicked, this, [this, layerId]() {
+            layer_manager.priorityLayerDown(layerId);
+            sendMsgMoveLayer(layerId, layer_manager.getIdxLayer(layerId));
+            updateLayerDisplay();
+            update();
+        });
     }
 
     ui->layerList->blockSignals(false);
@@ -1516,6 +1570,26 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
     int layerId = item->data(Qt::UserRole).toInt();
     layer_manager.toggleLayerVisibility(layerId);
     updateLayerDisplay();
+    update();
+}
+// ================================================================
+// LAYERS - Offset de rendu (drag souris)
+// ================================================================
+
+void MainWindow::choix_layer_offset()
+{
+    m_selectedSpritePlacementIndex = -1;
+    sprites.clear_selection();
+    m_isDraggingLayer = false;
+    setInteractionMode(InteractionMode::LayerOffset);
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+}
+
+void MainWindow::onLayerOffsetReset()
+{
+    Layer* active = layer_manager.getActiveLayer();
+    if (!active) return;
+    layer_manager.resetLayerOffset(active->getId());
     update();
 }
 
@@ -1746,6 +1820,23 @@ void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString&
     }
 }
 
+void MainWindow::sendMsgMoveLayer(int layerId, int newIndex)
+{
+    if (!m_ws || !m_ws->isValid()) return;
+
+    QJsonObject layerPayload;
+    layerPayload["layerId"]  = QString::number(layerId);
+    layerPayload["newIndex"] = newIndex;
+
+    QJsonObject fullMessage;
+    fullMessage["type"]    = "req.layer.move";
+    fullMessage["payload"] = layerPayload;
+
+    QJsonDocument doc(fullMessage);
+    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
+
+    qDebug() << "Layer move message sent: layerId=" << layerId << "newIndex=" << newIndex;
+}
 
 //RÉCEPTION MSG DU SERVEUR : Quelqu'un d'autre a créé/supprimé un layer
 void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
@@ -1787,7 +1878,28 @@ void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
         updateLayerDisplay();
         update();
     }
+
+    else if (action == "move")
+    {
+        int newIndex = layerData.value("newIndex", -1).toInt();
+
+        if (!layer_manager.getLayer(layerId)) {
+            qDebug() << "Layer" << layerId << "doesn't exist, cannot move.";
+            return;
+        }
+        if (newIndex < 0) {
+            qDebug() << "Invalid newIndex for layer move:" << newIndex;
+            return;
+        }
+
+        layer_manager.moveLayerToIdx(layerId, newIndex);
+        qDebug() << " Layer moved: ID" << layerId << "-> index" << newIndex;
+
+        updateLayerDisplay();
+        update();
+    }
 }
+
 
 
 // ===== UTILITAIRES =====
@@ -1911,6 +2023,11 @@ bool MainWindow::isInMapViewport(const QPoint& pos) const {
 void MainWindow::refreshCursorForPosition(const QPoint& pos) {
     if (!isInMapViewport(pos)) {
         unsetCursor();
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::LayerOffset) {
+        setCursor(m_isDraggingLayer ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
         return;
     }
 

@@ -28,6 +28,12 @@ class Layer {
         void toggleVisibility() { visibility = !visibility; }
         void setImage(const QImage &newImage) { image = newImage;}
 
+        // Offset de rendu (décalage visuel uniquement, ne modifie pas les données)
+        QPoint getOffset() const { return m_offset; }
+        void setOffset(const QPoint& offset) { m_offset = offset; }
+        void moveOffset(const QPoint& delta)  { m_offset += delta; }
+        void resetOffset()                    { m_offset = {0, 0}; }
+
         virtual void dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen);
         virtual void supprimer(const QPoint &point, const QPoint &arrivee, float taille);
 
@@ -36,6 +42,7 @@ class Layer {
         QString name;
         bool visibility = true;
         QImage image;
+        QPoint m_offset = {0, 0};  // décalage visuel de rendu
 
     };
 #endif // Layer_H

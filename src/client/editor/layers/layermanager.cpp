@@ -68,6 +68,8 @@ ObjectLayer* LayerManager::createObjectLayer(sprite_loader* loader , QString nam
     return newLayer;
 }
 
+// Création avec ID imposé : utilisé pour rejouer l'historique réseau au join
+// et pour synchroniser un layer créé par un autre client en temps réel.
 Layer* LayerManager::createLayerWithId(LayerType layerType, int id, QString name, int w, int h)
 {
     if (layerType == LayerType::Pixel) {
@@ -81,8 +83,6 @@ Layer* LayerManager::createLayerWithId(LayerType layerType, int id, QString name
     }
 }
 
-// Création avec ID imposé : utilisé pour rejouer l'historique réseau au join
-// et pour synchroniser un layer créé par un autre client en temps réel.
 PixelLayer* LayerManager::createPixelLayerWithId(int id, QString name, int w, int h)
 {
     // Si ce layer existe déjà localement, on ne le recrée pas
@@ -138,9 +138,37 @@ ObjectLayer* LayerManager::createObjectLayerWithId(int id, sprite_loader* loader
     return newLayer;
 }
 
-Layer* LayerManager::getLayer(int layerId)
+// Priority Layer
+void LayerManager::priorityLayerUp(int layerId)
 {
-    return layerMap.value(layerId, nullptr);
+    int idx = getIdxLayer(layerId);
+    
+    // Si déjà en haut (idx = layers.size() - 1)
+    if (idx < 0 || idx >= layers.size() - 1) return;
+
+    std::swap(layers[idx], layers[idx + 1]);
+}
+
+void LayerManager::priorityLayerDown(int layerId)
+{
+    int idx = getIdxLayer(layerId);
+
+    // si Déjà au fond (idx = 0)
+    if (idx <= 0) return;
+
+    std::swap(layers[idx], layers[idx - 1]);
+}
+
+void LayerManager::moveLayerToIdx(int layerId, int targetIndex)
+{
+    int idx = getIdxLayer(layerId);
+    if (idx < 0) return;
+
+    targetIndex = qBound(0, targetIndex, layers.size() - 1);
+    if (idx == targetIndex) return;
+
+    Layer* layer = layers.takeAt(idx);
+    layers.insert(targetIndex, layer);
 }
 
 void LayerManager::removeLayer(int layerId)
@@ -177,4 +205,25 @@ void LayerManager::toggleLayerVisibility(int layerId)
     Layer* layer = getLayer(layerId);
     if (!layer) return;
     layer->toggleVisibility();
+}
+
+void LayerManager::setLayerOffset(int layerId, const QPoint& offset)
+{
+    Layer* layer = getLayer(layerId);
+    if (!layer) return;
+    layer->setOffset(offset);
+}
+
+void LayerManager::moveLayerOffset(int layerId, const QPoint& delta)
+{
+    Layer* layer = getLayer(layerId);
+    if (!layer) return;
+    layer->moveOffset(delta);
+}
+
+void LayerManager::resetLayerOffset(int layerId)
+{
+    Layer* layer = getLayer(layerId);
+    if (!layer) return;
+    layer->resetOffset();
 }

@@ -22,7 +22,6 @@
 #include <QStringList>
 #include <QResizeEvent>
 #include <QImage>
-#include <QPainter>
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -41,7 +40,8 @@ enum class InteractionMode {
     Brush,
     Eraser,
     ObjectSelection,
-    ObjectMove
+    ObjectMove,
+    LayerOffset
 };
 
 class MainWindow : public QMainWindow
@@ -49,7 +49,7 @@ class MainWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    explicit MainWindow(double metersPerPixel = 1.0, QWidget *parent = nullptr);
+    MainWindow(double metersPerPixel = 1.0, QWidget *parent = nullptr);
     ~MainWindow();
 
     void update_curseur();
@@ -74,9 +74,6 @@ public:
     void setWs(QWebSocket* ws);
 
 private:
-    QString formatDistanceMeters(double meters) const;
-    void drawScaleOverlay(QPainter& painter, const QRectF& viewport) const;
-
     Ui::MainWindow *ui;
     ToolManager toolManager;
     sprite_loader sprites;
@@ -98,6 +95,7 @@ private:
 
     int m_offsetX = 310;
     int m_offsetY = 60;
+
     double m_metersPerPixel = 1.0;
 
     QVector<QPoint> m_pointsTraitCourant;
@@ -108,7 +106,16 @@ private:
     QCursor m_mapCursor;
 
     QPushButton* m_btnObjectSelection = nullptr;
-    QPushButton* m_btnObjectMove = nullptr;
+    QPushButton* m_btnObjectMove      = nullptr;
+    QPushButton* m_btnLayerOffset     = nullptr;
+
+    // Drag de couche (mode LayerOffset)
+    bool   m_isDraggingLayer      = false;
+    QPoint m_layerDragLastScreen;
+
+    // Offset de couche — uniquement le bouton reset
+    QPushButton* m_btnOffsetReset = nullptr;
+    static constexpr int OFFSET_STEP = 10;
     InteractionMode m_interactionMode = InteractionMode::Brush;
     bool m_isSelectingObjects = false;
     bool m_isMovingSelectedObjects = false;
@@ -134,6 +141,7 @@ private:
     QRect strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const;
 
     void setupModeButtons();
+    void setupOffsetButtons();
     void updateModeButtons();
     void setInteractionMode(InteractionMode mode);
     void updateTopToolbarLayout();
@@ -201,10 +209,15 @@ private slots:
     void onLayerClicked(QListWidgetItem* item);
     void onLayerVisibilityChanged(QListWidgetItem* item);
 
+    // ===== CALQUES OFFSET =====
+    void choix_layer_offset();
+    void onLayerOffsetReset();
+
     // ===== CALQUES SYNC =====
     void sendMsgLayer(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);
     void receiveMsgLayer(const QVariantMap& layerData);
 
+    void sendMsgMoveLayer(int layerId, int newIndex);
 
     // ===== Synchro =====
     void onTextMessageReceived(const QString &message);

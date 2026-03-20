@@ -32,6 +32,7 @@ public:
 
     void dessiner(const QPoint& start, const QPoint& end, const QPen& pen, StrokeShape shape = StrokeShape::Round) override;
     void supprimer(const QPoint& start, const QPoint& end, float size, StrokeShape shape = StrokeShape::Round) override;
+    QStringList removeObjectsAlongStroke(const QPoint& start, const QPoint& end, float size, StrokeShape shape = StrokeShape::Round);
     bool placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth = 5, const QString& objectId = QString());
     bool placeSpriteImageAt(const QImage& sprite, const QPoint& center, int penWidth = 5, const QString& objectId = QString());
     QStringList objectIdsInRect(const QRect& selectionRect) const;

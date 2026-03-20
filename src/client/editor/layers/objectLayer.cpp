@@ -65,6 +65,12 @@ void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPe
 
 void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float taille, StrokeShape shape)
 {
+    removeObjectsAlongStroke(point, arrivee, taille, shape);
+}
+
+QStringList ObjectLayer::removeObjectsAlongStroke(const QPoint& point, const QPoint& arrivee, float taille, StrokeShape shape)
+{
+    QStringList removedIds;
     bool objetSupprime = false;
 
     const float dx = arrivee.x() - point.x();
@@ -87,6 +93,7 @@ void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float ta
         }
 
         if (intersects) {
+            removedIds.append(objects.at(i).objectId);
             objects.removeAt(i);
             objetSupprime = true;
         }
@@ -95,6 +102,8 @@ void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float ta
     if (objetSupprime) {
         redessinerCouche();
     }
+
+    return removedIds;
 }
 
 

@@ -120,6 +120,12 @@ private:
     QTimer* m_timerReseau;
     bool m_hasSentChunkDuringCurrentStroke = false;
     int m_selectedSpritePlacementIndex = -1;
+    bool m_isObjectBrushStroke = false;
+    bool m_isObjectEraserStroke = false;
+    QPointF m_lastObjectBrushCursorWorld;
+    qreal m_distanceSinceLastObjectPlacement = 0.0;
+    qreal m_nextObjectPlacementSpacing = 1.0;
+    QPoint m_lastObjectEraserWorld;
 
     QCursor m_mapCursor;
 
@@ -197,6 +203,15 @@ private:
 
     void toggle_sprite_window();
     void reloadSpriteWindow();
+    int chooseRandomSelectedSpriteIndex() const;
+    qreal computeSpritePlacementSpacing(int spriteIndex) const;
+    bool startObjectBrushStroke(const QPoint& screenPos);
+    void updateObjectBrushStroke(const QPoint& screenPos);
+    void finishObjectBrushStroke();
+    bool startObjectEraserStroke(const QPoint& screenPos);
+    void updateObjectEraserStroke(const QPoint& screenPos);
+    void finishObjectEraserStroke();
+    void eraseObjectsOnObjectLayer(ObjectLayer* objectLayer, const QPoint& fromWorld, const QPoint& toWorld);
     QPoint clampWorldToMap(const QPoint& worldPos) const;
     QPoint defaultSpriteDropWorldPos() const;
     ObjectLayer* ensureActiveObjectLayer();

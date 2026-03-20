@@ -26,6 +26,7 @@
 #include <QtGlobal>
 #include <QLabel>
 #include <QStatusBar>
+#include <QVector2D>
 #include <numeric>
 
 namespace {
@@ -128,21 +129,37 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
     m_spriteSelector->hide();
     reloadSpriteWindow();
-    connect(m_spriteSelector, &sprite_window::spriteSelected, this, [this](int index) {
-        this->sprites.select_sprite(index);
-        this->m_selectedSpritePlacementIndex = index;
+    connect(m_spriteSelector, &sprite_window::spriteToggled, this, [this](int index, bool selected) {
+        if (selected != this->sprites.isSelected(index)) {
+            this->sprites.toggle_sprite_selection(index);
+        }
+        const QVector<int> selectedSprites = this->sprites.getSelectedIndices();
+        this->m_spriteSelector->setSelectedSprites(selectedSprites);
+        this->m_selectedSpritePlacementIndex = selectedSprites.isEmpty() ? -1 : selectedSprites.last();
         this->m_shapeDrawMode = ShapeDrawMode::None;
         this->m_isDraggingShape = false;
         this->updateShapesButtonLabel();
-        this->setInteractionMode(InteractionMode::Brush);
+
+        if (!selectedSprites.isEmpty()) {
+            this->toolManager.setActiveTool(this->toolManager.getTools()[0]);
+            this->setInteractionMode(InteractionMode::Brush);
+            this->update_curseur();
+        }
     });
     connect(m_spriteSelector, &sprite_window::spriteDoubleClicked, this, [this](int index) {
-        this->sprites.select_sprite(index);
-        this->m_selectedSpritePlacementIndex = index;
+        if (!this->sprites.isSelected(index)) {
+            this->sprites.toggle_sprite_selection(index);
+        }
+
+        const QVector<int> selectedSprites = this->sprites.getSelectedIndices();
+        this->m_spriteSelector->setSelectedSprites(selectedSprites);
+        this->m_selectedSpritePlacementIndex = selectedSprites.isEmpty() ? -1 : selectedSprites.last();
         this->m_shapeDrawMode = ShapeDrawMode::None;
         this->m_isDraggingShape = false;
         this->updateShapesButtonLabel();
+        this->toolManager.setActiveTool(this->toolManager.getTools()[0]);
         this->setInteractionMode(InteractionMode::Brush);
+        this->update_curseur();
         this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
     });
     connect(m_spriteSelector, &sprite_window::addSpriteRequested, this, [this]() {
@@ -663,6 +680,26 @@ void MainWindow::reloadSpriteWindow()
     for (const QImage& sprite : sprites.getSprites()) {
         m_spriteSelector->add_sprite(sprite);
     }
+
+    m_spriteSelector->setSelectedSprites(sprites.getSelectedIndices());
+}
+
+int MainWindow::chooseRandomSelectedSpriteIndex() const
+{
+    return sprites.getRandomSelectedIndex();
+}
+
+qreal MainWindow::computeSpritePlacementSpacing(int spriteIndex) const
+{
+    const QImage spriteImage = sprites.getSprite(spriteIndex);
+    const qreal scale = static_cast<qreal>(qMax(1, ui->sliderTaille->value())) / 5.0;
+
+    if (spriteImage.isNull()) {
+        return qMax<qreal>(1.0, scale * qMax<qreal>(1.0, sprites.getEspacement()));
+    }
+
+    const qreal scaledWidth = qMax<qreal>(1.0, spriteImage.width() * scale);
+    return qMax<qreal>(1.0, scaledWidth * qMax<qreal>(0.05, sprites.getEspacement()));
 }
 
 QPoint MainWindow::clampWorldToMap(const QPoint& worldPos) const
@@ -725,6 +762,20 @@ ObjectLayer* MainWindow::ensureActiveObjectLayer()
 {
     if (auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer())) {
         return objectLayer;
+    }
+
+    if (auto* objectLayer = selectedObjectLayer()) {
+        layer_manager.setActiveLayer(objectLayer->getId());
+        updateLayerDisplay();
+        return objectLayer;
+    }
+
+    for (Layer* layer : layer_manager.getLayers()) {
+        if (auto* objectLayer = dynamic_cast<ObjectLayer*>(layer)) {
+            layer_manager.setActiveLayer(objectLayer->getId());
+            updateLayerDisplay();
+            return objectLayer;
+        }
     }
 
     ObjectLayer* objectLayer = layer_manager.createObjectLayer(&sprites, "", getMapWidth(), getMapHeight());
@@ -1089,8 +1140,6 @@ void MainWindow::finishSelectedObjectsMove()
 
 bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
 {
-    sprites.select_sprite(spriteIndex);
-
     ObjectLayer* objectLayer = ensureActiveObjectLayer();
     if (!objectLayer) {
         return false;
@@ -1104,8 +1153,10 @@ bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
         return false;
     }
 
+    m_selectedSpritePlacementIndex = spriteIndex;
     updateLayerDisplay();
     update();
+    refreshMinimap();
     sendSpritePlacement(objectLayer->getId(), spriteIndex, clampedPos, spriteSize, objectId);
     return true;
 }
@@ -1185,6 +1236,7 @@ void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
 
     if (placed) {
         update();
+        refreshMinimap();
     }
 }
 
@@ -1248,6 +1300,7 @@ void MainWindow::receiveObjectMove(const QVariantMap& rawPayload)
             refreshSelectionBoundsFromObjects();
         }
         update();
+        refreshMinimap();
     }
 }
 
@@ -1332,6 +1385,7 @@ void MainWindow::receiveObjectDelete(const QVariantMap& rawPayload)
     }
 
     update();
+    refreshMinimap();
 }
 
 void MainWindow::deleteSelectedObjects()
@@ -1350,6 +1404,7 @@ void MainWindow::deleteSelectedObjects()
     clearObjectSelection();
     updateLayerDisplay();
     update();
+    refreshMinimap();
     sendObjectDelete(layerId, objectIdsToDelete);
 }
 
@@ -1458,14 +1513,67 @@ void MainWindow::pasteCopiedObjects()
         refreshSelectionBoundsFromObjects();
         updateLayerDisplay();
         update();
+        refreshMinimap();
         ++m_pasteCount;
     }
 }
 
 
-bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
+void MainWindow::eraseObjectsOnObjectLayer(ObjectLayer* objectLayer, const QPoint& fromWorld, const QPoint& toWorld)
 {
-    if (m_selectedSpritePlacementIndex < 0 || !isInMapViewport(screenPos)) {
+    if (!objectLayer) {
+        return;
+    }
+
+    auto* eraser = dynamic_cast<outilgomme*>(toolManager.getActiveTool());
+    if (!eraser) {
+        return;
+    }
+
+    const QStringList erasedIds = objectLayer->removeObjectsAlongStroke(
+        fromWorld,
+        toWorld,
+        eraser->getTailleCurseur(),
+        eraser->getShape()
+    );
+
+    if (erasedIds.isEmpty()) {
+        return;
+    }
+
+    if (objectLayer->getId() == m_selectedObjectLayerId) {
+        const QSet<QString> erasedSet(erasedIds.begin(), erasedIds.end());
+        QStringList remainingSelection;
+        remainingSelection.reserve(m_selectedObjectIds.size());
+
+        for (const QString& objectId : std::as_const(m_selectedObjectIds)) {
+            if (!erasedSet.contains(objectId)) {
+                remainingSelection.append(objectId);
+            }
+        }
+
+        m_selectedObjectIds = remainingSelection;
+        if (m_selectedObjectIds.isEmpty()) {
+            clearObjectSelection();
+        } else {
+            refreshSelectionBoundsFromObjects();
+        }
+    }
+
+    updateLayerDisplay();
+    update();
+    refreshMinimap();
+    sendObjectDelete(objectLayer->getId(), erasedIds);
+}
+
+bool MainWindow::startObjectBrushStroke(const QPoint& screenPos)
+{
+    if (m_interactionMode != InteractionMode::Brush || !isInMapViewport(screenPos)) {
+        return false;
+    }
+
+    const int spriteIndex = chooseRandomSelectedSpriteIndex();
+    if (spriteIndex < 0) {
         return false;
     }
 
@@ -1475,7 +1583,124 @@ bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
     m_pointsTraitCourant.clear();
     m_hasSentChunkDuringCurrentStroke = false;
 
-    return placeSpriteOnMap(m_selectedSpritePlacementIndex, worldPos);
+    if (!placeSpriteOnMap(spriteIndex, worldPos)) {
+        return false;
+    }
+
+    m_isObjectBrushStroke = true;
+    m_lastObjectBrushCursorWorld = QPointF(worldPos);
+    m_distanceSinceLastObjectPlacement = 0.0;
+    m_nextObjectPlacementSpacing = computeSpritePlacementSpacing(spriteIndex);
+    return true;
+}
+
+void MainWindow::updateObjectBrushStroke(const QPoint& screenPos)
+{
+    if (!m_isObjectBrushStroke || !isInMapViewport(screenPos)) {
+        return;
+    }
+
+    const QPointF targetWorld(screenToClampedWorldInMap(screenPos));
+    QPointF segmentStart = m_lastObjectBrushCursorWorld;
+
+    while (true) {
+        const QVector2D segmentVector(targetWorld - segmentStart);
+        const qreal segmentLength = segmentVector.length();
+        if (segmentLength <= 0.0) {
+            break;
+        }
+
+        if (m_distanceSinceLastObjectPlacement + segmentLength < m_nextObjectPlacementSpacing) {
+            m_distanceSinceLastObjectPlacement += segmentLength;
+            break;
+        }
+
+        const qreal neededDistance = m_nextObjectPlacementSpacing - m_distanceSinceLastObjectPlacement;
+        const qreal ratio = neededDistance / segmentLength;
+        const QPointF placementPoint(
+            segmentStart.x() + (targetWorld.x() - segmentStart.x()) * ratio,
+            segmentStart.y() + (targetWorld.y() - segmentStart.y()) * ratio
+        );
+
+        const int spriteIndex = chooseRandomSelectedSpriteIndex();
+        if (spriteIndex < 0) {
+            break;
+        }
+
+        if (!placeSpriteOnMap(spriteIndex, clampWorldToMap(QPoint(qRound(placementPoint.x()), qRound(placementPoint.y()))))) {
+            break;
+        }
+
+        segmentStart = placementPoint;
+        m_distanceSinceLastObjectPlacement = 0.0;
+        m_nextObjectPlacementSpacing = computeSpritePlacementSpacing(spriteIndex);
+    }
+
+    m_lastObjectBrushCursorWorld = targetWorld;
+}
+
+void MainWindow::finishObjectBrushStroke()
+{
+    m_isObjectBrushStroke = false;
+    m_distanceSinceLastObjectPlacement = 0.0;
+    m_nextObjectPlacementSpacing = 1.0;
+}
+
+bool MainWindow::startObjectEraserStroke(const QPoint& screenPos)
+{
+    if (m_interactionMode != InteractionMode::Eraser || !isInMapViewport(screenPos)) {
+        return false;
+    }
+
+    auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer());
+    if (!objectLayer) {
+        return false;
+    }
+
+    const QPoint worldPos = screenToClampedWorldInMap(screenPos);
+
+    m_timerReseau->stop();
+    m_pointsTraitCourant.clear();
+    m_hasSentChunkDuringCurrentStroke = false;
+
+    eraseObjectsOnObjectLayer(objectLayer, worldPos, worldPos);
+    m_isObjectEraserStroke = true;
+    m_lastObjectEraserWorld = worldPos;
+    return true;
+}
+
+void MainWindow::updateObjectEraserStroke(const QPoint& screenPos)
+{
+    if (!m_isObjectEraserStroke || !isInMapViewport(screenPos)) {
+        return;
+    }
+
+    auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer());
+    if (!objectLayer) {
+        return;
+    }
+
+    const QPoint worldPos = screenToClampedWorldInMap(screenPos);
+    if (worldPos == m_lastObjectEraserWorld) {
+        return;
+    }
+
+    eraseObjectsOnObjectLayer(objectLayer, m_lastObjectEraserWorld, worldPos);
+    m_lastObjectEraserWorld = worldPos;
+}
+
+void MainWindow::finishObjectEraserStroke()
+{
+    m_isObjectEraserStroke = false;
+}
+
+bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
+{
+    if (m_interactionMode != InteractionMode::Brush) {
+        return false;
+    }
+
+    return startObjectBrushStroke(screenPos);
 }
 
 QRect MainWindow::calculateBoundingRect(const QVector<QPoint>& points) {
@@ -1522,6 +1747,10 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
         }
 
         startObjectSelection(event->pos());
+        return;
+    }
+
+    if (startObjectEraserStroke(event->pos())) {
         return;
     }
 
@@ -1619,7 +1848,13 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
         return;
     }
 
-    if ((event->buttons() & Qt::LeftButton) && m_selectedSpritePlacementIndex >= 0) {
+    if (m_isObjectBrushStroke && (event->buttons() & Qt::LeftButton)) {
+        updateObjectBrushStroke(event->pos());
+        return;
+    }
+
+    if (m_isObjectEraserStroke && (event->buttons() & Qt::LeftButton)) {
+        updateObjectEraserStroke(event->pos());
         return;
     }
 
@@ -1680,6 +1915,18 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         } else {
             finishObjectSelection();
         }
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_isObjectBrushStroke) {
+        finishObjectBrushStroke();
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_isObjectEraserStroke) {
+        finishObjectEraserStroke();
         refreshCursorForPosition(event->pos());
         return;
     }
@@ -1793,10 +2040,15 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 
 void MainWindow::choix_brosse() {
     m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
     m_isDraggingShape = false;
     m_shapeDrawMode = ShapeDrawMode::None;
     updateShapesButtonLabel();
     sprites.clear_selection();
+    if (m_spriteSelector) {
+        m_spriteSelector->setSelectedSprites({});
+    }
     ensureActivePixelLayer();
     updateLayerDisplay();
 
@@ -1812,11 +2064,15 @@ void MainWindow::choix_brosse() {
 
 void MainWindow::choix_gomme() {
     m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
     m_isDraggingShape = false;
     m_shapeDrawMode = ShapeDrawMode::None;
     updateShapesButtonLabel();
     sprites.clear_selection();
-    ensureActivePixelLayer();
+    if (m_spriteSelector) {
+        m_spriteSelector->setSelectedSprites({});
+    }
     updateLayerDisplay();
 
     toolManager.setActiveTool(toolManager.getTools()[1]);
@@ -1829,10 +2085,15 @@ void MainWindow::choix_gomme() {
 void MainWindow::choix_selection_objets()
 {
     m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
     m_isDraggingShape = false;
     m_shapeDrawMode = ShapeDrawMode::None;
     updateShapesButtonLabel();
     sprites.clear_selection();
+    if (m_spriteSelector) {
+        m_spriteSelector->setSelectedSprites({});
+    }
     if (auto* objectLayer = currentEditableObjectLayer(true)) {
         layer_manager.setActiveLayer(objectLayer->getId());
         updateLayerDisplay();
@@ -2078,10 +2339,15 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 void MainWindow::choix_layer_offset()
 {
     m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
     m_isDraggingShape = false;
     m_shapeDrawMode = ShapeDrawMode::None;
     updateShapesButtonLabel();
     sprites.clear_selection();
+    if (m_spriteSelector) {
+        m_spriteSelector->setSelectedSprites({});
+    }
     m_isDraggingLayer = false;
     setInteractionMode(InteractionMode::LayerOffset);
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
@@ -2637,10 +2903,15 @@ void MainWindow::dropEvent(QDropEvent *event)
     if (placeSpriteOnMap(spriteIndex, worldPos)) {
         m_selectedSpritePlacementIndex = spriteIndex;
         sprites.select_sprite(spriteIndex);
+        if (m_spriteSelector) {
+            m_spriteSelector->setSelectedSprites(sprites.getSelectedIndices());
+        }
         m_shapeDrawMode = ShapeDrawMode::None;
         m_isDraggingShape = false;
         updateShapesButtonLabel();
+        toolManager.setActiveTool(toolManager.getTools()[0]);
         setInteractionMode(InteractionMode::Brush);
+        update_curseur();
         refreshCursorForPosition(event->position().toPoint());
         event->acceptProposedAction();
         return;

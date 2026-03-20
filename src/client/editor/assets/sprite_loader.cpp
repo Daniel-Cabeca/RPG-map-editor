@@ -1,4 +1,3 @@
-
 // ============================================
 // Fichier : sprite_loader.cpp
 // Description : Gère le chargement des sprites, y compris les sprites par défaut
@@ -13,6 +12,8 @@
 #include <QFileInfo>
 #include <QDebug>
 #include <QImageReader>
+#include <QRandomGenerator>
+#include <QtGlobal>
 
 #include <algorithm>
 
@@ -61,10 +62,6 @@ sprite_loader::sprite_loader()
     for (const std::string& path : paths) {
         load_from_path(QString::fromStdString(path));
     }
-
-    if (!sprites_loaded.isEmpty()) {
-        selected_index = 0;
-    }
 }
 
 bool sprite_loader::addSprite(QWidget* parent)
@@ -110,24 +107,53 @@ bool sprite_loader::addSprite(QWidget* parent)
         addedAny = load_from_path(loadPath) || addedAny;
     }
 
-    if (selected_index < 0 && !sprites_loaded.isEmpty()) {
-        selected_index = 0;
-    }
-
     return addedAny;
 }
 
 const QImage sprite_loader::select_sprite(int new_sprite_id)
 {
     if (new_sprite_id >= 0 && new_sprite_id < sprites_loaded.size()) {
-        selected_index = new_sprite_id;
+        selected_indices = { new_sprite_id };
+    } else {
+        selected_indices.clear();
     }
+
     return get_selectedSprite();
+}
+
+bool sprite_loader::toggle_sprite_selection(int sprite_id)
+{
+    if (sprite_id < 0 || sprite_id >= sprites_loaded.size()) {
+        return false;
+    }
+
+    const int existingIndex = selected_indices.indexOf(sprite_id);
+    if (existingIndex >= 0) {
+        selected_indices.removeAt(existingIndex);
+        return false;
+    }
+
+    selected_indices.append(sprite_id);
+    return true;
+}
+
+void sprite_loader::setSelectedSprites(const QVector<int>& indices)
+{
+    selected_indices.clear();
+
+    for (int index : indices) {
+        if (index < 0 || index >= sprites_loaded.size()) {
+            continue;
+        }
+        if (!selected_indices.contains(index)) {
+            selected_indices.append(index);
+        }
+    }
 }
 
 void sprite_loader::clear_selection()
 {
-    selected_index = -1;
+    selected_indices.clear();
 }
 
 const QImage sprite_loader::get_selectedSprite() const
@@ -136,8 +162,9 @@ const QImage sprite_loader::get_selectedSprite() const
         return QImage();
     }
 
-    if (selected_index >= 0 && selected_index < sprites_loaded.size()) {
-        return sprites_loaded[selected_index];
+    const int selectedIndex = getSelectedIndex();
+    if (selectedIndex >= 0 && selectedIndex < sprites_loaded.size()) {
+        return sprites_loaded[selectedIndex];
     }
 
     return QImage();
@@ -155,6 +182,30 @@ QImage sprite_loader::getSprite(int index) const
 const QVector<QImage>& sprite_loader::getSprites() const
 {
     return sprites_loaded;
+}
+
+int sprite_loader::getSelectedIndex() const
+{
+    if (selected_indices.isEmpty()) {
+        return -1;
+    }
+
+    return selected_indices.last();
+}
+
+int sprite_loader::getRandomSelectedIndex() const
+{
+    if (selected_indices.isEmpty()) {
+        return -1;
+    }
+
+    const int randomPos = QRandomGenerator::global()->bounded(selected_indices.size());
+    return selected_indices.at(randomPos);
+}
+
+bool sprite_loader::isSelected(int sprite_id) const
+{
+    return selected_indices.contains(sprite_id);
 }
 
 std::vector<std::string> sprite_loader::retrieve_from_path(const std::string& path) const
@@ -247,4 +298,3 @@ void sprite_loader::setEspacement(int pourcentage)
         espacement_objets = 0.05f;
     }
 }
-

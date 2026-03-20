@@ -3,14 +3,19 @@
 #include <QApplication>
 #include <QDrag>
 #include <QImage>
+#include <QItemSelectionModel>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSet>
+#include <QSignalBlocker>
 #include <QStandardItem>
 #include <QVBoxLayout>
 
 namespace {
 constexpr int STANDARD_SIZE = 64;
+constexpr int SPRITE_SELECTED_ROLE = Qt::UserRole + 2;
 constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
 
 class SpriteListView final : public QListView
@@ -68,6 +73,7 @@ sprite_window::sprite_window(QWidget *parent)
 
     listView->setViewMode(QListView::IconMode);
     listView->setMovement(QListView::Static);
+    listView->setSelectionMode(QAbstractItemView::ExtendedSelection);
     listView->setDragEnabled(true);
     listView->setDragDropMode(QListView::DragOnly);
     listView->setDefaultDropAction(Qt::CopyAction);
@@ -99,11 +105,38 @@ sprite_window::sprite_window(QWidget *parent)
     layout->addWidget(addButton);
     setWidget(container);
 
-    connect(listView, &QListView::clicked, this, [this](const QModelIndex &index) {
-        emit spriteSelected(index.row());
+    connect(listView, &QListView::pressed, this, [this](const QModelIndex &index) {
+        if (!index.isValid()) {
+            return;
+        }
+
+        QVector<int> finalSelection = m_selectionBeforePress;
+        const bool wasSelected = finalSelection.contains(index.row());
+
+        if (wasSelected) {
+            finalSelection.removeAll(index.row());
+        } else {
+            finalSelection.append(index.row());
+        }
+
+        setSelectedSprites(finalSelection);
+        emit spriteToggled(index.row(), !wasSelected);
     });
 
     connect(listView, &QListView::doubleClicked, this, [this](const QModelIndex &index) {
+        if (!index.isValid()) {
+            return;
+        }
+
+        if (!isSpriteSelected(index.row())) {
+            QVector<int> finalSelection = m_selectionBeforePress;
+            if (!finalSelection.contains(index.row())) {
+                finalSelection.append(index.row());
+            }
+            setSelectedSprites(finalSelection);
+            emit spriteToggled(index.row(), true);
+        }
+
         emit spriteDoubleClicked(index.row());
     });
 
@@ -128,6 +161,7 @@ void sprite_window::add_sprite(const QImage &image)
     item->setEditable(false);
     item->setData(QIcon(pix), Qt::DecorationRole);
     item->setData(image, Qt::UserRole + 1);
+    item->setData(false, SPRITE_SELECTED_ROLE);
 
     model->appendRow(item);
 }
@@ -137,11 +171,80 @@ void sprite_window::clear_sprites()
     model->clear();
 }
 
+void sprite_window::setSpriteSelected(int index, bool selected)
+{
+    if (!model || index < 0 || index >= model->rowCount()) {
+        return;
+    }
+
+    QStandardItem* item = model->item(index);
+    if (!item) {
+        return;
+    }
+
+    item->setData(selected, SPRITE_SELECTED_ROLE);
+
+    if (QItemSelectionModel* selectionModel = listView->selectionModel()) {
+        const QSignalBlocker blocker(selectionModel);
+        const QModelIndex modelIndex = model->index(index, 0);
+        selectionModel->select(
+            modelIndex,
+            (selected ? QItemSelectionModel::Select : QItemSelectionModel::Deselect)
+                | QItemSelectionModel::Rows
+        );
+
+        if (selected) {
+            listView->setCurrentIndex(modelIndex);
+        } else if (listView->currentIndex() == modelIndex) {
+            listView->setCurrentIndex(QModelIndex());
+        }
+    }
+}
+
+void sprite_window::setSelectedSprites(const QVector<int>& indices)
+{
+    QSet<int> selectedSet(indices.begin(), indices.end());
+
+    if (QItemSelectionModel* selectionModel = listView->selectionModel()) {
+        const QSignalBlocker blocker(selectionModel);
+        selectionModel->clearSelection();
+    }
+
+    for (int row = 0; row < model->rowCount(); ++row) {
+        setSpriteSelected(row, selectedSet.contains(row));
+    }
+}
+
+bool sprite_window::isSpriteSelected(int index) const
+{
+    if (!model || index < 0 || index >= model->rowCount()) {
+        return false;
+    }
+
+    const QStandardItem* item = model->item(index);
+    return item && item->data(SPRITE_SELECTED_ROLE).toBool();
+}
+
 bool sprite_window::eventFilter(QObject *obj, QEvent *event)
 {
-    if (event->type() == QEvent::Wheel) {
-        QApplication::sendEvent(listView, event);
-        return true;
+    if (obj == listView->viewport()) {
+        if (event->type() == QEvent::MouseButtonPress) {
+            auto* mouseEvent = static_cast<QMouseEvent*>(event);
+            if (mouseEvent->button() == Qt::LeftButton) {
+                m_selectionBeforePress.clear();
+                for (int row = 0; row < model->rowCount(); ++row) {
+                    if (isSpriteSelected(row)) {
+                        m_selectionBeforePress.append(row);
+                    }
+                }
+            }
+        }
+
+        if (event->type() == QEvent::Wheel) {
+            QApplication::sendEvent(listView, event);
+            return true;
+        }
     }
+
     return QDockWidget::eventFilter(obj, event);
 }

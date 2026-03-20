@@ -16,18 +16,23 @@ public:
     bool addSprite(QWidget* parent = nullptr);
 
     const QImage select_sprite(int new_sprite_id);
+    bool toggle_sprite_selection(int sprite_id);
+    void setSelectedSprites(const QVector<int>& indices);
     void clear_selection();
     const QImage get_selectedSprite() const;
     QImage getSprite(int index) const;
     const QVector<QImage>& getSprites() const;
-    int getSelectedIndex() const { return selected_index; }
+    QVector<int> getSelectedIndices() const { return selected_indices; }
+    int getSelectedIndex() const;
+    int getRandomSelectedIndex() const;
+    bool isSelected(int sprite_id) const;
 
     float getEspacement() const;
     void setEspacement(int pourcentage);
 
 private:
     QVector<QImage> sprites_loaded;
-    int selected_index = -1;
+    QVector<int> selected_indices;
 
     std::vector<std::string> retrieve_from_path(const std::string& path) const;
     bool load_from_path(const QString& path);

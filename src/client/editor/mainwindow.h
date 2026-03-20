@@ -253,10 +253,12 @@ private slots:
     void onLayerOffsetReset();
 
     // ===== CALQUES SYNC =====
-    void sendMsgLayer(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);
-    void receiveMsgLayer(const QVariantMap& layerData);
+    void sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);
+    void sendMsgLayerPriority(int layerId, int newIndex);
+    void sendMsgLayerOffset(int layerId, int offsetX, int offsetY);
 
-    void sendMsgMoveLayer(int layerId, int newIndex);
+    void receivedMsgLayer(const QString& type, const QVariantMap& payload); //recoit tt les types de msg lier aux layers
+
 
     // ===== Synchro =====
     void onTextMessageReceived(const QString &message);

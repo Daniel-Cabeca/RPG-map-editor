@@ -729,7 +729,7 @@ ObjectLayer* MainWindow::ensureActiveObjectLayer()
 
     ObjectLayer* objectLayer = layer_manager.createObjectLayer(&sprites, "", getMapWidth(), getMapHeight());
     updateLayerDisplay();
-    sendMsgLayer("create", objectLayer->getId(), objectLayer->getName(), LayerType::Object);
+    sendMsgLayerCreationSuppr("create", objectLayer->getId(), objectLayer->getName(), LayerType::Object);
     return objectLayer;
 }
 
@@ -748,7 +748,7 @@ PixelLayer* MainWindow::ensureActivePixelLayer()
 
     PixelLayer* pixelLayer = layer_manager.createPixelLayer("", getMapWidth(), getMapHeight());
     updateLayerDisplay();
-    sendMsgLayer("create", pixelLayer->getId(), pixelLayer->getName(), LayerType::Pixel);
+    sendMsgLayerCreationSuppr("create", pixelLayer->getId(), pixelLayer->getName(), LayerType::Pixel);
     return pixelLayer;
 }
 
@@ -1664,6 +1664,12 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 
     if (m_interactionMode == InteractionMode::LayerOffset) {
         m_isDraggingLayer = false;
+        // Envoyer l'offset final au serveur une seule fois, à la fin du drag
+        Layer* active = layer_manager.getActiveLayer();
+        if (active) {
+            const QPoint off = active->getOffset();
+            sendMsgLayerOffset(active->getId(), off.x(), off.y());
+        }
         refreshCursorForPosition(event->pos());
         return;
     }
@@ -1994,13 +2000,13 @@ void MainWindow::updateLayerDisplay()
         });
         connect(btnUp, &QPushButton::clicked, this, [this, layerId]() {
             layer_manager.priorityLayerUp(layerId);
-            sendMsgMoveLayer(layerId, layer_manager.getIdxLayer(layerId));
+            sendMsgLayerPriority(layerId, layer_manager.getIdxLayer(layerId));
             updateLayerDisplay();
             update();
         });
         connect(btnDown, &QPushButton::clicked, this, [this, layerId]() {
             layer_manager.priorityLayerDown(layerId);
-            sendMsgMoveLayer(layerId, layer_manager.getIdxLayer(layerId));
+            sendMsgLayerPriority(layerId, layer_manager.getIdxLayer(layerId));
             updateLayerDisplay();
             update();
         });
@@ -2020,7 +2026,7 @@ void MainWindow::onAddLayer()
     LayerType layerType = newLayer->getType();
 
 
-    sendMsgLayer("create", layerId, newLayer->getName(), layerType);
+    sendMsgLayerCreationSuppr("create", layerId, newLayer->getName(), layerType);
 
     updateLayerDisplay();
     update();
@@ -2038,7 +2044,7 @@ void MainWindow::onRemoveLayer()
         }
 
         layer_manager.removeLayer(layerId);
-        sendMsgLayer("delete", layerId, "", LayerType::unknown);
+        sendMsgLayerCreationSuppr("delete", layerId, "", LayerType::unknown);
 
         updateLayerDisplay();
         update();
@@ -2086,6 +2092,7 @@ void MainWindow::onLayerOffsetReset()
     Layer* active = layer_manager.getActiveLayer();
     if (!active) return;
     layer_manager.resetLayerOffset(active->getId());
+    sendMsgLayerOffset(active->getId(), 0, 0);
     update();
 }
 
@@ -2208,7 +2215,6 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
 // ================================================================
 // RESEAU — MESSAGES ENTRANTS
 // ================================================================
-
 void MainWindow::onTextMessageReceived(const QString &message) {
     QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
     if (!doc.isObject()) return;
@@ -2245,39 +2251,67 @@ void MainWindow::onTextMessageReceived(const QString &message) {
     else if (type == "object.selection.delete" || type == "evt.object.selection.deleted") {
         receiveObjectDelete(payload);
     }
-    // ---- Historique au join : layer créé avant notre arrivée ----
-    // ---- OU Temps réel : un autre client vient de créer un layer ----
-    else if (type == "layer.create" || type == "evt.layer.created") {
-        int layerId    = payload["layerId"].toString().toInt();
-        QString name   = payload.value("name", "Layer " + QString::number(layerId)).toString();
+    else if (type.startsWith("layer.") || type.startsWith("evt.layer.")) {
+        receivedMsgLayer(type, payload);
+    }
+}
+
+//====================================================
+// MESSAGE ENTRANT : Layer
+//====================================================
+void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payload)
+{
+    // ---- Création ----
+    if (type == "layer.create" || type == "evt.layer.created") {
+        int layerId         = payload["layerId"].toString().toInt();
+        QString name        = payload.value("name", "Layer " + QString::number(layerId)).toString();
         LayerType layerType = stringToLayerType(payload["layerType"].toString());
 
-        if (!layer_manager.getLayer(layerId)) {
-            layer_manager.createLayerWithId(layerType, layerId, name);
+        if (layer_manager.getLayer(layerId)) return;
 
-            updateLayerDisplay();
-            update();
-        }
+        layer_manager.createLayerWithId(layerType, layerId, name);
+        updateLayerDisplay();
+        update();
     }
-    // Layer supprimé
+    // ---- Suppression ----
     else if (type == "layer.delete" || type == "evt.layer.deleted") {
         int layerId = payload["layerId"].toString().toInt();
 
-        if (layer_manager.getLayer(layerId)) {
-            if (layerId == m_selectedObjectLayerId) {
-                clearObjectSelection();
-            }
-            layer_manager.removeLayer(layerId);
-            updateLayerDisplay();
-            update();
-        }
+        if (!layer_manager.getLayer(layerId)) return;
+
+        if (layerId == m_selectedObjectLayerId) clearObjectSelection();
+        layer_manager.removeLayer(layerId);
+        updateLayerDisplay();
+        update();
+    }
+    // ---- Priorité ----
+    else if (type == "layer.priority" || type == "evt.layer.priority") {
+        int layerId  = payload["layerId"].toString().toInt();
+        int newIndex = payload["newIndex"].toInt();
+
+        if (!layer_manager.getLayer(layerId) || newIndex < 0) return;
+
+        layer_manager.moveLayerToIdx(layerId, newIndex);
+        updateLayerDisplay();
+        update();
+    }
+    // ---- Offset ----
+    else if (type == "layer.offset" || type == "evt.layer.offset") {
+        int layerId = payload["layerId"].toString().toInt();
+        int dx      = payload.value("dx", 0).toInt();
+        int dy      = payload.value("dy", 0).toInt();
+
+        if (!layer_manager.getLayer(layerId)) return;
+
+        layer_manager.setLayerOffset(layerId, QPoint(dx, dy));
+        update();
     }
 }
 
 //====================================================
 // ENVOI AU SERVEUR : Création ou suppression d'un layer
 //====================================================
-void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString& layerName, LayerType layerType)
+void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName, LayerType layerType)
 {
     if (!m_ws || !m_ws->isValid()) {
         return;
@@ -2313,8 +2347,10 @@ void MainWindow::sendMsgLayer(const QString& action, int layerId, const QString&
         qDebug() << "Layer delete message sent: layerId=" << layerId;
     }
 }
-
-void MainWindow::sendMsgMoveLayer(int layerId, int newIndex)
+//====================================================
+// ENVOI AU SERVEUR : Changement de priorité d'un layer
+//====================================================
+void MainWindow::sendMsgLayerPriority(int layerId, int newIndex)
 {
     if (!m_ws || !m_ws->isValid()) return;
 
@@ -2323,7 +2359,7 @@ void MainWindow::sendMsgMoveLayer(int layerId, int newIndex)
     layerPayload["newIndex"] = newIndex;
 
     QJsonObject fullMessage;
-    fullMessage["type"]    = "req.layer.move";
+    fullMessage["type"]    = "req.layer.priority";
     fullMessage["payload"] = layerPayload;
 
     QJsonDocument doc(fullMessage);
@@ -2332,72 +2368,31 @@ void MainWindow::sendMsgMoveLayer(int layerId, int newIndex)
     qDebug() << "Layer move message sent: layerId=" << layerId << "newIndex=" << newIndex;
 }
 
-//RÉCEPTION MSG DU SERVEUR : Quelqu'un d'autre a créé/supprimé un layer
-void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
+//====================================================
+// ENVOI AU SERVEUR : décalage d'un layer
+//====================================================
+void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY)
 {
-    if (layerData.isEmpty()) return;
+    if (!m_ws || !m_ws->isValid()) return;
 
-    QString action = layerData["action"].toString();
-    int layerId = layerData.value("layerId", -1).toInt();
-    QString layerName = layerData.value("layerName", "New Layer").toString();
-    LayerType layerType = stringToLayerType(layerData["layerType"].toString());
+    QJsonObject layerPayload;
+    layerPayload["layerId"] = QString::number(layerId);
+    layerPayload["dx"]      = offsetX;
+    layerPayload["dy"]      = offsetY;
 
-    qDebug() << "Received layer message:" << action << "layerId=" << layerId;
+    QJsonObject fullMessage;
+    fullMessage["type"]    = "req.layer.offset";
+    fullMessage["payload"] = layerPayload;
 
-    if (action == "create")
-    {
-        if (layer_manager.getLayer(layerId)) {
-            qDebug() << "Layer" << layerId << "already exists !";
-            return;
-        }
+    QJsonDocument doc(fullMessage);
+    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
 
-        // Créer le layer avec l'ID imposé et le type correct
-        layer_manager.createLayerWithId(layerType, layerId, layerName);
-        qDebug() << " Layer created:" << layerName << "with ID" << layerId;
-
-        updateLayerDisplay();
-        update();
-    }  
-
-    else if (action == "delete")
-    {
-        if (!layer_manager.getLayer(layerId)) {
-            qDebug() << "Layer" << layerId << "doesn't exist, nothing to delete.";
-            return;
-        }
-
-        layer_manager.removeLayer(layerId);
-        qDebug() << " Layer deleted: ID" << layerId;
-
-        updateLayerDisplay();
-        update();
-    }
-
-    else if (action == "move")
-    {
-        int newIndex = layerData.value("newIndex", -1).toInt();
-
-        if (!layer_manager.getLayer(layerId)) {
-            qDebug() << "Layer" << layerId << "doesn't exist, cannot move.";
-            return;
-        }
-        if (newIndex < 0) {
-            qDebug() << "Invalid newIndex for layer move:" << newIndex;
-            return;
-        }
-
-        layer_manager.moveLayerToIdx(layerId, newIndex);
-        qDebug() << " Layer moved: ID" << layerId << "-> index" << newIndex;
-
-        updateLayerDisplay();
-        update();
-    }
+    qDebug() << "Layer offset message sent: layerId=" << layerId
+             << "dx=" << offsetX << "dy=" << offsetY;
 }
 
 
-
 // ===== UTILITAIRES =====
-
 QPoint MainWindow::screenToWorld(const QPoint& p) const {
     return (m_camera + p / m_zoom).toPoint();
 }

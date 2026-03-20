@@ -1669,9 +1669,9 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
                 //----------------------------------------------------------------
-                // MOVE LAYER
+                // CHANGE PRIORITY LAYER
                 //----------------------------------------------------------------
-                if (type == "req.layer.move") {
+                if (type == "req.layer.priority") {
                     std::string projectId;
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -1711,9 +1711,9 @@ static void session_thread(std::shared_ptr<Session> session) {
                         seq = ps->serverSeq;
                     }
 
-                    g_db->save_event(projectId, layerId, "layer.move", payload.dump(), seq, timestamp);
+                    g_db->save_event(projectId, layerId, "layer.priority", payload.dump(), seq, timestamp);
 
-                    broadcast_to_room(projectId, make_message("evt.layer.moved",
+                    broadcast_to_room(projectId, make_message("evt.layer.priority",
                         json{ {"projectId", projectId},
                               {"layerId",   layerId},
                               {"newIndex",  newIndex},
@@ -1721,7 +1721,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                               {"username",  session->username} }
                     ), session->id);
 
-                    send_to_session(session, make_message("res.layer.moved",
+                    send_to_session(session, make_message("res.layer.priority",
                         json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
 
                     std::cout << "Layer moved (layerId=" << layerId
@@ -1729,6 +1729,63 @@ static void session_thread(std::shared_ptr<Session> session) {
                               << ") project=" << projectId << "\n";
                     continue;
                 }
+                // ----------------------------------------------------------------
+                // LAYER OFFSET
+                // ----------------------------------------------------------------
+                if (type == "req.layer.offset") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    int dx = payload.value("dx", 0);
+                    int dy = payload.value("dy", 0);
+
+                    if (layerId.empty()) {
+                        send_to_session(session, make_message("err.layer",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","layerId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string   timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    g_db->save_event(projectId, layerId, "layer.offset", payload.dump(), seq, timestamp);
+
+                    broadcast_to_room(projectId, make_message("evt.layer.offset",
+                        json{ {"projectId", projectId},
+                              {"layerId",   layerId},
+                              {"dx",        dx},
+                              {"dy",        dy},
+                              {"userId",    session->userId},
+                              {"username",  session->username} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.layer.offset",
+                        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+
+                    std::cout << "Layer offset (layerId=" << layerId
+                              << ", dx=" << dx << ", dy=" << dy
+                              << ") project=" << projectId << "\n";
+                    continue;
+                }
+
 
                 // ----------------------------------------------------------------
                 // PIXEL BRUSH STROKE

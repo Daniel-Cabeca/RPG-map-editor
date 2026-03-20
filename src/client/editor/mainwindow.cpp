@@ -205,10 +205,13 @@ MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
 
     update_curseur();
 
-    Minimap* minimap = new Minimap(&layer_manager, this);
-    QVBoxLayout* layout = new QVBoxLayout(ui->minimapContainer);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(minimap);
+    Minimap* minimap = new Minimap(&layer_manager, this, ui->minimapContainer);
+    QVBoxLayout* minimapLayout = new QVBoxLayout(ui->minimapContainer);
+    minimapLayout->setContentsMargins(0, 0, 0, 0);
+    minimapLayout->addWidget(minimap);
+
+    // Appel initial du layout gauche (APRÈS updateTopToolbarLayout)
+    updateLeftPanelLayout();
 
     // ===== CONNEXIONS OUTILS =====
     connect(ui->btn_brosse, &QPushButton::clicked, this, &MainWindow::choix_brosse);
@@ -246,6 +249,31 @@ MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
     updateBrushOpacityControls();
     updateLayerDisplay();
 }
+
+void MainWindow::updateLeftPanelLayout()
+{
+    QWidget* central = centralWidget();
+    if (!central) return;
+
+    constexpr int panelX    = 10;
+    constexpr int panelW    = 270;
+    constexpr int minimapH  = 180;   // hauteur fixe minimap
+    constexpr int gapTop    = 8;     // espace entre toolbar et panel
+    constexpr int gapMiddle = 6;     // espace entre layerPanel et minimap
+    constexpr int gapBottom = 5;     // marge basse
+
+    const int totalH   = central->height();
+    const int minimapY = totalH - minimapH - gapBottom;
+    const int layerY   = m_offsetY + gapTop;
+    const int layerH   = qMax(60, minimapY - layerY - gapMiddle);
+
+    if (ui->layerPanel)
+        ui->layerPanel->setGeometry(panelX, layerY, panelW, layerH);
+
+    if (ui->minimapContainer)
+        ui->minimapContainer->setGeometry(panelX, minimapY, panelW, minimapH);
+}
+
 
 void MainWindow::updateTopToolbarLayout()
 {
@@ -2425,6 +2453,8 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
     updateTopToolbarLayout();
+    updateLeftPanelLayout();   
+    update();
 }
 
 QRect MainWindow::strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const

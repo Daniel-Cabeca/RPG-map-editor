@@ -561,6 +561,10 @@ public:
 
     bool verif_role(int userId,int projectId,const std::string& new_role){
         std::lock_guard<std::mutex> lock(db_mutex);
+        std::cout <<" user ID:" << userId<<std::endl;
+        std::cout <<" projet ID:" << projectId<<std::endl;
+        std::cout <<" new_role :" << new_role<<std::endl;
+
         if (!db) return false;
 
         const char* sql = "SELECT role FROM project_members WHERE project_id = ? AND user_id = ?;";
@@ -581,7 +585,7 @@ public:
             if (roleText) {
                 std::string role = reinterpret_cast<const char*>(roleText);
 
-                if (role == "OWNER" || role == "EDITOR" || new_role == "VIEWER") {
+                if (role == "owner" || role == "editor" || new_role == "viewer") {
                     result = true; 
                 } 
                 else{
@@ -609,7 +613,7 @@ public:
         std::lock_guard<std::mutex> lock(db_mutex);
         int rc;
         if (!db) return "";
-        const char* sql = "INSERT INTO share_projects(code,projectId,role) VALUES (?,?,?);";
+        const char* sql = "INSERT INTO share_code(code,projectId,role) VALUES (?,?,?);";
         sqlite3_stmt* stmt = nullptr;
 
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -756,7 +760,7 @@ public:
         const char* sql3 = "UPDATE share_code SET used = ? WHERE code = ?;";
 
         sqlite3_stmt* stmt3 = nullptr;
-        if (sqlite3_prepare_v2(db, sql3, -1, &stmt2, nullptr) != SQLITE_OK){
+        if (sqlite3_prepare_v2(db, sql3, -1, &stmt3, nullptr) != SQLITE_OK){
             std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
             exec_sql("ROLLBACK;");
             return false;
@@ -1539,10 +1543,16 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (g_db->valid_user(userId,projectId)){
+                    if (!g_db->valid_user(userId,projectId)){
                         bool success = g_db->add_project_member(userId,code);
-                        send_to_session(session, make_message("member.joined",
+                        if(success){
+                            send_to_session(session, make_message("member.joined",
                             json{ {"message","Successfuly joined"} }, reqId));
+                        }
+                        else{
+                            send_to_session(session, make_message("err.member.join",
+                            json{ {"message","Erreur critique de la base de données"} }, reqId));
+                        }
                     }
                     else{
                         send_to_session(session, make_message("err.member.join",

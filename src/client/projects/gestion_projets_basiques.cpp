@@ -141,7 +141,28 @@ void ProjectRepository::sendRequest_removeMember(ProjectId projectId, UserId tar
 }
 
 
+void ProjectRepository::sendRequest_shareCode(UserId userId, ProjectId projectId, ProjectRole role){
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+    QJsonObject payload;
+    payload["userId"] = userId;
+    payload["projectId"] = projectId;
+    payload["role"] = roleToString(role);
+    sendRequest("req.project.share",payload);
+}
 
+void ProjectRepository::sendRequest_joinMembers(UserId userId, QString code){
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+    QJsonObject payload;
+    payload["userId"] = userId;
+    payload["code"] = code;
+    sendRequest("req.member.join",payload);
+}
 
 
 
@@ -258,6 +279,18 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         emit projectRenamed(success);
     }
 
+    // SHARE OK
+    if (type == "res.project.shared"){
+        QString code = payload.value("code").toString();
+        emit shareCodeGenerated(code);
+        return;
+    }
+
+    // JOINED MEMBER OK
+    if (type == "member.joined"){
+        sendRequest_projectlist();
+        return;
+    }
 
 /* /////////// Permissions /////////// */
 

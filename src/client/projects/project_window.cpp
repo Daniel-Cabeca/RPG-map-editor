@@ -27,6 +27,14 @@
 #include <QDebug>
 #include <QtGlobal>
 
+#include "project_window.h"
+#include "gestion_projets_basiques.hpp"
+#include "editor/mainwindow.h"
+#include "./ui_project_window.h"
+#include "projects/ui_project_window.h"
+#include "projects/project_member.hpp"
+#include "projects/role_dialog.hpp"
+
 namespace {
 
 void applyDialogTheme(QDialog& dialog)
@@ -94,9 +102,7 @@ void applyDialogTheme(QDialog& dialog)
     )");
 }
 
-bool askProjectText(QWidget* parent, const QString& windowTitle, const QString& labelText,
-                    const QString& placeholder, QString& value)
-{
+bool askProjectText(QWidget* parent, const QString& windowTitle, const QString& labelText, const QString& placeholder, QString& value){
     QDialog dialog(parent);
     dialog.setWindowTitle(windowTitle);
     applyDialogTheme(dialog);
@@ -272,45 +278,13 @@ bool askProjectCreationData(QWidget* parent, ProjectCreationData& value)
     return true;
 }
 
-QString buildShareCode(int projectId, bool editorRole)
-{
-    return QString("SHARE-%1-%2")
-        .arg(projectId)
-        .arg(editorRole ? "EDT" : "SPC");
-}
-
-bool parseShareCode(const QString& rawCode, int& projectIdOut)
-{
-    const QString code = rawCode.trimmed().toUpper();
-    QRegularExpression rx("^SHARE-(\\d+)-(EDT|SPC|XYZ)$");
-    QRegularExpressionMatch match = rx.match(code);
-    if (!match.hasMatch()) {
-        return false;
-    }
-
-    bool ok = false;
-    const int parsedId = match.captured(1).toInt(&ok);
-    if (!ok || parsedId <= 0) {
-        return false;
-    }
-
-    projectIdOut = parsedId;
-    return true;
-}
 
 } // namespace
 
-#include "project_window.h"
-#include "gestion_projets_basiques.hpp"
-#include "editor/mainwindow.h"
-#include "./ui_project_window.h"
-#include "projects/ui_project_window.h"
-#include "projects/project_member.hpp"
-#include "projects/role_dialog.hpp"
 
 /* COMMENTAIRE: 
-    stocker le rôle dans displayProjects() te permet d’avoir un rôle différent pour chaque projet.
-    En pratique, ça veut dire que ton ProjectMetaData (struct pour communiquer avec le serveur) devrait contenir aussi le rôle du user courant sur ce projet.
+    stocker le rôle dans displayProjects() permet d’avoir un rôle différent pour chaque projet.
+    En pratique, ça veut dire que ProjectMetaData (struct pour communiquer avec le serveur) devrait contenir aussi le rôle du user courant sur ce projet.
     Ensuite displayProjects() copie cette info dans le QListWidgetItem.
 */
 
@@ -410,14 +384,6 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
                 QMessageBox::information(this, "Renommage", "Projet renommé !");
             });
 
-    // connect(ui->listProjects, &QListWidget::itemSelectionChanged, this,
-    //         [this]() {
-    //             const bool hasSelection = (ui->listProjects->currentItem() != nullptr);
-    //             ui->btn_renameProject->setVisible(hasSelection);
-    //             ui->btn_share->setVisible(hasSelection);
-    //             ui->btn_manageMembers->setVisible(hasSelection);
-    //         });
-
     connect(repo.get(), &ProjectRepository::membersListReceived, this,
             [this](const std::vector<ProjectMember>& members) {
                 qDebug() << "Members list received:" << members.size();
@@ -487,7 +453,6 @@ void GestionProjets::disableProjectActions()
     ui->btn_share->setEnabled(false);
     ui->btn_manageMembers->setEnabled(false);
 
-    ui->btn_renameProject->hide();
     ui->btn_share->hide();
     ui->btn_manageMembers->hide();
 }
@@ -724,7 +689,7 @@ void GestionProjets::showShareDialog()
             generatedEdit->clear();
             return;
         }
-        generatedEdit->setText(buildShareCode(selectedId, editorRadio->isChecked()));
+        generatedEdit->setText(buildShareCode(selectedId, editorRadio->isChecked()));       // KARAZ regarde au dessus fonction buildShareCode
     };
 
 
@@ -763,6 +728,34 @@ void GestionProjets::on_btn_share_clicked()
 }
 
 
+/* ceci sont des fonctions hardcodee par badr, KARAZ reeutilise les stv ou supp*///////////////////////////
+QString buildShareCode(int projectId, bool editorRole)
+{
+    return QString("SHARE-%1-%2")
+        .arg(projectId)
+        .arg(editorRole ? "EDT" : "SPC");
+}
+
+bool parseShareCode(const QString& rawCode, int& projectIdOut)
+{
+    const QString code = rawCode.trimmed().toUpper();
+    QRegularExpression rx("^SHARE-(\\d+)-(EDT|SPC|XYZ)$");
+    QRegularExpressionMatch match = rx.match(code);
+    if (!match.hasMatch()) {
+        return false;
+    }
+
+    bool ok = false;
+    const int parsedId = match.captured(1).toInt(&ok);
+    if (!ok || parsedId <= 0) {
+        return false;
+    }
+
+    projectIdOut = parsedId;
+    return true;
+}
+
+///////////////////////////////////////////////////////
 void GestionProjets::on_btn_pjoin_clicked()
 {
 

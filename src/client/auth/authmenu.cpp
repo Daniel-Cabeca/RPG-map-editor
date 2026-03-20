@@ -168,7 +168,10 @@ void AuthMenu::onTextMessageReceived(QString message)
         ui->label_condition->setText("Connexion réussie !");
 
         int userId = payload["userId"].toInt();
-        GestionProjets *menu = new GestionProjets(&m_webSocket, userId, this);
+
+        // FIX: on passe aussi le pseudo pour que GestionProjets puisse
+        // l'injecter dans MainWindow via setMyUserId()
+        GestionProjets *menu = new GestionProjets(&m_webSocket, userId, pseudo, this);
         menu->setAttribute(Qt::WA_DeleteOnClose, true);
 
         connect(menu, &QObject::destroyed, this, [this]() {

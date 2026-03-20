@@ -1736,6 +1736,12 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     }
 
     if (m_interactionMode == InteractionMode::ObjectSelection) {
+        Layer* activeLayer = layer_manager.getActiveLayer();
+        if (!isLayerEditableByMe(activeLayer)) { // bloquer l'action en cas de verrouillage du layer
+            showLayerLockedWarning(activeLayer->lockedByUsername());
+            return; 
+        }
+
         if (event->modifiers() & Qt::ControlModifier) {
             toggleObjectSelectionAt(event->pos());
             refreshCursorForPosition(event->pos());
@@ -1777,6 +1783,11 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     Layer* activeLayer = layer_manager.getActiveLayer();
 
     if (currentTool && activeLayer) {
+        if (!isLayerEditableByMe(activeLayer)) { // bloquer l'action en cas de verrouillage du layer
+            showLayerLockedWarning(activeLayer->lockedByUsername());
+            return; 
+        }
+
         if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
             QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
             QPoint worldPos = screenToWorld(posSurViewport);
@@ -1867,6 +1878,8 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
         Layer* activeLayer = layer_manager.getActiveLayer();
 
         if (currentTool && activeLayer) {
+            if (!isLayerEditableByMe(activeLayer)) { return; }
+
             if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
                 QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
                 QPoint worldPos = screenToWorld(posSurViewport);
@@ -2134,7 +2147,6 @@ void MainWindow::changer_opacite(int valeur) {
 }
 
 // ===== LAYERS UI =====
-
 void MainWindow::updateLayerDisplay()
 {
     ui->layerList->blockSignals(true);
@@ -2150,6 +2162,14 @@ void MainWindow::updateLayerDisplay()
     );
     static const QString rowStyleActive = QStringLiteral(
         "QWidget#layerRow { background-color:#2e6b44; border-bottom:1px solid #1e2022; }"
+    );
+    static const QString rowStyleLocked = QStringLiteral(
+        "QWidget#layerRow { background-color:#5a3a3a; border-bottom:1px solid #1e2022; }"
+        "QWidget#layerRow:hover { background-color:#6a4a4a; }"
+    );
+    static const QString rowStyleLockedByMe = QStringLiteral(
+        "QWidget#layerRow { background-color:#3a4a2e; border-bottom:1px solid #1e2022; }"
+        "QWidget#layerRow:hover { background-color:#4a5a3a; }"
     );
     static const QString checkStyle = QStringLiteral(
         "QCheckBox { spacing:0px; background:transparent; }"
@@ -2184,13 +2204,33 @@ void MainWindow::updateLayerDisplay()
         "QLabel { color:#ffffff; font-size:12px; font-weight:bold;"
         "  background:transparent; border:none; }"
     );
+    static const QString nameLabelLockedStyle = QStringLiteral(
+        "QLabel { color:#ffaaaa; font-size:12px; background:transparent; border:none; }"
+    );
+    // Style du bouton verrou quand déverrouillé (discret)
+    static const QString btnLockUnlockedStyle = QStringLiteral(
+        "QPushButton { background:transparent; border:none; color:#888; font-size:13px; padding:0px; }"
+        "QPushButton:hover { color:#cccccc; }"
+    );
+    // Style du bouton verrou quand verrouillé par moi
+    static const QString btnLockLockedByMeStyle = QStringLiteral(
+        "QPushButton { background:transparent; border:none; color:#88cc44; font-size:13px; padding:0px; }"
+        "QPushButton:hover { color:#aaee66; }"
+    );
+    // Style du bouton verrou quand verrouillé par quelqu'un d'autre (non cliquable)
+    static const QString btnLockLockedByOtherStyle = QStringLiteral(
+        "QPushButton { background:transparent; border:none; color:#ff6666; font-size:13px; padding:0px; }"
+    );
 
     for (int i = totalLayers - 1; i >= 0; --i) {
         Layer* layer = layers[i];
         if (!layer) continue;
 
-        const bool isActive = (layer == activeLayer);
-        const int  layerId  = layer->getId();
+        const bool isActive      = (layer == activeLayer);
+        const bool isLocked      = layer->isLocked();
+        const bool isLockedByMe  = isLocked && (layer->lockedByUserId() == m_myUserId);
+        const bool isLockedByOther = isLocked && !isLockedByMe;
+        const int  layerId       = layer->getId();
 
         QListWidgetItem* item = new QListWidgetItem();
         item->setData(Qt::UserRole, layerId);
@@ -2201,12 +2241,22 @@ void MainWindow::updateLayerDisplay()
         QWidget* row = new QWidget();
         row->setObjectName("layerRow");
         row->setAttribute(Qt::WA_StyledBackground, true);
-        row->setStyleSheet(isActive ? rowStyleActive : rowStyleNormal);
+
+        // Couleur de fond selon l'état
+        if (isLockedByOther)
+            row->setStyleSheet(rowStyleLocked);
+        else if (isLockedByMe)
+            row->setStyleSheet(rowStyleLockedByMe);
+        else if (isActive)
+            row->setStyleSheet(rowStyleActive);
+        else
+            row->setStyleSheet(rowStyleNormal);
 
         QHBoxLayout* hbox = new QHBoxLayout(row);
         hbox->setContentsMargins(6, 3, 4, 3);
         hbox->setSpacing(6);
 
+        // Checkbox visibilité
         QCheckBox* chkVisible = new QCheckBox(row);
         chkVisible->setChecked(layer->isVisible());
         chkVisible->setStyleSheet(checkStyle);
@@ -2214,11 +2264,44 @@ void MainWindow::updateLayerDisplay()
         chkVisible->setToolTip("Visibilité");
         chkVisible->setFixedSize(15, 15);
 
-        QLabel* nameLabel = new QLabel(layer->getName(), row);
-        nameLabel->setStyleSheet(isActive ? nameLabelActiveStyle : nameLabelStyle);
+        // Nom de la couche (+ indication du verrou dans le texte)
+        QString displayName = layer->getName();
+        QLabel* nameLabel = new QLabel(displayName, row);
+        if (isLockedByOther) {
+            nameLabel->setStyleSheet(nameLabelLockedStyle);
+            nameLabel->setToolTip(QStringLiteral("Verrouillée par %1").arg(layer->lockedByUsername()));
+        } else if (isActive) {
+            nameLabel->setStyleSheet(nameLabelActiveStyle);
+        } else {
+            nameLabel->setStyleSheet(nameLabelStyle);
+        }
         nameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         nameLabel->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
 
+        // === BOUTON VERROU ===
+        QPushButton* btnLock = new QPushButton(row);
+        btnLock->setFixedSize(20, 20);
+        btnLock->setCursor(Qt::ArrowCursor);
+
+        if (!isLocked) {
+            btnLock->setText(QStringLiteral("🔓"));
+            btnLock->setStyleSheet(btnLockUnlockedStyle);
+            btnLock->setToolTip(QStringLiteral("Verrouiller cette couche"));
+            btnLock->setEnabled(true);
+        } else if (isLockedByMe) {
+            btnLock->setText(QStringLiteral("🔒"));
+            btnLock->setStyleSheet(btnLockLockedByMeStyle);
+            btnLock->setToolTip(QStringLiteral("Déverrouiller (verrouillée par vous)"));
+            btnLock->setEnabled(true);
+        } else {
+            // Verrouillée par quelqu'un d'autre
+            btnLock->setText(QStringLiteral("🔒"));
+            btnLock->setStyleSheet(btnLockLockedByOtherStyle);
+            btnLock->setToolTip(QStringLiteral("Verrouillée par %1").arg(layer->lockedByUsername()));
+            btnLock->setEnabled(false); // les non-owners ne peuvent pas déverrouiller
+        }
+
+        // Flèches de priorité
         QWidget* arrowContainer = new QWidget(row);
         arrowContainer->setObjectName("arrowContainer");
         arrowContainer->setAttribute(Qt::WA_StyledBackground, true);
@@ -2244,6 +2327,7 @@ void MainWindow::updateLayerDisplay()
 
         hbox->addWidget(chkVisible);
         hbox->addWidget(nameLabel);
+        hbox->addWidget(btnLock);       // ← nouveau
         hbox->addWidget(arrowContainer);
 
         item->setSizeHint(QSize(0, 34));
@@ -2251,6 +2335,7 @@ void MainWindow::updateLayerDisplay()
 
         if (isActive) ui->layerList->setCurrentItem(item);
 
+        // === CONNEXIONS ===
         connect(chkVisible, &QCheckBox::toggled, this, [this, layerId](bool checked) {
             Layer* l = layer_manager.getLayer(layerId);
             if (l && l->isVisible() != checked) {
@@ -2259,6 +2344,21 @@ void MainWindow::updateLayerDisplay()
                 update();
             }
         });
+
+        connect(btnLock, &QPushButton::clicked, this, [this, layerId]() {
+            Layer* l = layer_manager.getLayer(layerId);
+            if (!l) return;
+
+            if (!l->isLocked()) {
+                // Verrouiller
+                sendMsgLayerLock(layerId);
+            } else if (l->lockedByUserId() == m_myUserId) {
+                // Déverrouiller (c'est mon verrou)
+                sendMsgLayerUnlock(layerId);
+            }
+            // Si verrouillé par quelqu'un d'autre : bouton désactivé, rien ne se passe
+        });
+
         connect(btnUp, &QPushButton::clicked, this, [this, layerId]() {
             layer_manager.priorityLayerUp(layerId);
             sendMsgLayerPriority(layerId, layer_manager.getIdxLayer(layerId));
@@ -2275,7 +2375,6 @@ void MainWindow::updateLayerDisplay()
 
     ui->layerList->blockSignals(false);
 }
-
 // ================================================================
 // LAYERS — CREATION
 // ================================================================
@@ -2572,6 +2671,30 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
         layer_manager.setLayerOffset(layerId, QPoint(dx, dy));
         update();
     }
+    // ---- Verrou ----
+    else if (type == "layer.lock" || type == "evt.layer.locked") {
+        int layerId       = payload["layerId"].toString().toInt();
+        int lockerUserId  = payload["userId"].toInt();
+        QString lockerUsername = payload["username"].toString();
+
+        if (layer_manager.lockLayer(layerId, lockerUserId, lockerUsername)) {
+            updateLayerDisplay();
+            // Si c'est moi qui viens de verrouiller, confirmer dans la statusbar
+            if (lockerUserId == m_myUserId && ui->statusbar) {
+                ui->statusbar->showMessage(
+                    QStringLiteral("🔒 Couche verrouillée par vous"), 2000);
+            }
+        }
+    }
+    // ---- Déverrou ----
+    else if (type == "layer.unlock" || type == "evt.layer.unlocked") {
+        int layerId      = payload["layerId"].toString().toInt();
+        int unlockerUserId = payload["userId"].toInt();
+        bool force       = payload.value("forceUnlock", false).toBool();
+
+        layer_manager.unlockLayer(layerId, unlockerUserId, force);
+        updateLayerDisplay();
+    }
 }
 
 //====================================================
@@ -2655,6 +2778,55 @@ void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY)
 
     qDebug() << "Layer offset message sent: layerId=" << layerId
              << "dx=" << offsetX << "dy=" << offsetY;
+}
+
+//====================================================
+// ENVOI AU SERVEUR : verrouillage d'un layer
+//====================================================
+void MainWindow::sendMsgLayerLock(int layerId)
+{
+    if (!m_ws || !m_ws->isValid()) return;
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+
+    QJsonObject msg;
+    msg["type"]    = "req.layer.lock";
+    msg["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::sendMsgLayerUnlock(int layerId)
+{
+    if (!m_ws || !m_ws->isValid()) return;
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+
+    QJsonObject msg;
+    msg["type"]    = "req.layer.unlock";
+    msg["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact)));
+}
+
+// ====================================================
+// Lock layer
+// ====================================================
+bool MainWindow::isLayerEditableByMe(Layer* layer) const
+{
+    if (!layer || !layer->isLocked()) return true;
+    // m_myUserId doit être stocké à la connexion (voir plus bas)
+    return layer->lockedByUserId() == m_myUserId;
+}
+
+void MainWindow::showLayerLockedWarning(const QString& lockedByUsername)
+{
+    if (ui->statusbar) {
+        ui->statusbar->showMessage(
+            QStringLiteral("⚠️ Couche verrouillée par %1").arg(lockedByUsername), 3000);
+    }
 }
 
 

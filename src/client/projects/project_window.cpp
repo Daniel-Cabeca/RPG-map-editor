@@ -288,8 +288,6 @@ bool askProjectCreationData(QWidget* parent, ProjectCreationData& value)
     Ensuite displayProjects() copie cette info dans le QListWidgetItem.
 */
 
-
-
 /////////////fonctions pour lister les projets/////////////////
 
 static QTableWidget* findProjectsTable(QWidget* root)
@@ -311,12 +309,13 @@ static QListWidget* findProjectsList(QWidget* root)
 ///////////////////////////////////////////////////////////////
 
 
-
-GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent)
+// FIX: constructeur étendu avec username
+GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString& username, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
     , m_webSocket(webSocket)
     , m_userId(userId)
+    , m_myUsername(username)                // FIX: stockage du pseudo
     , repo(std::make_unique<ProjectRepository>(m_webSocket, userId, this))
 {
     ui->setupUi(this);
@@ -328,7 +327,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
 
     // Action de déconnexion dans la barre de menu
-    auto* logoutAction = new QAction(tr("Déconnexion"), this);                                                      
+    auto* logoutAction = new QAction(tr("Déconnexion"), this);
     ui->menubar->addAction(logoutAction);
     connect(logoutAction, &QAction::triggered, this, &GestionProjets::onLogoutTriggered);
 
@@ -341,7 +340,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
     connect(repo.get(), &ProjectRepository::projectCreated, this,
             [this](const ProjectId&) {
-                repo->sendRequest_projectlist();                                                                //refresh la liste des projets
+                repo->sendRequest_projectlist();
             });
 
     connect(repo.get(), &ProjectRepository::projectListReceived, this,
@@ -359,11 +358,13 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
                 repo->sendRequest_projectlist();
             });
 
+    // FIX: on injecte userId + username dans MainWindow pour que le verrou fonctionne
     connect(repo.get(), &ProjectRepository::projectOpened, this,
             [this](int, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels) {
                 MainWindow* mainWindow = new MainWindow(mapWidthPx, mapHeightPx, scaleMeters, scalePixels, this);
                 mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
                 mainWindow->setWs(m_webSocket);
+                mainWindow->setMyUserId(m_userId, m_myUsername); // FIX: initialise l'identité
 
                 connect(mainWindow, &QObject::destroyed, this, [this]() {
                     this->show();
@@ -433,8 +434,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     disableProjectActions();
     m_selectedProjectId = -1;
 
-    repo->sendRequest_projectlist();                                                //refresh la liste
-    onProjectSelectionChanged();                                                         //cases grisees
+    repo->sendRequest_projectlist();
+    onProjectSelectionChanged();
 }
 
 GestionProjets::~GestionProjets()
@@ -846,7 +847,5 @@ void GestionProjets::on_btn_manageMembers_clicked()
 
     m_manageMembersDialog->show();
     repo->sendRequest_projectMemberslist(projectId);
-    }
 
-
-
+}

@@ -216,6 +216,7 @@ void LayerManager::toggleLayerVisibility(int layerId)
     layer->toggleVisibility();
 }
 
+// ===== Offset =====
 void LayerManager::setLayerOffset(int layerId, const QPoint& offset)
 {
     Layer* layer = getLayer(layerId);
@@ -235,4 +236,31 @@ void LayerManager::resetLayerOffset(int layerId)
     Layer* layer = getLayer(layerId);
     if (!layer) return;
     layer->resetOffset();
+}
+
+// ===== Lock =====
+bool LayerManager::lockLayer(int layerId, int userId, const QString& username)
+{
+    Layer* layer = getLayer(layerId);
+    if (!layer) return false;
+
+    // Déjà verrouillé par quelqu'un d'autre → refus
+    if (layer->isLocked() && layer->lockedByUserId() != userId)
+        return false;
+
+    layer->lock(userId, username);
+    return true;
+}
+
+bool LayerManager::unlockLayer(int layerId, int userId, bool force)
+{
+    Layer* layer = getLayer(layerId);
+    if (!layer || !layer->isLocked()) return false;
+
+    // Seul le verrou-eur (ou force=true pour owner) peut déverrouiller
+    if (!force && layer->lockedByUserId() != userId)
+        return false;
+
+    layer->unlock();
+    return true;
 }

@@ -45,6 +45,10 @@ public:
     void moveLayerOffset(int layerId, const QPoint& delta);
     void resetLayerOffset(int layerId);
 
+    // Lock
+    bool lockLayer(int layerId, int userId, const QString& username);
+    bool unlockLayer(int layerId, int userId, bool force = false);
+
     void removeLayer(int layerId);
 
 private:

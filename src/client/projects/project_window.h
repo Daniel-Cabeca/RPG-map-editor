@@ -18,22 +18,40 @@ class GestionProjets;
 }
 QT_END_NAMESPACE
 
+/*
+ * Fenêtre principale de gestion des projets.
+ *
+ * Responsabilités :
+ * - afficher la liste des projets accessibles ;
+ * - adapter les actions disponibles selon le rôle de l'utilisateur ;
+ * - envoyer les requêtes liées aux projets via ProjectRepository ;
+ * - ouvrir la fenêtre de gestion des membres pour le propriétaire.
+ */
 class GestionProjets : public QMainWindow {
     Q_OBJECT
 
 private:
-    Ui::GestionProjets *ui;
-    QWebSocket* m_webSocket;
-    std::unique_ptr<ProjectRepository> repo;
+    Ui::GestionProjets* ui;                         // Interface générée par Qt Designer
+    QWebSocket* m_webSocket;                       // Connexion réseau déjà ouverte
+    std::unique_ptr<ProjectRepository> repo;       // Intermédiaire client <-> serveur
 
     int m_userId;
     int m_selectedProjectId = -1;
     ManageMembersDialog* m_manageMembersDialog = nullptr;
 
+    /* Désactive et/ou cache les actions dépendant d'un projet sélectionné. */
     void disableProjectActions();
+
+    /* Active les boutons autorisés selon le rôle sur le projet courant. */
     void updateButtonsFromRole(ProjectRole role);
+
+    /* Met à jour l'état de l'interface quand la sélection change. */
     void updateUIForSelection();
+
+    /* Retourne l'id du projet sélectionné dans la liste, ou -1 si aucun. */
     int selectedProjectId() const;
+
+    /* Retourne le rôle de l'utilisateur sur le projet sélectionné. */
     ProjectRole selectedProjectRole() const;
 
 public:
@@ -51,6 +69,7 @@ private slots:
     void on_btn_share_clicked();
     void on_btn_manageMembers_clicked();
 
+    /* helper pour share_clicked */
     void showShareDialog(const QString& initialCode);
 
     void onProjectSelectionChanged();

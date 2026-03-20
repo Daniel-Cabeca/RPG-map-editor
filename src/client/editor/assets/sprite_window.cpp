@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QSignalBlocker>
 #include <QStandardItem>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace {
@@ -104,24 +105,6 @@ sprite_window::sprite_window(QWidget *parent)
     layout->addWidget(listView);
     layout->addWidget(addButton);
     setWidget(container);
-
-    connect(listView, &QListView::pressed, this, [this](const QModelIndex &index) {
-        if (!index.isValid()) {
-            return;
-        }
-
-        QVector<int> finalSelection = m_selectionBeforePress;
-        const bool wasSelected = finalSelection.contains(index.row());
-
-        if (wasSelected) {
-            finalSelection.removeAll(index.row());
-        } else {
-            finalSelection.append(index.row());
-        }
-
-        setSelectedSprites(finalSelection);
-        emit spriteToggled(index.row(), !wasSelected);
-    });
 
     connect(listView, &QListView::doubleClicked, this, [this](const QModelIndex &index) {
         if (!index.isValid()) {
@@ -231,12 +214,40 @@ bool sprite_window::eventFilter(QObject *obj, QEvent *event)
         if (event->type() == QEvent::MouseButtonPress) {
             auto* mouseEvent = static_cast<QMouseEvent*>(event);
             if (mouseEvent->button() == Qt::LeftButton) {
+                m_pressedIndex = listView->indexAt(mouseEvent->pos());
                 m_selectionBeforePress.clear();
                 for (int row = 0; row < model->rowCount(); ++row) {
                     if (isSpriteSelected(row)) {
                         m_selectionBeforePress.append(row);
                     }
                 }
+            }
+        }
+
+        if (event->type() == QEvent::MouseButtonRelease) {
+            auto* mouseEvent = static_cast<QMouseEvent*>(event);
+            if (mouseEvent->button() == Qt::LeftButton && m_pressedIndex.isValid()) {
+                const QModelIndex releasedIndex = listView->indexAt(mouseEvent->pos());
+                if (releasedIndex == m_pressedIndex) {
+                    const int row = releasedIndex.row();
+                    const QVector<int> selectionBeforePress = m_selectionBeforePress;
+
+                    QTimer::singleShot(0, this, [this, row, selectionBeforePress]() {
+                        QVector<int> finalSelection = selectionBeforePress;
+                        const bool wasSelected = finalSelection.contains(row);
+
+                        if (wasSelected) {
+                            finalSelection.removeAll(row);
+                        } else {
+                            finalSelection.append(row);
+                        }
+
+                        setSelectedSprites(finalSelection);
+                        emit spriteToggled(row, !wasSelected);
+                    });
+                }
+
+                m_pressedIndex = QModelIndex();
             }
         }
 

@@ -134,7 +134,7 @@ QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
     const QRect normalized = selectionRect.normalized();
 
     for (const ObjetPlace& obj : objects) {
-        if (normalized.contains(obj.rectBounding())) {
+        if (normalized.intersects(obj.rectBounding())) {
             ids.append(obj.objectId);
         }
     }

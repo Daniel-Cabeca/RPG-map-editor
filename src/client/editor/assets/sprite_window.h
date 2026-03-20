@@ -3,6 +3,7 @@
 
 #include <QDockWidget>
 #include <QListView>
+#include <QModelIndex>
 #include <QStandardItemModel>
 #include <QVector>
 
@@ -27,6 +28,7 @@ private :
     QListView *listView;
     QStandardItemModel *model;
     QVector<int> m_selectionBeforePress;
+    QModelIndex m_pressedIndex;
 signals:
     void spriteToggled(int index, bool selected);
     void spriteDoubleClicked(int index);

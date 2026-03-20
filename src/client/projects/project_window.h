@@ -51,7 +51,7 @@ private slots:
     void on_btn_share_clicked();
     void on_btn_manageMembers_clicked();
 
-    void showShareDialog(const QString& link);
+    void showShareDialog(const QString& initialCode);
 
     void onProjectSelectionChanged();
 };

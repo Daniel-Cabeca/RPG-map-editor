@@ -67,10 +67,12 @@ private slots:
 
     void on_btn_renameProject_clicked();
     void on_btn_share_clicked();
+    void on_btn_pjoin_clicked();
     void on_btn_manageMembers_clicked();
 
     /* helper pour share_clicked */
-    void showShareDialog(const QString& initialCode);
+    void showShareDialog();
+    //void showJoinDialog();
 
     void onProjectSelectionChanged();
 };

@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1569</width>
-    <height>796</height>
+    <width>1252</width>
+    <height>651</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -18,7 +18,7 @@
     <property name="geometry">
      <rect>
       <x>610</x>
-      <y>50</y>
+      <y>70</y>
       <width>121</width>
       <height>26</height>
      </rect>
@@ -41,7 +41,7 @@
     <property name="geometry">
      <rect>
       <x>610</x>
-      <y>130</y>
+      <y>160</y>
       <width>121</width>
       <height>26</height>
      </rect>
@@ -54,7 +54,7 @@
     <property name="geometry">
      <rect>
       <x>610</x>
-      <y>220</y>
+      <y>260</y>
       <width>121</width>
       <height>26</height>
      </rect>
@@ -66,10 +66,10 @@
    <widget class="QPushButton" name="btn_share">
     <property name="geometry">
      <rect>
-      <x>900</x>
-      <y>140</y>
+      <x>940</x>
+      <y>80</y>
       <width>121</width>
-      <height>26</height>
+      <height>31</height>
      </rect>
     </property>
     <property name="text">
@@ -79,8 +79,8 @@
    <widget class="QPushButton" name="btn_manageMembers">
     <property name="geometry">
      <rect>
-      <x>1190</x>
-      <y>140</y>
+      <x>930</x>
+      <y>240</y>
       <width>151</width>
       <height>31</height>
      </rect>
@@ -89,13 +89,26 @@
      <string>Manage members</string>
     </property>
    </widget>
+   <widget class="QPushButton" name="btn_pjoin">
+    <property name="geometry">
+     <rect>
+      <x>940</x>
+      <y>150</y>
+      <width>121</width>
+      <height>31</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>Join Project</string>
+    </property>
+   </widget>
   </widget>
   <widget class="QMenuBar" name="menubar">
    <property name="geometry">
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>1569</width>
+     <width>1252</width>
      <height>23</height>
     </rect>
    </property>

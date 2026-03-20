@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonArray>
+#include <QtGlobal>
 #include <QJsonParseError>
 
 ////////////////////////////////////////////////////////////////////////////////////////////
@@ -26,16 +27,25 @@ void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payl
 }
 
 /* Envoie requete de creation d'un projet au serveur */
-void ProjectRepository::sendRequest_create(std::string name, double metersPerPixel) {
+void ProjectRepository::sendRequest_create(std::string name, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels) {
     if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
     emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
     return;
     }
 
+    if (mapWidthPx <= 0 || mapHeightPx <= 0 || scaleMeters <= 0 || scalePixels <= 0) {
+        emit networkError("Impossible de créer le projet : dimensions ou échelle invalides.");
+        return;
+    }
+
     QJsonObject payload;                                                               //donnees de la requete
     payload["name"] = QString::fromStdString(name);
     payload["userId"] = userId;
-    payload["metersPerPixel"] = metersPerPixel;
+    payload["mapWidthPx"] = mapWidthPx;
+    payload["mapHeightPx"] = mapHeightPx;
+    payload["scaleMeters"] = scaleMeters;
+    payload["scalePixels"] = scalePixels;
+    payload["metersPerPixel"] = static_cast<double>(scaleMeters) / static_cast<double>(scalePixels);
     sendRequest("req.project.create",payload);                                      
 }
 
@@ -202,7 +212,13 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             meta.id = obj.value("id").toInt();
             meta.name = obj.value("name").toString().toStdString();
             meta.role = roleFromString(obj.value("role").toString("viewer"));
-            meta.metersPerPixel = obj.value("metersPerPixel").toDouble(1.0);
+            meta.mapWidthPx = obj.value("mapWidthPx").toInt(1500);
+            meta.mapHeightPx = obj.value("mapHeightPx").toInt(1500);
+            meta.scaleMeters = obj.value("scaleMeters").toInt(1);
+            meta.scalePixels = obj.value("scalePixels").toInt(1);
+            meta.metersPerPixel = obj.value("metersPerPixel").toDouble(
+                static_cast<double>(meta.scaleMeters) / static_cast<double>(qMax(1, meta.scalePixels))
+            );
 
 
             projects.emplace(meta.id, meta);
@@ -227,8 +243,11 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // JOIN OK
     if (type == "res.project.joined") {
         ProjectId id = payload.value("projectId").toInt();                                      // serv envoie id
-        double metersPerPixel = payload.value("metersPerPixel").toDouble(1.0);
-        emit projectOpened(id, metersPerPixel);                                                  // signal 
+        const int mapWidthPx = payload.value("mapWidthPx").toInt(1500);
+        const int mapHeightPx = payload.value("mapHeightPx").toInt(1500);
+        const int scaleMeters = payload.value("scaleMeters").toInt(1);
+        const int scalePixels = payload.value("scalePixels").toInt(1);
+        emit projectOpened(id, mapWidthPx, mapHeightPx, scaleMeters, scalePixels);               // signal 
         return;
     }
 

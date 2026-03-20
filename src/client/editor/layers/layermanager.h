@@ -11,18 +11,18 @@
 
 class LayerManager {
 public:
-    LayerManager();
+    LayerManager(int canvasWidth = 1500, int canvasHeight = 1500);
     ~LayerManager();
 
     // Créer des layers spécifiques (tous les arguments optionnels)
-    PixelLayer* createPixelLayer(QString name = "", int w = 1500, int h = 1500);
-    ObjectLayer* createObjectLayer(sprite_loader* loader = nullptr, QString name = "", int w = 1500, int h = 1500);
+    PixelLayer* createPixelLayer(QString name = "", int w = -1, int h = -1);
+    ObjectLayer* createObjectLayer(sprite_loader* loader = nullptr, QString name = "", int w = -1, int h = -1);
 
     // Créer avec ID imposé (rejeu historique réseau)
-    Layer* createLayerWithId(LayerType layerType, int id, QString name = "", int w = 1500, int h = 1500);
+    Layer* createLayerWithId(LayerType layerType, int id, QString name = "", int w = -1, int h = -1);
 
-    PixelLayer* createPixelLayerWithId(int id, QString name = "", int w = 1500, int h = 1500);
-    ObjectLayer* createObjectLayerWithId(int id, sprite_loader* loader = nullptr, QString name = "", int w = 1500, int h = 1500);
+    PixelLayer* createPixelLayerWithId(int id, QString name = "", int w = -1, int h = -1);
+    ObjectLayer* createObjectLayerWithId(int id, sprite_loader* loader = nullptr, QString name = "", int w = -1, int h = -1);
 
     // Priority
     void priorityLayerUp(int layerId);
@@ -57,6 +57,8 @@ private:
 
     sprite_loader* defaultSpriteLoader;
     bool ownsDefaultSpriteLoader = true;
+    int m_canvasWidth = 1500;
+    int m_canvasHeight = 1500;
 };
 
 #endif // LAYERMANAGER_H

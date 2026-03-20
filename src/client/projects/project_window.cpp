@@ -20,6 +20,9 @@
 #include <QGuiApplication>
 #include <QDoubleSpinBox>
 #include <QAbstractSpinBox>
+#include <QComboBox>
+#include <QSpinBox>
+#include <QtGlobal>
 
 namespace {
 
@@ -39,7 +42,7 @@ void applyDialogTheme(QDialog& dialog)
             font-size: 13px;
         }
 
-        QLineEdit, QDoubleSpinBox {
+        QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox {
             background-color: #23252b;
             color: #f2f4f8;
             border: 1px solid #3d414b;
@@ -52,7 +55,7 @@ void applyDialogTheme(QDialog& dialog)
             font-size: 13px;
         }
 
-        QLineEdit:focus, QDoubleSpinBox:focus {
+        QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus {
             border: 1px solid #4f8cff;
             background-color: #262930;
         }
@@ -126,7 +129,25 @@ bool askProjectText(QWidget* parent, const QString& windowTitle, const QString& 
     return true;
 }
 
-bool askProjectScale(QWidget* parent, double& value)
+struct ProjectCreationData {
+    int sizeValueWidth = 1500;
+    int sizeValueHeight = 1500;
+    bool sizeInMeters = false;
+    int scaleMeters = 1;
+    int scalePixels = 1;
+
+    int widthPixels() const {
+        if (!sizeInMeters) return sizeValueWidth;
+        return qMax(1, qRound(static_cast<double>(sizeValueWidth) * scalePixels / qMax(1, scaleMeters)));
+    }
+
+    int heightPixels() const {
+        if (!sizeInMeters) return sizeValueHeight;
+        return qMax(1, qRound(static_cast<double>(sizeValueHeight) * scalePixels / qMax(1, scaleMeters)));
+    }
+};
+
+bool askProjectCreationData(QWidget* parent, ProjectCreationData& value)
 {
     QDialog dialog(parent);
     dialog.setWindowTitle("Créer un projet");
@@ -136,17 +157,81 @@ bool askProjectScale(QWidget* parent, double& value)
     layout->setContentsMargins(18, 18, 18, 18);
     layout->setSpacing(10);
 
-    auto* label = new QLabel("Échelle (mètres par pixel) :", &dialog);
-    label->setWordWrap(true);
-    layout->addWidget(label);
+    auto* sizeLabel = new QLabel("Dimensions de la carte :", &dialog);
+    layout->addWidget(sizeLabel);
 
-    auto* spin = new QDoubleSpinBox(&dialog);
-    spin->setDecimals(4);
-    spin->setRange(0.0001, 1000000.0);
-    spin->setValue(value);
-    spin->setSingleStep(0.1);
-    spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    layout->addWidget(spin);
+    auto* unitCombo = new QComboBox(&dialog);
+    unitCombo->addItem("Pixels", false);
+    unitCombo->addItem("Mètres", true);
+    unitCombo->setCurrentIndex(value.sizeInMeters ? 1 : 0);
+    layout->addWidget(unitCombo);
+
+    auto* sizeRow = new QHBoxLayout();
+    auto* widthSpin = new QSpinBox(&dialog);
+    auto* heightSpin = new QSpinBox(&dialog);
+    widthSpin->setRange(1, 100000);
+    heightSpin->setRange(1, 100000);
+    widthSpin->setValue(value.sizeValueWidth);
+    heightSpin->setValue(value.sizeValueHeight);
+    widthSpin->setSuffix(value.sizeInMeters ? " m" : " px");
+    heightSpin->setSuffix(value.sizeInMeters ? " m" : " px");
+    sizeRow->addWidget(new QLabel("Largeur :", &dialog));
+    sizeRow->addWidget(widthSpin);
+    sizeRow->addSpacing(8);
+    sizeRow->addWidget(new QLabel("Hauteur :", &dialog));
+    sizeRow->addWidget(heightSpin);
+    layout->addLayout(sizeRow);
+
+    auto* scaleTitle = new QLabel("Échelle exacte (entiers) :", &dialog);
+    layout->addWidget(scaleTitle);
+
+    auto* scaleRow = new QHBoxLayout();
+    auto* metersSpin = new QSpinBox(&dialog);
+    auto* pixelsSpin = new QSpinBox(&dialog);
+    metersSpin->setRange(1, 100000);
+    pixelsSpin->setRange(1, 100000);
+    metersSpin->setValue(value.scaleMeters);
+    pixelsSpin->setValue(value.scalePixels);
+    metersSpin->setSuffix(" m");
+    pixelsSpin->setSuffix(" px");
+    scaleRow->addWidget(metersSpin);
+    scaleRow->addWidget(new QLabel("=", &dialog));
+    scaleRow->addWidget(pixelsSpin);
+    layout->addLayout(scaleRow);
+
+    auto* infoLabel = new QLabel(&dialog);
+    infoLabel->setWordWrap(true);
+    layout->addWidget(infoLabel);
+
+    auto updateInfo = [&]() {
+        const bool sizeInMeters = unitCombo->currentData().toBool();
+        widthSpin->setSuffix(sizeInMeters ? " m" : " px");
+        heightSpin->setSuffix(sizeInMeters ? " m" : " px");
+
+        const int wInput = widthSpin->value();
+        const int hInput = heightSpin->value();
+        const int scaleM = qMax(1, metersSpin->value());
+        const int scalePx = qMax(1, pixelsSpin->value());
+        const int widthPx = sizeInMeters ? qMax(1, qRound(static_cast<double>(wInput) * scalePx / scaleM)) : wInput;
+        const int heightPx = sizeInMeters ? qMax(1, qRound(static_cast<double>(hInput) * scalePx / scaleM)) : hInput;
+        const double widthMeters = static_cast<double>(widthPx) * scaleM / scalePx;
+        const double heightMeters = static_cast<double>(heightPx) * scaleM / scalePx;
+
+        infoLabel->setText(
+            QString("Zone de base enregistrée : %1 × %2 px\nCorrespondance réelle : %3 × %4 m")
+                .arg(widthPx)
+                .arg(heightPx)
+                .arg(QString::number(widthMeters, 'f', 2))
+                .arg(QString::number(heightMeters, 'f', 2))
+        );
+    };
+
+    QObject::connect(unitCombo, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, updateInfo);
+    QObject::connect(widthSpin, qOverload<int>(&QSpinBox::valueChanged), &dialog, updateInfo);
+    QObject::connect(heightSpin, qOverload<int>(&QSpinBox::valueChanged), &dialog, updateInfo);
+    QObject::connect(metersSpin, qOverload<int>(&QSpinBox::valueChanged), &dialog, updateInfo);
+    QObject::connect(pixelsSpin, qOverload<int>(&QSpinBox::valueChanged), &dialog, updateInfo);
+    updateInfo();
 
     auto* buttons = new QHBoxLayout();
     buttons->addStretch();
@@ -162,14 +247,18 @@ bool askProjectScale(QWidget* parent, double& value)
     QObject::connect(okButton, &QPushButton::clicked, &dialog, &QDialog::accept);
     QObject::connect(cancelButton, &QPushButton::clicked, &dialog, &QDialog::reject);
 
-    spin->setFocus();
-    spin->selectAll();
+    widthSpin->setFocus();
+    widthSpin->selectAll();
 
     if (dialog.exec() != QDialog::Accepted) {
         return false;
     }
 
-    value = spin->value();
+    value.sizeInMeters = unitCombo->currentData().toBool();
+    value.sizeValueWidth = widthSpin->value();
+    value.sizeValueHeight = heightSpin->value();
+    value.scaleMeters = metersSpin->value();
+    value.scalePixels = pixelsSpin->value();
     return true;
 }
 
@@ -257,11 +346,11 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
         QMessageBox::information(this, "Suppression", "Projet supprimé !");
     });
 
-    connect(repo.get(), &ProjectRepository::projectOpened, this, [this](int id, double metersPerPixel){
+    connect(repo.get(), &ProjectRepository::projectOpened, this, [this](int id, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels){
 
         // Ouvre l'éditeur puis permet de revenir au menu des projets.
 
-        MainWindow* mainWindow = new MainWindow(metersPerPixel, this);        //this = GestionProjets (parent)
+        MainWindow* mainWindow = new MainWindow(mapWidthPx, mapHeightPx, scaleMeters, scalePixels, this);        //this = GestionProjets (parent)
         mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
         mainWindow->setWs(m_webSocket); //transmet le websocket actif
 
@@ -440,12 +529,18 @@ void GestionProjets::on_btn_pcreate_clicked()
         return;
     }
 
-    double metersPerPixel = 1.0;
-    if (!askProjectScale(this, metersPerPixel)) {
+    ProjectCreationData creationData;
+    if (!askProjectCreationData(this, creationData)) {
         return;
     }
 
-    repo->sendRequest_create(name.toStdString(), metersPerPixel);
+    repo->sendRequest_create(
+        name.toStdString(),
+        creationData.widthPixels(),
+        creationData.heightPixels(),
+        creationData.scaleMeters,
+        creationData.scalePixels
+    );
 }
 
 

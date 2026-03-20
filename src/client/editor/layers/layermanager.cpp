@@ -1,7 +1,8 @@
 #include "layermanager.h"
+#include <QtGlobal>
 
-LayerManager::LayerManager()
-    : activeLayerId(-1), nextLayerId(0)
+LayerManager::LayerManager(int canvasWidth, int canvasHeight)
+    : activeLayerId(-1), nextLayerId(0), m_canvasWidth(qMax(1, canvasWidth)), m_canvasHeight(qMax(1, canvasHeight))
 {
     defaultSpriteLoader = new sprite_loader();
     createPixelLayer();
@@ -35,6 +36,8 @@ void LayerManager::setDefaultSpriteLoader(sprite_loader* loader)
 
 PixelLayer* LayerManager::createPixelLayer(QString name, int w, int h)
 {
+    if (w <= 0) w = m_canvasWidth;
+    if (h <= 0) h = m_canvasHeight;
     if (name.isEmpty()) {
         name = "Pixel Layer " + QString::number(nextLayerId);
     }
@@ -52,6 +55,8 @@ PixelLayer* LayerManager::createPixelLayer(QString name, int w, int h)
 
 ObjectLayer* LayerManager::createObjectLayer(sprite_loader* loader , QString name, int w, int h)
 {
+    if (w <= 0) w = m_canvasWidth;
+    if (h <= 0) h = m_canvasHeight;
     if (name.isEmpty()) {
         name = "Layer " + QString::number(nextLayerId);
     }
@@ -85,6 +90,8 @@ Layer* LayerManager::createLayerWithId(LayerType layerType, int id, QString name
 
 PixelLayer* LayerManager::createPixelLayerWithId(int id, QString name, int w, int h)
 {
+    if (w <= 0) w = m_canvasWidth;
+    if (h <= 0) h = m_canvasHeight;
     // Si ce layer existe déjà localement, on ne le recrée pas
     if (layerMap.contains(id)) { return dynamic_cast<PixelLayer*>(layerMap[id]); }
 
@@ -112,6 +119,8 @@ PixelLayer* LayerManager::createPixelLayerWithId(int id, QString name, int w, in
 
 ObjectLayer* LayerManager::createObjectLayerWithId(int id, sprite_loader* loader, QString name, int w, int h)
 {
+    if (w <= 0) w = m_canvasWidth;
+    if (h <= 0) h = m_canvasHeight;
     if (layerMap.contains(id)) {
         return dynamic_cast<ObjectLayer*>(layerMap[id]);
     }

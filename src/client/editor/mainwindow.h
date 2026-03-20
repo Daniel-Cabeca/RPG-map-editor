@@ -12,6 +12,7 @@
 class QToolButton;
 class QMenu;
 class QPainter;
+class QLabel;
 #include <cmath>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -59,7 +60,7 @@ class MainWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    MainWindow(double metersPerPixel = 1.0, QWidget *parent = nullptr);
+    MainWindow(int mapWidthPx = 1500, int mapHeightPx = 1500, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
     ~MainWindow();
 
     void update_curseur();
@@ -71,8 +72,8 @@ public:
     double getZoom() const { return m_zoom; }
     QPointF getCamera() const { return m_camera; }
 
-    int getMapWidth() const { return 1500; }
-    int getMapHeight() const { return 1500; }
+    int getMapWidth() const { return m_mapWidthPx; }
+    int getMapHeight() const { return m_mapHeightPx; }
 
     void centerOn(const QPointF& worldPos);
 
@@ -106,7 +107,12 @@ private:
     int m_offsetX = 310;
     int m_offsetY = 60;
 
+    int m_mapWidthPx = 1500;
+    int m_mapHeightPx = 1500;
+    int m_scaleMeters = 1;
+    int m_scalePixels = 1;
     double m_metersPerPixel = 1.0;
+    QLabel* m_scaleIndicator = nullptr;
 
     QVector<QPoint> m_pointsTraitCourant;
     QTimer* m_timerReseau;
@@ -166,6 +172,8 @@ private:
     void updateLeftPanelLayout(); 
     void updateTopToolbarLayout();
     void updateBrushOpacityControls();
+    void updateScaleIndicator();
+    QString formatDistanceMeters(double meters) const;
     QRect selectionRectFromPoints(const QPoint& a, const QPoint& b) const;
     QRect currentShapeRectWorld() const;
     QVector<QPoint> buildShapeStrokePoints(const QRect& worldRect) const;

@@ -71,7 +71,7 @@ void Minimap::paintEvent(QPaintEvent*)
         pC.end();
         checkerInit = true;
     }
-    painter.fillRect(QRectF(0, 0, 1500, 1500), QBrush(checker));
+    painter.fillRect(QRectF(0, 0, m_mainWindow->getMapWidth(), m_mainWindow->getMapHeight()), QBrush(checker));
 
     for (Layer* layer : m_layerManager->getLayers()) {
         if (layer && layer->isVisible()) {
@@ -83,7 +83,7 @@ void Minimap::paintEvent(QPaintEvent*)
     // Bordure rouge de la carte
     painter.setPen(QPen(Qt::red, 2.0 / scale));
     painter.setBrush(Qt::NoBrush);
-    painter.drawRect(QRectF(0, 0, 1500, 1500));
+    painter.drawRect(QRectF(0, 0, m_mainWindow->getMapWidth(), m_mainWindow->getMapHeight()));
     painter.restore();
 
     // Cadre jaune = zone visible dans l'éditeur

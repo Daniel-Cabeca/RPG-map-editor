@@ -24,6 +24,9 @@
 #include <QSizePolicy>
 #include <QUuid>
 #include <QtGlobal>
+#include <QLabel>
+#include <QStatusBar>
+#include <numeric>
 
 namespace {
 constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
@@ -103,10 +106,15 @@ void appendLinePoints(QVector<QPoint>& points, QPoint start, QPoint end)
 int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
 float BRUSH_SIZE_INCREMENT = 10; //applies to how much the brush will be changed when pressing CTRL+wheel
 
-MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
+MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
-    , m_metersPerPixel(metersPerPixel)
+    , layer_manager(qMax(1, mapWidthPx), qMax(1, mapHeightPx))
+    , m_mapWidthPx(qMax(1, mapWidthPx))
+    , m_mapHeightPx(qMax(1, mapHeightPx))
+    , m_scaleMeters(qMax(1, scaleMeters))
+    , m_scalePixels(qMax(1, scalePixels))
+    , m_metersPerPixel(static_cast<double>(qMax(1, scaleMeters)) / static_cast<double>(qMax(1, scalePixels)))
 {
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
@@ -245,9 +253,66 @@ MainWindow::MainWindow(double metersPerPixel, QWidget *parent)
     m_timerReseau->setInterval(REFRESH_RATE);
     connect(m_timerReseau, &QTimer::timeout, this, &MainWindow::envoyerTraitEnCours);
 
+    if (ui->statusbar) {
+        m_scaleIndicator = new QLabel(this);
+        m_scaleIndicator->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        m_scaleIndicator->setMinimumWidth(260);
+        m_scaleIndicator->setStyleSheet(QStringLiteral("QLabel { color: #f2f4f8; padding-right: 8px; }"));
+        ui->statusbar->addPermanentWidget(m_scaleIndicator, 1);
+    }
+
     updateModeButtons();
     updateBrushOpacityControls();
     updateLayerDisplay();
+    updateScaleIndicator();
+}
+
+QString MainWindow::formatDistanceMeters(double meters) const
+{
+    const double safeMeters = std::max(0.0, meters);
+    if (std::abs(safeMeters - std::round(safeMeters)) < 0.005) {
+        return QString::number(qRound64(safeMeters));
+    }
+
+    QString text = QString::number(safeMeters, 'f', 2);
+    while (text.contains('.') && text.endsWith('0')) {
+        text.chop(1);
+    }
+    if (text.endsWith('.')) {
+        text.chop(1);
+    }
+    return text;
+}
+
+void MainWindow::updateScaleIndicator()
+{
+    if (!m_scaleIndicator) {
+        return;
+    }
+
+    const int gcdValue = std::gcd(m_scaleMeters, m_scalePixels);
+    const int reducedMeters = m_scaleMeters / qMax(1, gcdValue);
+    const int reducedPixels = m_scalePixels / qMax(1, gcdValue);
+    const int screenPixelsSample = 100;
+    const double metersForSample = (m_metersPerPixel * screenPixelsSample) / qMax(0.0001, m_zoom);
+    const double mapWidthMeters = static_cast<double>(getMapWidth()) * m_metersPerPixel;
+    const double mapHeightMeters = static_cast<double>(getMapHeight()) * m_metersPerPixel;
+
+    m_scaleIndicator->setText(
+        QStringLiteral("Échelle : %1 m = %2 px | Vue : %3 px écran = %4 m")
+            .arg(reducedMeters)
+            .arg(reducedPixels)
+            .arg(screenPixelsSample)
+            .arg(formatDistanceMeters(metersForSample))
+    );
+
+    m_scaleIndicator->setToolTip(
+        QStringLiteral("Carte : %1 × %2 px (~ %3 × %4 m)")
+            .arg(getMapWidth())
+            .arg(getMapHeight())
+            .arg(formatDistanceMeters(mapWidthMeters))
+            .arg(formatDistanceMeters(mapHeightMeters))
+    );
 }
 
 void MainWindow::updateLeftPanelLayout()
@@ -1428,8 +1493,8 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
             QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
             QPoint worldPos = screenToWorld(posSurViewport);
 
-            if (worldPos.x() >= 0 && worldPos.x() < 1500 &&
-                worldPos.y() >= 0 && worldPos.y() < 1500) {
+            if (worldPos.x() >= 0 && worldPos.x() < getMapWidth() &&
+                worldPos.y() >= 0 && worldPos.y() < getMapHeight()) {
 
                 m_pointsTraitCourant.clear();
                 m_hasSentChunkDuringCurrentStroke = false;
@@ -1511,8 +1576,8 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
                 QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
                 QPoint worldPos = screenToWorld(posSurViewport);
 
-                if (worldPos.x() >= 0 && worldPos.x() < 1500 &&
-                    worldPos.y() >= 0 && worldPos.y() < 1500) {
+                if (worldPos.x() >= 0 && worldPos.x() < getMapWidth() &&
+                    worldPos.y() >= 0 && worldPos.y() < getMapHeight()) {
 
                     QPoint prevWorld = m_pointsTraitCourant.isEmpty()
                                        ? worldPos : m_pointsTraitCourant.last();
@@ -1618,7 +1683,7 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         exposed.height() / m_zoom
     );
 
-    QRectF documentRect(0, 0, 1500, 1500);
+    QRectF documentRect(0, 0, getMapWidth(), getMapHeight());
     QRectF clippedWorld = exposedWorld.intersected(documentRect);
     if (clippedWorld.isEmpty()) {
         painter.restore();
@@ -1901,7 +1966,7 @@ void MainWindow::updateLayerDisplay()
 void MainWindow::onAddLayer()
 {
 
-    Layer* newLayer = layer_manager.createPixelLayer();
+    Layer* newLayer = layer_manager.createPixelLayer("", getMapWidth(), getMapHeight());
     int layerId = newLayer->getId();
     LayerType layerType = newLayer->getType();
 
@@ -2305,6 +2370,7 @@ void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
     if (m_zoom < 0.1)  m_zoom = 0.1;
     if (m_zoom > 10.0) m_zoom = 10.0;
     m_camera = worldBefore - screenPos / m_zoom;
+    updateScaleIndicator();
     update();
 }
 

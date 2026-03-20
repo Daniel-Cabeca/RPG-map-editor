@@ -2,6 +2,7 @@
 #include <sstream>
 #include <iomanip>
 #include <chrono>
+#include <numeric>
 #include <ctime>
 
 #include <thread>
@@ -92,9 +93,13 @@ static bool validate_password(const std::string& password) {
 }
 
 struct ProjectMetaData {
-    int id;
+    int id = -1;
     std::string name;
     std::string role;
+    int mapWidthPx = 1500;
+    int mapHeightPx = 1500;
+    int scaleMeters = 1;
+    int scalePixels = 1;
     double metersPerPixel = 1.0;
 };
 
@@ -103,6 +108,10 @@ void to_json(nlohmann::json& j, const ProjectMetaData& p) {
         {"id", p.id}, 
         {"name", p.name},
         {"role", p.role},
+        {"mapWidthPx", p.mapWidthPx},
+        {"mapHeightPx", p.mapHeightPx},
+        {"scaleMeters", p.scaleMeters},
+        {"scalePixels", p.scalePixels},
         {"metersPerPixel", p.metersPerPixel} 
     };
 }
@@ -208,11 +217,27 @@ public:
             "CREATE TABLE IF NOT EXISTS projects ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
             " name TEXT NOT NULL,"
-            " meters_per_pixel REAL NOT NULL DEFAULT 1.0"
+            " meters_per_pixel REAL NOT NULL DEFAULT 1.0,"
+            " base_width_px INTEGER NOT NULL DEFAULT 1500,"
+            " base_height_px INTEGER NOT NULL DEFAULT 1500,"
+            " scale_meters INTEGER NOT NULL DEFAULT 1,"
+            " scale_pixels INTEGER NOT NULL DEFAULT 1"
             ");"
         );
         if (!column_exists_unlocked("projects", "meters_per_pixel")) {
             exec_sql("ALTER TABLE projects ADD COLUMN meters_per_pixel REAL NOT NULL DEFAULT 1.0;");
+        }
+        if (!column_exists_unlocked("projects", "base_width_px")) {
+            exec_sql("ALTER TABLE projects ADD COLUMN base_width_px INTEGER NOT NULL DEFAULT 1500;");
+        }
+        if (!column_exists_unlocked("projects", "base_height_px")) {
+            exec_sql("ALTER TABLE projects ADD COLUMN base_height_px INTEGER NOT NULL DEFAULT 1500;");
+        }
+        if (!column_exists_unlocked("projects", "scale_meters")) {
+            exec_sql("ALTER TABLE projects ADD COLUMN scale_meters INTEGER NOT NULL DEFAULT 1;");
+        }
+        if (!column_exists_unlocked("projects", "scale_pixels")) {
+            exec_sql("ALTER TABLE projects ADD COLUMN scale_pixels INTEGER NOT NULL DEFAULT 1;");
         }
         exec_sql(
             "CREATE TABLE IF NOT EXISTS project_members ("
@@ -375,15 +400,15 @@ public:
     }
 
     // Retourne l'Id du projet > 0 si réussi
-    int create_project(const std::string& name, int creatorId, double metersPerPixel) {
+    int create_project(const std::string& name, int creatorId, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, double metersPerPixel) {
         std::lock_guard<std::mutex> lock(db_mutex);
-        if (name.empty()) return -1;
+        if (name.empty() || mapWidthPx <= 0 || mapHeightPx <= 0 || scaleMeters <= 0 || scalePixels <= 0) return -1;
 
         // Utilise une transaction pour tout annuler en cas d'erreur
         exec_sql("BEGIN TRANSACTION;");
         
         // Premier Insert du nom du projet dans la table projects
-        const char* sql1 = "INSERT INTO projects(name, meters_per_pixel) VALUES (?, ?);";
+        const char* sql1 = "INSERT INTO projects(name, meters_per_pixel, base_width_px, base_height_px, scale_meters, scale_pixels) VALUES (?, ?, ?, ?, ?, ?);";
         sqlite3_stmt* stmt1 = nullptr;
         if (sqlite3_prepare_v2(db, sql1, -1, &stmt1, nullptr) != SQLITE_OK) {
             exec_sql("ROLLBACK;");
@@ -392,6 +417,10 @@ public:
         }
         sqlite3_bind_text(stmt1, 1, name.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_double(stmt1, 2, metersPerPixel);
+        sqlite3_bind_int(stmt1, 3, mapWidthPx);
+        sqlite3_bind_int(stmt1, 4, mapHeightPx);
+        sqlite3_bind_int(stmt1, 5, scaleMeters);
+        sqlite3_bind_int(stmt1, 6, scalePixels);
         
         if (sqlite3_step(stmt1) != SQLITE_DONE) {
             sqlite3_finalize(stmt1);
@@ -432,7 +461,7 @@ public:
     std::vector<ProjectMetaData> get_project_list() {
         std::lock_guard<std::mutex> lock(db_mutex);
         std::vector<ProjectMetaData> projectList;
-        const char* sql = "SELECT id, name, meters_per_pixel FROM projects;";
+        const char* sql = "SELECT id, name, meters_per_pixel, base_width_px, base_height_px, scale_meters, scale_pixels FROM projects;";
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return projectList;
         while (sqlite3_step(stmt) == SQLITE_ROW) {
@@ -441,6 +470,10 @@ public:
             const unsigned char* nameText = sqlite3_column_text(stmt, 1);
             if (nameText) project.name = reinterpret_cast<const char*>(nameText);
             project.metersPerPixel = sqlite3_column_double(stmt, 2);
+            project.mapWidthPx = sqlite3_column_int(stmt, 3);
+            project.mapHeightPx = sqlite3_column_int(stmt, 4);
+            project.scaleMeters = sqlite3_column_int(stmt, 5);
+            project.scalePixels = sqlite3_column_int(stmt, 6);
             projectList.push_back(project);
         }
         sqlite3_finalize(stmt);
@@ -496,27 +529,34 @@ public:
         return role;
     }
 
-    double get_project_meters_per_pixel(int projectId) {
+    ProjectMetaData get_project_metadata(int projectId) {
         std::lock_guard<std::mutex> lock(db_mutex);
-        if (!db) return 1.0;
+        ProjectMetaData project;
+        if (!db) return project;
 
         const char* sql =
-            "SELECT meters_per_pixel FROM projects WHERE id = ?;";
+            "SELECT id, name, meters_per_pixel, base_width_px, base_height_px, scale_meters, scale_pixels FROM projects WHERE id = ?;";
         sqlite3_stmt* stmt = nullptr;
-        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return 1.0;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return project;
 
         sqlite3_bind_int(stmt, 1, projectId);
 
-        double metersPerPixel = 1.0;
         if (sqlite3_step(stmt) == SQLITE_ROW) {
-            metersPerPixel = sqlite3_column_double(stmt, 0);
-            if (!std::isfinite(metersPerPixel) || metersPerPixel <= 0.0) {
-                metersPerPixel = 1.0;
+            project.id = sqlite3_column_int(stmt, 0);
+            const unsigned char* nameText = sqlite3_column_text(stmt, 1);
+            if (nameText) project.name = reinterpret_cast<const char*>(nameText);
+            project.metersPerPixel = sqlite3_column_double(stmt, 2);
+            if (!std::isfinite(project.metersPerPixel) || project.metersPerPixel <= 0.0) {
+                project.metersPerPixel = 1.0;
             }
+            project.mapWidthPx = std::max(1, sqlite3_column_int(stmt, 3));
+            project.mapHeightPx = std::max(1, sqlite3_column_int(stmt, 4));
+            project.scaleMeters = std::max(1, sqlite3_column_int(stmt, 5));
+            project.scalePixels = std::max(1, sqlite3_column_int(stmt, 6));
         }
 
         sqlite3_finalize(stmt);
-        return metersPerPixel;
+        return project;
     }
 
     bool user_has_access_to_project(int projectId, int userId) {
@@ -611,7 +651,7 @@ public:
         if (!db) return projectList;
 
         const char* sql =
-            "SELECT p.id, p.name, pm.role, p.meters_per_pixel "
+            "SELECT p.id, p.name, pm.role, p.meters_per_pixel, p.base_width_px, p.base_height_px, p.scale_meters, p.scale_pixels "
             "FROM projects p "
             "JOIN project_members pm ON pm.project_id = p.id "
             "WHERE pm.user_id = ? "
@@ -633,6 +673,10 @@ public:
             if (roleText) project.role = reinterpret_cast<const char*>(roleText);
 
             project.metersPerPixel = sqlite3_column_double(stmt, 3);
+            project.mapWidthPx = sqlite3_column_int(stmt, 4);
+            project.mapHeightPx = sqlite3_column_int(stmt, 5);
+            project.scaleMeters = sqlite3_column_int(stmt, 6);
+            project.scalePixels = sqlite3_column_int(stmt, 7);
             projectList.push_back(project);
         }
 
@@ -1015,18 +1059,27 @@ static void session_thread(std::shared_ptr<Session> session) {
                 if (type == "req.project.create") {
                     std::string name = payload.value("name", "");
                     int creatorId    = payload["userId"].get<int>();
+                    int mapWidthPx = payload.value("mapWidthPx", 1500);
+                    int mapHeightPx = payload.value("mapHeightPx", 1500);
+                    int scaleMeters = payload.value("scaleMeters", 1);
+                    int scalePixels = payload.value("scalePixels", 1);
                     double metersPerPixel = payload.value("metersPerPixel", 1.0);
                     if (name.empty() || name.size() > 100) {
                         send_to_session(session, make_message("err.project",
                             json{ {"message","Nom de projet invalide (1-100 caracteres)"} }, reqId));
                         continue;
                     }
-                    if (!std::isfinite(metersPerPixel) || metersPerPixel <= 0.0) {
+                    if (mapWidthPx <= 0 || mapHeightPx <= 0) {
                         send_to_session(session, make_message("err.project",
-                            json{ {"message","Échelle invalide : le nombre de mètres par pixel doit être strictement positif"} }, reqId));
+                            json{ {"message","Dimensions invalides : largeur et hauteur doivent être strictement positives"} }, reqId));
                         continue;
                     }
-                    int projectId = g_db->create_project(name, creatorId, metersPerPixel);
+                    if (scaleMeters <= 0 || scalePixels <= 0 || !std::isfinite(metersPerPixel) || metersPerPixel <= 0.0) {
+                        send_to_session(session, make_message("err.project",
+                            json{ {"message","Échelle invalide : les valeurs mètres/pixels doivent être strictement positives"} }, reqId));
+                        continue;
+                    }
+                    int projectId = g_db->create_project(name, creatorId, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, metersPerPixel);
                     if (projectId > 0) {
                         send_to_session(session, make_message("res.project.create_ok",
                             json{ {"projectId", projectId} }, reqId));
@@ -1127,7 +1180,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     }
 
                     std::string projectId = std::to_string(projectIdInt);
-                    const double metersPerPixel = g_db->get_project_meters_per_pixel(projectIdInt);
+                    const ProjectMetaData projectMeta = g_db->get_project_metadata(projectIdInt);
 
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -1142,7 +1195,11 @@ static void session_thread(std::shared_ptr<Session> session) {
                     send_to_session(session, make_message("res.project.joined",         
                         json{ {"projectId",  projectId},
                               {"role",       role},
-                              {"metersPerPixel", metersPerPixel},
+                              {"mapWidthPx", projectMeta.mapWidthPx},
+                              {"mapHeightPx", projectMeta.mapHeightPx},
+                              {"scaleMeters", projectMeta.scaleMeters},
+                              {"scalePixels", projectMeta.scalePixels},
+                              {"metersPerPixel", projectMeta.metersPerPixel},
                               {"currentSeq", ps->serverSeq},
                               {"eventCount", history.size()} }, reqId));
 

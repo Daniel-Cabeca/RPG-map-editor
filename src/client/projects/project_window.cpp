@@ -648,6 +648,38 @@ void GestionProjets::on_btn_renameProject_clicked()
     repo->sendRequest_rename(id, newName.toStdString());
 }
 
+
+
+
+/* ceci sont des fonctions hardcodee par badr, KARAZ reeutilise les stv ou supp*///////////////////////////
+QString buildShareCode(int projectId, bool editorRole)
+{
+    return QString("SHARE-%1-%2")
+        .arg(projectId)
+        .arg(editorRole ? "EDT" : "SPC");
+}
+
+bool parseShareCode(const QString& rawCode, int& projectIdOut)
+{
+    const QString code = rawCode.trimmed().toUpper();
+    QRegularExpression rx("^SHARE-(\\d+)-(EDT|SPC|XYZ)$");
+    QRegularExpressionMatch match = rx.match(code);
+    if (!match.hasMatch()) {
+        return false;
+    }
+
+    bool ok = false;
+    const int parsedId = match.captured(1).toInt(&ok);
+    if (!ok || parsedId <= 0) {
+        return false;
+    }
+
+    projectIdOut = parsedId;
+    return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////
+
 void GestionProjets::showShareDialog()
 {
     QListWidgetItem* item = ui->listProjects->currentItem();
@@ -728,34 +760,7 @@ void GestionProjets::on_btn_share_clicked()
 }
 
 
-/* ceci sont des fonctions hardcodee par badr, KARAZ reeutilise les stv ou supp*///////////////////////////
-QString buildShareCode(int projectId, bool editorRole)
-{
-    return QString("SHARE-%1-%2")
-        .arg(projectId)
-        .arg(editorRole ? "EDT" : "SPC");
-}
 
-bool parseShareCode(const QString& rawCode, int& projectIdOut)
-{
-    const QString code = rawCode.trimmed().toUpper();
-    QRegularExpression rx("^SHARE-(\\d+)-(EDT|SPC|XYZ)$");
-    QRegularExpressionMatch match = rx.match(code);
-    if (!match.hasMatch()) {
-        return false;
-    }
-
-    bool ok = false;
-    const int parsedId = match.captured(1).toInt(&ok);
-    if (!ok || parsedId <= 0) {
-        return false;
-    }
-
-    projectIdOut = parsedId;
-    return true;
-}
-
-///////////////////////////////////////////////////////
 void GestionProjets::on_btn_pjoin_clicked()
 {
 

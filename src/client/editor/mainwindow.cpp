@@ -105,7 +105,7 @@ void appendLinePoints(QVector<QPoint>& points, QPoint start, QPoint end)
 }
 
 int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
-float BRUSH_SIZE_INCREMENT = 10; //applies to how much the brush will be changed when pressing CTRL+wheel
+float BRUSH_SIZE_INCREMENT = 10; // incrément interne en pixels équivalents
 
 MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
     : QMainWindow(parent)
@@ -246,7 +246,7 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     });
     ui->slider_espacement->setValue(static_cast<int>(sprites.getEspacement() * 100));
     connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v){
-        ui->sizeLabel->setText(QString::number(v) + " px");
+        updateToolSizeLabel(v);
         changer_taille(v);
         if (toolManager.getActiveTool()) {
             update_curseur();
@@ -281,6 +281,7 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     updateBrushOpacityControls();
     updateLayerDisplay();
     updateScaleIndicator();
+    updateToolSizeLabel(ui->sliderTaille->value());
 }
 
 QString MainWindow::formatDistanceMeters(double meters) const
@@ -298,6 +299,38 @@ QString MainWindow::formatDistanceMeters(double meters) const
         text.chop(1);
     }
     return text;
+}
+
+double MainWindow::toolSizeMetersFromPixels(double pixels) const
+{
+    return std::max(0.0, pixels) * m_metersPerPixel;
+}
+
+int MainWindow::toolSizePixelsFromMeters(double meters) const
+{
+    if (m_metersPerPixel <= 0.0) {
+        return qMax(1, qRound(meters));
+    }
+
+    return qMax(1, qRound(meters / m_metersPerPixel));
+}
+
+void MainWindow::updateToolSizeLabel(int sliderValue)
+{
+    if (!ui || !ui->sizeLabel) {
+        return;
+    }
+
+    const double meters = toolSizeMetersFromPixels(sliderValue);
+    ui->sizeLabel->setText(QStringLiteral("%1 m").arg(formatDistanceMeters(meters)));
+
+    if (ui->sliderTaille) {
+        ui->sliderTaille->setToolTip(
+            QStringLiteral("Taille de l'outil : %1 m (%2 px internes)")
+                .arg(formatDistanceMeters(meters))
+                .arg(qMax(1, sliderValue))
+        );
+    }
 }
 
 void MainWindow::updateScaleIndicator()
@@ -2135,7 +2168,8 @@ void MainWindow::changer_couleur() {
 void MainWindow::changer_taille(int valeur) {
     outil* currentTool = toolManager.getActiveTool();
     if (currentTool) {
-        currentTool->setTailleCurseur(static_cast<float>(valeur));
+        const double meters = toolSizeMetersFromPixels(valeur);
+        currentTool->setTailleCurseur(static_cast<float>(toolSizePixelsFromMeters(meters)));
     }
 }
 

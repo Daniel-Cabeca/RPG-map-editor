@@ -131,7 +131,7 @@ QPushButton:pressed{ background-color: #922b21; }</string>
       <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
      </widget></item>
      <item><widget class="QLabel" name="sizeLabel">
-      <property name="text"><string>5 px</string></property>
+      <property name="text"><string>5 m</string></property>
      </widget></item>
      <item><widget class="QLabel" name="opacityTitleLabel">
       <property name="text"><string>Opacité</string></property>

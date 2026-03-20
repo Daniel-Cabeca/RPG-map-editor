@@ -198,6 +198,9 @@ private:
     void updateBrushOpacityControls();
     void updateScaleIndicator();
     QString formatDistanceMeters(double meters) const;
+    double toolSizeMetersFromPixels(double pixels) const;
+    int toolSizePixelsFromMeters(double meters) const;
+    void updateToolSizeLabel(int sliderValue);
     QRect selectionRectFromPoints(const QPoint& a, const QPoint& b) const;
     QRect currentShapeRectWorld() const;
     QVector<QPoint> buildShapeStrokePoints(const QRect& worldRect) const;

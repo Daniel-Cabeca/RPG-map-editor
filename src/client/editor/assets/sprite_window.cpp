@@ -7,8 +7,10 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPixmap>
+#include <QPainter>
 #include <QPushButton>
 #include <QSet>
+#include <QStyledItemDelegate>
 #include <QSignalBlocker>
 #include <QStandardItem>
 #include <QTimer>
@@ -61,6 +63,37 @@ protected:
         drag->exec(Qt::CopyAction);
     }
 };
+
+class SpriteItemDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        const bool isSelected = index.data(SPRITE_SELECTED_ROLE).toBool();
+
+        if (isSelected) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(77, 163, 255, 50));
+            painter->drawRoundedRect(option.rect.adjusted(2, 2, -2, -2), 8, 8);
+            painter->restore();
+        }
+
+        QStyledItemDelegate::paint(painter, option, index);
+
+        if (isSelected) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            painter->setPen(QPen(QColor(77, 163, 255), 2));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRoundedRect(option.rect.adjusted(2, 2, -2, -2), 8, 8);
+            painter->restore();
+        }
+    }
+};
 }
 
 sprite_window::sprite_window(QWidget *parent)
@@ -86,7 +119,17 @@ sprite_window::sprite_window(QWidget *parent)
     listView->setSpacing(6);
     listView->setResizeMode(QListView::Adjust);
     listView->setWrapping(true);
+    listView->setUniformItemSizes(true);
     listView->setModel(model);
+    listView->setItemDelegate(new SpriteItemDelegate(listView));
+    listView->setStyleSheet(
+        QStringLiteral(
+            "QListView { background-color: #23272e; padding: 6px; border: none; }"
+            "QListView::item { border: 2px solid transparent; border-radius: 8px; padding: 4px; margin: 2px; }"
+            "QListView::item:hover { background-color: rgba(255, 255, 255, 18); }"
+            "QListView::item:selected { background-color: rgba(77, 163, 255, 50); border: 2px solid #4da3ff; }"
+        )
+    );
 
     QPushButton *addButton = new QPushButton("Ajouter un Sprite", this);
     addButton->setStyleSheet(
@@ -166,6 +209,7 @@ void sprite_window::setSpriteSelected(int index, bool selected)
     }
 
     item->setData(selected, SPRITE_SELECTED_ROLE);
+    item->setData(selected ? QColor(77, 163, 255, 50) : QColor(Qt::transparent), Qt::BackgroundRole);
 
     if (QItemSelectionModel* selectionModel = listView->selectionModel()) {
         const QSignalBlocker blocker(selectionModel);

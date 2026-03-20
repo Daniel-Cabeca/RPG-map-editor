@@ -213,10 +213,10 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
 
     update_curseur();
 
-    Minimap* minimap = new Minimap(&layer_manager, this, ui->minimapContainer);
+    m_minimap = new Minimap(&layer_manager, this, ui->minimapContainer);
     QVBoxLayout* minimapLayout = new QVBoxLayout(ui->minimapContainer);
     minimapLayout->setContentsMargins(0, 0, 0, 0);
-    minimapLayout->addWidget(minimap);
+    minimapLayout->addWidget(m_minimap);
 
     // Appel initial du layout gauche (APRÈS updateTopToolbarLayout)
     updateLeftPanelLayout();
@@ -1508,6 +1508,7 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
 
                 int brushSize = static_cast<int>(currentTool->getTailleCurseur());
                 update(strokeDirtyRect(worldPos, worldPos, brushSize));
+                refreshMinimap();
             }
         }
     }
@@ -1590,6 +1591,7 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
 
                     int brushSize = static_cast<int>(currentTool->getTailleCurseur());
                     update(strokeDirtyRect(prevWorld, worldPos, brushSize));
+                    refreshMinimap();
                 }
             }
         }
@@ -2351,6 +2353,12 @@ void MainWindow::receiveMsgLayer(const QVariantMap& layerData)
 
 QPoint MainWindow::screenToWorld(const QPoint& p) const {
     return (m_camera + p / m_zoom).toPoint();
+}
+
+void MainWindow::refreshMinimap() {
+    if (m_minimap) {
+        m_minimap->update();
+    }
 }
 
 void MainWindow::envoyerTraitEnCours() {

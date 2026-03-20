@@ -13,6 +13,7 @@ class QToolButton;
 class QMenu;
 class QPainter;
 class QLabel;
+class Minimap;
 #include <cmath>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -209,6 +210,9 @@ private:
     void pasteCopiedObjects();
     bool sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId);
     bool tryPlaceSelectedSpriteAt(const QPoint& screenPos);
+
+    void refreshMinimap();
+    Minimap* m_minimap = nullptr;
 
 protected:
     // ===== Event ======

@@ -40,6 +40,20 @@ class Layer {
         void moveOffset(const QPoint& delta)  { m_offset += delta; }
         void resetOffset()                    { m_offset = {0, 0}; }
 
+        // Lock
+        bool isLocked() const { return m_lockedByUserId != -1; }
+        int lockedByUserId() const { return m_lockedByUserId; }
+        const QString& lockedByUsername() const { return m_lockedByUsername; }
+ 
+        void lock(int userId, const QString& username) {
+            m_lockedByUserId   = userId;
+            m_lockedByUsername = username;
+        }
+        void unlock() {
+            m_lockedByUserId   = -1;
+            m_lockedByUsername.clear();
+        }
+
         virtual void dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen, StrokeShape shape = StrokeShape::Round);
         virtual void supprimer(const QPoint &point, const QPoint &arrivee, float taille, StrokeShape shape = StrokeShape::Round);
 
@@ -49,6 +63,9 @@ class Layer {
         bool visibility = true;
         QImage image;
         QPoint m_offset = {0, 0};  // décalage visuel de rendu
+
+        int     m_lockedByUserId   = -1;   // -1 = déverrouillé
+        QString m_lockedByUsername;
 
     };
 #endif // Layer_H

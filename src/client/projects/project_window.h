@@ -36,6 +36,7 @@ private:
     std::unique_ptr<ProjectRepository> repo;       // Intermédiaire client <-> serveur
 
     int m_userId;
+    QString m_myUsername;          // FIX: stocke le pseudo pour l'injecter dans MainWindow
     int m_selectedProjectId = -1;
     ManageMembersDialog* m_manageMembersDialog = nullptr;
 
@@ -55,7 +56,8 @@ private:
     ProjectRole selectedProjectRole() const;
 
 public:
-    explicit GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent = nullptr);
+    // FIX: constructeur étendu avec username
+    explicit GestionProjets(QWebSocket* webSocket, int userId, const QString& username, QWidget *parent = nullptr);
     ~GestionProjets();
 
 private slots:

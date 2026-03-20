@@ -86,6 +86,9 @@ public:
     QWebSocket* getWs() const { return m_ws; }
     void setWs(QWebSocket* ws);
 
+    void setMyUserId(int userId, const QString& username) {m_myUserId = userId; m_myUsername = username;}
+
+
 private:
     Ui::MainWindow *ui;
     ToolManager toolManager;
@@ -135,26 +138,38 @@ private:
     QMenu* m_shapesMenu               = nullptr;
 
     // Drag de couche (mode LayerOffset)
-    bool   m_isDraggingLayer      = false;
+    bool   m_isDraggingLayer = false;
     QPoint m_layerDragLastScreen;
+
+    // Lock de couche
+    bool   m_isLockingLayer = false;
+    QPoint m_layerLockLastScreen;
+
+    int m_myUserId = -1;
+    QString m_myUsername;
+
+    // === VERROU DE COUCHE ===
+    bool isLayerEditableByMe(Layer* layer) const;
+    void showLayerLockedWarning(const QString& lockedByUsername);
 
     // Offset de couche — uniquement le bouton reset
     QPushButton* m_btnOffsetReset = nullptr;
+
     static constexpr int OFFSET_STEP = 10;
     InteractionMode m_interactionMode = InteractionMode::Brush;
-    StrokeShape m_brushShape = StrokeShape::Round;
-    ShapeDrawMode m_shapeDrawMode = ShapeDrawMode::None;
-    bool m_isDraggingShape = false;
-    QPoint m_shapeAnchorWorld;
-    QPoint m_shapeCurrentWorld;
-    bool m_isSelectingObjects = false;
-    bool m_isMovingSelectedObjects = false;
-    QPoint m_selectionAnchorWorld;
-    QPoint m_selectionAnchorScreen;
-    QPoint m_selectionCurrentScreen;
-    QRect m_objectSelectionRectWorld;
-    QStringList m_selectedObjectIds;
-    int m_selectedObjectLayerId = -1;
+    StrokeShape     m_brushShape = StrokeShape::Round;
+    ShapeDrawMode   m_shapeDrawMode = ShapeDrawMode::None;
+    bool            m_isDraggingShape = false;
+    QPoint          m_shapeAnchorWorld;
+    QPoint          m_shapeCurrentWorld;
+    bool            m_isSelectingObjects = false;
+    bool            m_isMovingSelectedObjects = false;
+    QPoint          m_selectionAnchorWorld;
+    QPoint          m_selectionAnchorScreen;
+    QPoint          m_selectionCurrentScreen;
+    QRect           m_objectSelectionRectWorld;
+    QStringList     m_selectedObjectIds;
+    int             m_selectedObjectLayerId = -1;
     struct CopiedObjectData {
         QImage sprite;
         QPoint relativeCenter;
@@ -171,7 +186,7 @@ private:
 
     QRect worldRectToScreenRect(const QRect& worldRect, int paddingPx = 0) const;
     QRect strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const;
-
+    
     void setupModeButtons();
     void setupOffsetButtons();
     void updateModeButtons();
@@ -271,6 +286,8 @@ private slots:
     void sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);
     void sendMsgLayerPriority(int layerId, int newIndex);
     void sendMsgLayerOffset(int layerId, int offsetX, int offsetY);
+    void sendMsgLayerLock(int layerId);
+    void sendMsgLayerUnlock(int layerId);
 
     void receivedMsgLayer(const QString& type, const QVariantMap& payload); //recoit tt les types de msg lier aux layers
 

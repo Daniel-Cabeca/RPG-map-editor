@@ -40,6 +40,7 @@ class ProjectRepository : public QObject  {
         void membersListReceived(const std::vector<ProjectMember>& members);
         void memberRoleUpdated(bool success);
         void memberRemoved(bool success);
+        void shareCodeGenerated(const QString& code);
 
     private:
         UserId userId;
@@ -80,5 +81,6 @@ class ProjectRepository : public QObject  {
         void sendRequest_updateMemberRole(ProjectId projectId, UserId targetUserId, ProjectRole newRole);
         void sendRequest_removeMember(ProjectId projectIdm , UserId targetUserId);
 
-
+        void sendRequest_shareCode(UserId userId, ProjectId projectId, ProjectRole role);
+        void sendRequest_joinMembers(UserId userId, QString code);
 };

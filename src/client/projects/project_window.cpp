@@ -430,7 +430,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
 
                 repo->sendRequest_projectlist();
             });
-
+    
+    
     disableProjectActions();
     m_selectedProjectId = -1;
 
@@ -653,31 +654,7 @@ void GestionProjets::on_btn_renameProject_clicked()
 
 
 /* ceci sont des fonctions hardcodee par badr, KARAZ reeutilise les stv ou supp*///////////////////////////
-QString buildShareCode(int projectId, bool editorRole)
-{
-    return QString("SHARE-%1-%2")
-        .arg(projectId)
-        .arg(editorRole ? "EDT" : "SPC");
-}
 
-bool parseShareCode(const QString& rawCode, int& projectIdOut)
-{
-    const QString code = rawCode.trimmed().toUpper();
-    QRegularExpression rx("^SHARE-(\\d+)-(EDT|SPC|XYZ)$");
-    QRegularExpressionMatch match = rx.match(code);
-    if (!match.hasMatch()) {
-        return false;
-    }
-
-    bool ok = false;
-    const int parsedId = match.captured(1).toInt(&ok);
-    if (!ok || parsedId <= 0) {
-        return false;
-    }
-
-    projectIdOut = parsedId;
-    return true;
-}
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -701,9 +678,11 @@ void GestionProjets::showShareDialog()
 
     auto* editorRadio = new QRadioButton("Editor", &dialog);
     auto* spectatorRadio = new QRadioButton("Spectator", &dialog);
+    auto* generateButton = new QPushButton("Générer le code",&dialog);
     spectatorRadio->setChecked(true);
     layout->addWidget(editorRadio);
     layout->addWidget(spectatorRadio);
+    layout->addWidget(generateButton);
 
 
     auto* generatedEdit = new QLineEdit(&dialog);
@@ -717,20 +696,27 @@ void GestionProjets::showShareDialog()
     auto* closeButton = new QPushButton("Close", &dialog);
     layout->addWidget(closeButton);
 
-    auto updateGeneratedCode = [&]() {
+    /*auto updateGeneratedCode = [&]() {
         if (selectedId <= 0) {
             generatedEdit->clear();
             return;
         }
         generatedEdit->setText(buildShareCode(selectedId, editorRadio->isChecked()));       // KARAZ regarde au dessus fonction buildShareCode
-    };
+    };*/
 
 
-   
-
-    QObject::connect(editorRadio, &QRadioButton::toggled, &dialog, updateGeneratedCode);
-    QObject::connect(spectatorRadio, &QRadioButton::toggled, &dialog, updateGeneratedCode);
-    //QObject::connect(generateButton, &QPushButton::clicked, &dialog, updateGeneratedCode);
+    //QObject::connect(editorRadio, &QRadioButton::toggled, &dialog, updateGeneratedCode);
+    //QObject::connect(spectatorRadio, &QRadioButton::toggled, &dialog, updateGeneratedCode);
+    QObject::connect(generateButton, &QPushButton::clicked, &dialog, [&]() {
+        if (selectedId > 0) {
+            ProjectRole roleEnum = editorRadio->isChecked() ? ProjectRole::Editor : ProjectRole::Viewer;
+            // Generate the code using the enum
+            repo->sendRequest_shareCode(m_userId, selectedId, roleEnum);
+            generatedEdit->setText("Génération en cours...");
+        } else {
+            generatedEdit->clear();
+        }
+    });
 
     QObject::connect(copyButton, &QPushButton::clicked, &dialog, [&]() { 
         const QString code = generatedEdit->text().trimmed();
@@ -743,7 +729,15 @@ void GestionProjets::showShareDialog()
 
     QObject::connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::reject);
 
-    updateGeneratedCode();
+    connect(repo.get(), &ProjectRepository::shareCodeGenerated, this,
+            [&](const QString& code) {
+                if (code.size() != 8){
+                    QMessageBox::warning(this, "Erreur", "La génération de code a échouée.");
+                    return;
+                }
+                generatedEdit->setText(code);
+            });
+
     dialog.exec();
 }
 
@@ -789,13 +783,14 @@ void GestionProjets::on_btn_pjoin_clicked()
     layout->addWidget(closeButton);
 
     QObject::connect(joinButton, &QPushButton::clicked, &dialog, [&]() {
-        int projectId = -1;
-        if (!parseShareCode(joinEdit->text(), projectId)) {
-            QMessageBox::warning(&dialog, "Code invalide", "Le code doit être du type SHARE-15-EDT ou SHARE-15-SPC.");
+        QString code = joinEdit->text().trimmed();
+        if (code.isEmpty()){
+            QMessageBox::warning(&dialog, "Erreur", "Veuillez entrer un code.");
             return;
         }
+        
 
-        repo->sendRequest_join(projectId);
+        repo->sendRequest_joinMembers(m_userId,code);
         dialog.accept();
     });
 

@@ -23,13 +23,14 @@ class outilbrosse : public outil {
 
         void updateTailleCurseur(float add_to) override;
 
-        Qt::PenCapStyle getShape() const;
-        void setShape(const Qt::PenCapStyle &newCapStyle);
+        StrokeShape getShape() const;
+        void setShape(StrokeShape newShape);
 
 
     private:
         //partie pixels
         QColor couleur = Qt::black;
+        StrokeShape shape = StrokeShape::Round;
         Qt::PenCapStyle capStyle = Qt::RoundCap;
         Qt::PenJoinStyle joinStyle = Qt::RoundJoin;
         QPen pen;

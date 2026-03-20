@@ -15,9 +15,9 @@ Layer::Layer(int id_, const QString& name_, int w, int h)
     image.fill(Qt::transparent);
 }
 
-void Layer::dessiner(const QPoint &, const QPoint &, const QPen &) {}
+void Layer::dessiner(const QPoint &, const QPoint &, const QPen &, StrokeShape) {}
 
-void Layer::supprimer(const QPoint &, const QPoint &, float) {}
+void Layer::supprimer(const QPoint &, const QPoint &, float, StrokeShape) {}
 
 LayerType Layer::getType() const
 {

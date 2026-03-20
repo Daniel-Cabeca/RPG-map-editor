@@ -8,6 +8,12 @@
 #include <QString>
 #include "layerType.h"
 
+enum class StrokeShape {
+    Round,
+    Square,
+    Diamond
+};
+
 class Layer {
     /* Abstract class for layers */
 
@@ -34,8 +40,8 @@ class Layer {
         void moveOffset(const QPoint& delta)  { m_offset += delta; }
         void resetOffset()                    { m_offset = {0, 0}; }
 
-        virtual void dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen);
-        virtual void supprimer(const QPoint &point, const QPoint &arrivee, float taille);
+        virtual void dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen, StrokeShape shape = StrokeShape::Round);
+        virtual void supprimer(const QPoint &point, const QPoint &arrivee, float taille, StrokeShape shape = StrokeShape::Round);
 
     protected:
         int id = 0;

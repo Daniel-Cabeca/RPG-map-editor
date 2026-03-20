@@ -9,7 +9,7 @@ outilbrosse::outilbrosse() : outil()
 
 void outilbrosse::appliquer(const QPoint &point, Layer &currentLayer)
 {
-    currentLayer.dessiner(derniere_position, point, pen);
+    currentLayer.dessiner(derniere_position, point, pen, shape);
     this->derniere_position = point;
  }
 
@@ -31,6 +31,23 @@ void outilbrosse::updatePen()
 {
     pen.setColor(couleur);
     pen.setWidth(static_cast<int>(taille_curseur));
+
+    switch (shape) {
+    case StrokeShape::Square:
+        capStyle = Qt::SquareCap;
+        joinStyle = Qt::MiterJoin;
+        break;
+    case StrokeShape::Diamond:
+        capStyle = Qt::SquareCap;
+        joinStyle = Qt::BevelJoin;
+        break;
+    case StrokeShape::Round:
+    default:
+        capStyle = Qt::RoundCap;
+        joinStyle = Qt::RoundJoin;
+        break;
+    }
+
     pen.setCapStyle(capStyle);
     pen.setJoinStyle(joinStyle);
 }
@@ -48,14 +65,14 @@ void outilbrosse::updateTailleCurseur(float add_to)
 }
 
 
-Qt::PenCapStyle outilbrosse::getShape() const
+StrokeShape outilbrosse::getShape() const
 {
-    return capStyle;
+    return shape;
 }
 
-void outilbrosse::setShape(const Qt::PenCapStyle &newCapStyle)
+void outilbrosse::setShape(StrokeShape newShape)
 {
-    capStyle = newCapStyle;
+    shape = newShape;
     updatePen();
 }
 

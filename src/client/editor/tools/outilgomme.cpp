@@ -3,7 +3,7 @@
 outilgomme::outilgomme() : outil()
 {
     taille_curseur = 5.0;
-    shape = EraserShape::Circle;
+    shape = StrokeShape::Round;
 }
 
 void outilgomme::appliquer(const QPoint &point, Layer &currentLayer)
@@ -11,7 +11,8 @@ void outilgomme::appliquer(const QPoint &point, Layer &currentLayer)
     currentLayer.supprimer(
         this->derniere_position,
         point,
-        this->taille_curseur
+        this->taille_curseur,
+        this->shape
     );
 
     this->derniere_position = point;

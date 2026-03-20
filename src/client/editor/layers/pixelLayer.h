@@ -14,8 +14,8 @@ public:
     virtual ~PixelLayer() = default;
 
     
-    void dessiner(const QPoint& start, const QPoint& end, const QPen& pen) override;
-    void supprimer(const QPoint& start, const QPoint& end, float size) override;
+    void dessiner(const QPoint& start, const QPoint& end, const QPen& pen, StrokeShape shape = StrokeShape::Round) override;
+    void supprimer(const QPoint& start, const QPoint& end, float size, StrokeShape shape = StrokeShape::Round) override;
 };
 
 #endif // PIXELLAYER_H

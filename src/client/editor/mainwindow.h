@@ -129,6 +129,7 @@ private:
     QPushButton* m_btnOffsetReset = nullptr;
     static constexpr int OFFSET_STEP = 10;
     InteractionMode m_interactionMode = InteractionMode::Brush;
+    StrokeShape m_brushShape = StrokeShape::Round;
     ShapeDrawMode m_shapeDrawMode = ShapeDrawMode::None;
     bool m_isDraggingShape = false;
     QPoint m_shapeAnchorWorld;
@@ -160,7 +161,7 @@ private:
     void setupOffsetButtons();
     void updateModeButtons();
     void updateShapesButtonLabel();
-    void activateShapeMode(ShapeDrawMode mode);
+    void setBrushShape(StrokeShape shape);
     void setInteractionMode(InteractionMode mode);
     void updateTopToolbarLayout();
     void updateBrushOpacityControls();

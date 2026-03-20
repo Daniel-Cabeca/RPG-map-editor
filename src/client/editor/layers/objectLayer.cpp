@@ -1,7 +1,42 @@
 #include "objectLayer.h"
 #include <cmath>
+#include <QPainterPath>
+#include <QPolygonF>
 #include <QSet>
 #include <QUuid>
+
+namespace {
+QPainterPath buildFootprintPath(const QPointF& center, float size, StrokeShape shape)
+{
+    const qreal effectiveSize = std::max<qreal>(1.0, size);
+    const qreal half = effectiveSize / 2.0;
+
+    QPainterPath path;
+    switch (shape) {
+    case StrokeShape::Square:
+        path.addRect(QRectF(center.x() - half, center.y() - half, effectiveSize, effectiveSize));
+        break;
+
+    case StrokeShape::Diamond: {
+        QPolygonF diamond;
+        diamond << QPointF(center.x(), center.y() - half)
+                << QPointF(center.x() + half, center.y())
+                << QPointF(center.x(), center.y() + half)
+                << QPointF(center.x() - half, center.y());
+        path.addPolygon(diamond);
+        path.closeSubpath();
+        break;
+    }
+
+    case StrokeShape::Round:
+    default:
+        path.addEllipse(center, half, half);
+        break;
+    }
+
+    return path;
+}
+} // namespace
 
 ObjectLayer::ObjectLayer()
     : Layer(), spriteLoader(nullptr) {}
@@ -9,7 +44,7 @@ ObjectLayer::ObjectLayer()
 ObjectLayer::ObjectLayer(sprite_loader* loader, int id_, const QString& name_, int w, int h)
     : Layer(id_, name_, w, h), spriteLoader(loader) {}
 
-void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen)
+void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen, StrokeShape)
 {
     if (!spriteLoader) return;
 
@@ -28,20 +63,30 @@ void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPe
     }
 }
 
-void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float taille)
+void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float taille, StrokeShape shape)
 {
     bool objetSupprime = false;
 
-    float dx = arrivee.x() - point.x();
-    float dy = arrivee.y() - point.y();
-    float distance = std::sqrt((dx * dx) + (dy * dy));
+    const float dx = arrivee.x() - point.x();
+    const float dy = arrivee.y() - point.y();
+    const float distance = std::sqrt((dx * dx) + (dy * dy));
+    const float step = std::max(1.0f, std::max(1.0f, taille) / 4.0f);
+    const int samples = std::max(1, static_cast<int>(std::ceil(distance / step)));
 
-    // On parcourt la liste à l'envers
     for (int i = objects.size() - 1; i >= 0; --i) {
+        const QRectF objectRect(objects.at(i).rectBounding());
+        bool intersects = false;
 
-        QRect hitbox = obtenirHitboxGomme(objects.at(i), taille);
+        for (int sample = 0; sample <= samples; ++sample) {
+            const float ratio = (samples == 0) ? 0.0f : static_cast<float>(sample) / samples;
+            const QPointF center(point.x() + dx * ratio, point.y() + dy * ratio);
+            if (buildFootprintPath(center, taille, shape).intersects(objectRect)) {
+                intersects = true;
+                break;
+            }
+        }
 
-        if (trajectoireToucheHitbox(hitbox, point, arrivee, distance)) {
+        if (intersects) {
             objects.removeAt(i);
             objetSupprime = true;
         }

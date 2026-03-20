@@ -29,15 +29,37 @@ namespace {
 constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
 constexpr double SHAPE_PI = 3.14159265358979323846;
 
-QString shapeModeName(ShapeDrawMode mode)
+QString brushShapeName(StrokeShape shape)
 {
-    switch (mode) {
-    case ShapeDrawMode::Circle:    return QStringLiteral("Cercle");
-    case ShapeDrawMode::Rectangle: return QStringLiteral("Rectangle");
-    case ShapeDrawMode::Diamond:   return QStringLiteral("Losange");
-    case ShapeDrawMode::None:
-    default:                       return QStringLiteral("Aucune");
+    switch (shape) {
+    case StrokeShape::Square:  return QStringLiteral("Carrée");
+    case StrokeShape::Diamond: return QStringLiteral("Losange");
+    case StrokeShape::Round:
+    default:                   return QStringLiteral("Ronde");
     }
+}
+
+QString brushShapeToPayload(StrokeShape shape)
+{
+    switch (shape) {
+    case StrokeShape::Square:  return QStringLiteral("square");
+    case StrokeShape::Diamond: return QStringLiteral("diamond");
+    case StrokeShape::Round:
+    default:                   return QStringLiteral("round");
+    }
+}
+
+StrokeShape brushShapeFromPayload(const QString& shape)
+{
+    if (shape == QStringLiteral("square")) {
+        return StrokeShape::Square;
+    }
+    if (shape == QStringLiteral("diamond")
+        || shape == QStringLiteral("flat")
+        || shape == QStringLiteral("line")) {
+        return StrokeShape::Diamond;
+    }
+    return StrokeShape::Round;
 }
 
 void appendUniquePoint(QVector<QPoint>& points, const QPoint& point)
@@ -358,7 +380,7 @@ void MainWindow::setupModeButtons()
     m_shapesMenu = new QMenu(m_btnShapes);
     if (m_btnShapes) {
         m_btnShapes->setCursor(Qt::ArrowCursor);
-        m_btnShapes->setText(QStringLiteral("⬡ Formes"));
+        m_btnShapes->setText(QStringLiteral("⬡ Forme"));
         m_btnShapes->setPopupMode(QToolButton::InstantPopup);
         m_btnShapes->setMenu(m_shapesMenu);
         m_btnShapes->setStyleSheet(QStringLiteral("QToolButton { padding: 4px 8px; }"));
@@ -368,17 +390,19 @@ void MainWindow::setupModeButtons()
     if (m_shapesMenu) {
         auto* shapeGroup = new QActionGroup(m_shapesMenu);
         shapeGroup->setExclusive(true);
-        QAction* circleAction = m_shapesMenu->addAction(QStringLiteral("Cercle"));
-        QAction* rectangleAction = m_shapesMenu->addAction(QStringLiteral("Rectangle"));
+        QAction* circleAction = m_shapesMenu->addAction(QStringLiteral("Ronde"));
+        QAction* squareAction = m_shapesMenu->addAction(QStringLiteral("Carrée"));
         QAction* diamondAction = m_shapesMenu->addAction(QStringLiteral("Losange"));
-        for (QAction* action : {circleAction, rectangleAction, diamondAction}) {
+        for (QAction* action : {circleAction, squareAction, diamondAction}) {
             action->setCheckable(true);
             shapeGroup->addAction(action);
         }
 
-        connect(circleAction, &QAction::triggered, this, [this]() { activateShapeMode(ShapeDrawMode::Circle); });
-        connect(rectangleAction, &QAction::triggered, this, [this]() { activateShapeMode(ShapeDrawMode::Rectangle); });
-        connect(diamondAction, &QAction::triggered, this, [this]() { activateShapeMode(ShapeDrawMode::Diamond); });
+        circleAction->setChecked(true);
+
+        connect(circleAction, &QAction::triggered, this, [this]() { setBrushShape(StrokeShape::Round); });
+        connect(squareAction, &QAction::triggered, this, [this]() { setBrushShape(StrokeShape::Square); });
+        connect(diamondAction, &QAction::triggered, this, [this]() { setBrushShape(StrokeShape::Diamond); });
     }
 
     if (ui->horizontalLayout) {
@@ -444,39 +468,28 @@ void MainWindow::updateShapesButtonLabel()
         return;
     }
 
-    m_btnShapes->setText(QStringLiteral("⬡ Formes"));
-    if (m_shapeDrawMode == ShapeDrawMode::None) {
-        m_btnShapes->setToolTip(QStringLiteral("Choisir une forme à dessiner"));
-        return;
-    }
-
-    m_btnShapes->setToolTip(QStringLiteral("Forme active : %1").arg(shapeModeName(m_shapeDrawMode)));
+    const QString shapeLabel = brushShapeName(m_brushShape);
+    m_btnShapes->setText(QStringLiteral("⬡ %1").arg(shapeLabel));
+    m_btnShapes->setToolTip(QStringLiteral("Forme de la brosse/gomme : %1").arg(shapeLabel));
 }
 
-void MainWindow::activateShapeMode(ShapeDrawMode mode)
+void MainWindow::setBrushShape(StrokeShape shape)
 {
-    m_selectedSpritePlacementIndex = -1;
-    sprites.clear_selection();
-    m_isDraggingShape = false;
-    m_shapeDrawMode = mode;
+    m_brushShape = shape;
 
-    ensureActivePixelLayer();
-    updateLayerDisplay();
-
-    if (!toolManager.getTools().isEmpty()) {
-        toolManager.setActiveTool(toolManager.getTools()[0]);
+    const QList<outil*>& tools = toolManager.getTools();
+    if (!tools.isEmpty()) {
+        if (auto* brush = dynamic_cast<outilbrosse*>(tools[0])) {
+            brush->setShape(shape);
+        }
+    }
+    if (tools.size() > 1) {
+        if (auto* eraser = dynamic_cast<outilgomme*>(tools[1])) {
+            eraser->setShape(shape);
+        }
     }
 
-    setInteractionMode(InteractionMode::Brush);
     updateShapesButtonLabel();
-
-    if (toolManager.getActiveTool()) {
-        ui->sliderTaille->setValue(static_cast<int>(toolManager.getActiveTool()->getTailleCurseur()));
-    }
-    if (auto* brosse = dynamic_cast<outilbrosse*>(toolManager.getActiveTool())) {
-        ui->sliderOpacite->setValue(qBound(0, qRound(brosse->getOpacity() * 100.0f), 100));
-    }
-
     update_curseur();
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
@@ -505,16 +518,47 @@ void MainWindow::update_curseur() {
     int d = static_cast<int>(currentTool->getTailleCurseur());
     if (d < 2) d = 2;
 
-    QPixmap pixmap(d + 4, d + 4);
+    StrokeShape cursorShape = m_brushShape;
+    if (auto* brush = dynamic_cast<outilbrosse*>(currentTool)) {
+        cursorShape = brush->getShape();
+    } else if (auto* eraser = dynamic_cast<outilgomme*>(currentTool)) {
+        cursorShape = eraser->getShape();
+    }
+
+    QPixmap pixmap(d + 6, d + 6);
     pixmap.fill(Qt::transparent);
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(QPen(Qt::red, 1));
-    painter.drawEllipse(0, 0, d + 2, d + 2);
+    painter.setBrush(Qt::NoBrush);
+
+    const QRect rect(1, 1, d + 2, d + 2);
+    switch (cursorShape) {
+    case StrokeShape::Square:
+        painter.drawRect(rect);
+        break;
+
+    case StrokeShape::Diamond: {
+        const QPoint center = rect.center();
+        QPolygon diamond;
+        diamond << QPoint(center.x(), rect.top())
+                << QPoint(rect.right(), center.y())
+                << QPoint(center.x(), rect.bottom())
+                << QPoint(rect.left(), center.y());
+        painter.drawPolygon(diamond);
+        break;
+    }
+
+    case StrokeShape::Round:
+    default:
+        painter.drawEllipse(rect);
+        break;
+    }
+
     painter.end();
 
-    m_mapCursor = QCursor(pixmap, (d + 4) / 2, (d + 4) / 2);
+    m_mapCursor = QCursor(pixmap, pixmap.width() / 2, pixmap.height() / 2);
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
@@ -1922,7 +1966,7 @@ void MainWindow::sendPoints(const QVector<QPoint>& points) {
     QJsonObject colorObj;
     QJsonObject brushObj;
     brushObj["size"] = outil_actuel->getTailleCurseur();
-    QString shapeStr = "round";
+    QString shapeStr = QStringLiteral("round");
 
     if (outilbrosse* b = dynamic_cast<outilbrosse*>(outil_actuel)) {
         brushObj["type"] = "brush";
@@ -1931,16 +1975,11 @@ void MainWindow::sendPoints(const QVector<QPoint>& points) {
         colorObj["g"] = c.green();
         colorObj["b"] = c.blue();
         colorObj["a"] = c.alphaF();
-        Qt::PenCapStyle cap = b->getShape();
-        if      (cap == Qt::SquareCap) shapeStr = "square";
-        else if (cap == Qt::FlatCap)   shapeStr = "flat";
+        shapeStr = brushShapeToPayload(b->getShape());
     } else if (outilgomme* e = dynamic_cast<outilgomme*>(outil_actuel)) {
         brushObj["type"] = "eraser";
         colorObj["r"] = 0; colorObj["g"] = 0; colorObj["b"] = 0; colorObj["a"] = 1.0;
-        EraserShape shape = e->getShape();
-        if      (shape == EraserShape::Square) shapeStr = "square";
-        else if (shape == EraserShape::Line)   shapeStr = "line";
-        else                                   shapeStr = "circle";
+        shapeStr = brushShapeToPayload(e->getShape());
     } else {
         return;
     }
@@ -1989,6 +2028,7 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
     QString brushType     = brushMap["type"].toString();
     int brushSize         = qMax(1, static_cast<int>(brushMap.value("size", 1.0).toDouble()));
     QString shapeStr      = brushMap.value("shape", QString("round")).toString();
+    const StrokeShape strokeShape = brushShapeFromPayload(shapeStr);
 
     const QVariantList pointsList = strokeData["points"].toList();
     if (pointsList.isEmpty()) return;
@@ -1996,9 +2036,11 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
     QPen pen(brushColor);
     pen.setWidth(brushSize);
     pen.setJoinStyle(Qt::RoundJoin);
-    if      (shapeStr == "square") pen.setCapStyle(Qt::SquareCap);
-    else if (shapeStr == "flat")   pen.setCapStyle(Qt::FlatCap);
-    else                           pen.setCapStyle(Qt::RoundCap);
+    if (strokeShape == StrokeShape::Square) {
+        pen.setCapStyle(Qt::SquareCap);
+    } else {
+        pen.setCapStyle(Qt::RoundCap);
+    }
 
     bool hasPrev = false;
     QPoint prev;
@@ -2009,9 +2051,9 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
         QPoint p0 = hasPrev ? prev : p;
 
         if (brushType == "eraser") {
-            targetLayer->supprimer(p0, p, static_cast<float>(brushSize));
+            targetLayer->supprimer(p0, p, static_cast<float>(brushSize), strokeShape);
         } else {
-            targetLayer->dessiner(p0, p, pen);
+            targetLayer->dessiner(p0, p, pen, strokeShape);
         }
 
         prev = p;

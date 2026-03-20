@@ -4,12 +4,6 @@
 #include "outil.h"
 #include <QPainter>
 
-enum class EraserShape {
-    Circle,
-    Square,
-    Line
-};
-
 class outilgomme : public outil
 {
 public:
@@ -17,8 +11,8 @@ public:
 
     void appliquer(const QPoint &point, Layer &currentLayer) override;
 
-    EraserShape getShape() const { return shape; }
-    void setShape(EraserShape newShape) { shape = newShape; }
+    StrokeShape getShape() const { return shape; }
+    void setShape(StrokeShape newShape) { shape = newShape; }
 
     float getTailleCurseur() const override { return taille_curseur; }
     void setTailleCurseur(float newTailleCurseur) override { taille_curseur = newTailleCurseur; }
@@ -26,7 +20,7 @@ public:
     void updateTailleCurseur(float add_to) override;
 
 private:
-    EraserShape shape = EraserShape::Circle;
+    StrokeShape shape = StrokeShape::Round;
 };
 
 #endif // OUTILGOMME_H

@@ -163,6 +163,7 @@ private:
     void updateShapesButtonLabel();
     void setBrushShape(StrokeShape shape);
     void setInteractionMode(InteractionMode mode);
+    void updateLeftPanelLayout(); 
     void updateTopToolbarLayout();
     void updateBrushOpacityControls();
     QRect selectionRectFromPoints(const QPoint& a, const QPoint& b) const;

@@ -248,7 +248,7 @@ public:
             " FOREIGN KEY (project_id) REFERENCES projects(id)"
             " ON DELETE CASCADE"
             ");"
-        );
+        ); 
         exec_sql(
             "CREATE TABLE IF NOT EXISTS events ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -262,7 +262,7 @@ public:
         );
         exec_sql(
             "CREATE TABLE IF NOT EXISTS share_code ("
-            " code TEXT UNIQUE NOT NULL,"
+            " code TEXT PRIMARY KEY UNIQUE NOT NULL,"
             " projectId INTEGER NOT NULL,"
             " role TEXT NOT NULL,"
             " used BOOLEAN DEFAULT 0"
@@ -412,7 +412,6 @@ public:
         sqlite3_stmt* stmt1 = nullptr;
         if (sqlite3_prepare_v2(db, sql1, -1, &stmt1, nullptr) != SQLITE_OK) {
             exec_sql("ROLLBACK;");
-            std::cout<<"erreur 1er insert" << std::endl;
             return -1;
         }
         sqlite3_bind_text(stmt1, 1, name.c_str(), -1, SQLITE_TRANSIENT);
@@ -425,7 +424,6 @@ public:
         if (sqlite3_step(stmt1) != SQLITE_DONE) {
             sqlite3_finalize(stmt1);
             exec_sql("ROLLBACK;");
-            std::cout<<"erreur trjs 1er insert" << std::endl;
             return -1;
         }
         
@@ -437,7 +435,6 @@ public:
         sqlite3_stmt* stmt2 = nullptr;
         if (sqlite3_prepare_v2(db, sql2, -1, &stmt2, nullptr) != SQLITE_OK) {
             exec_sql("ROLLBACK;");
-            std::cout<<"erreur 2eme insert" << std::endl;
             return -1;
         }
         sqlite3_bind_int(stmt2, 1, projectId);
@@ -446,7 +443,6 @@ public:
         if (sqlite3_step(stmt2) != SQLITE_DONE) {
             sqlite3_finalize(stmt2);
             exec_sql("ROLLBACK;");
-            std::cout<<"erreur tjrs 2eme insert" << std::endl;
             return -1;
         }
 
@@ -609,20 +605,21 @@ public:
         return result;
     }
 
-    bool add_code(int projectId,const std::string& new_role){
+    std::string add_code(int projectId,const std::string& new_role){
         std::lock_guard<std::mutex> lock(db_mutex);
         int rc;
-        if (!db) return false;
+        if (!db) return "";
         const char* sql = "INSERT INTO share_projects(code,projectId,role) VALUES (?,?,?);";
         sqlite3_stmt* stmt = nullptr;
 
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
                 std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
-                return false;
+                return "";
         }
         // Loop to guarantee unique code
+        std::string code;
         while (true){
-            std::string code = generate_code();
+            code = generate_code();
             
             sqlite3_bind_text(stmt, 1, code.c_str(), -1, SQLITE_TRANSIENT);
             sqlite3_bind_int(stmt,2,projectId);
@@ -641,8 +638,144 @@ public:
             }
         }
         sqlite3_finalize(stmt);
-        return (rc == SQLITE_DONE);
+        if (rc == SQLITE_DONE){
+            return (code);
+        }
+        return("Error during generation");
+    }
 
+    int check_used_code(const std::string& code){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return -1;
+        const char* sql = "SELECT used,projectId FROM share_code WHERE code = ?;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+                std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
+                return -1;
+        }
+
+        sqlite3_bind_text(stmt, 1, code.c_str(), -1, SQLITE_TRANSIENT);
+        int used = true;
+        int projectId= -1;
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            used = sqlite3_column_int(stmt, 0);
+            if (!used){
+                projectId = sqlite3_column_int(stmt,1);
+            }
+        }
+
+        sqlite3_finalize(stmt);
+        return projectId;
+    }
+
+    bool valid_user(int userId,int projectId){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return true;
+        const char* sql = "SELECT user_id FROM project_members WHERE project_id = ?;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+                std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
+                return false;
+        }
+
+        sqlite3_bind_int(stmt,1,projectId);
+        bool valid = false;
+        while (sqlite3_step(stmt) == SQLITE_ROW){
+            if (userId == sqlite3_column_int(stmt,0)){
+                valid = true;
+                continue;
+            }
+        }
+        sqlite3_finalize(stmt);
+        return valid;
+    }
+
+    bool add_project_member(int userId,const std::string& code){ //with code get role and projectId, then add userId,projId,and role to project_members table
+        std::lock_guard<std::mutex> lock(db_mutex);
+        const unsigned char* role;
+        int projectId = -1;
+
+        if (!db) return true;
+        exec_sql("BEGIN TRANSACTION;");
+
+        //
+        //  Get the role and projectId associated with the inputted code
+        //
+        const char* sql1 = "SELECT role,projectId FROM share_code WHERE code = ?;";
+        
+        sqlite3_stmt* stmt1 = nullptr;
+        if (sqlite3_prepare_v2(db, sql1, -1, &stmt1, nullptr) != SQLITE_OK){
+            std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+
+        sqlite3_bind_text(stmt1, 1, code.c_str(), -1, SQLITE_TRANSIENT);
+
+        if (sqlite3_step(stmt1) != SQLITE_ROW){
+            sqlite3_finalize(stmt1);
+            exec_sql("ROLLBACK;");
+        }
+
+        role = sqlite3_column_text(stmt1,0);
+        projectId = sqlite3_column_int(stmt1,1);
+        std::string role_str = std::string(reinterpret_cast<const char*>(role));
+        sqlite3_finalize(stmt1);
+
+        //
+        //  Add the user to the project using collected informations
+        //
+        
+        const char* sql2 = "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?);";
+
+        sqlite3_stmt* stmt2 = nullptr;
+        if (sqlite3_prepare_v2(db, sql2, -1, &stmt2, nullptr) != SQLITE_OK){
+            std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+
+        sqlite3_bind_int(stmt2, 1, projectId);
+        sqlite3_bind_int(stmt2, 2, userId);
+        sqlite3_bind_text(stmt2, 3, role_str.c_str(), -1, SQLITE_TRANSIENT);
+
+        if (sqlite3_step(stmt2) != SQLITE_DONE){
+            sqlite3_finalize(stmt2);
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+
+        sqlite3_finalize(stmt2);
+
+        //
+        //  update code state to used in the table
+        //
+
+        const char* sql3 = "UPDATE share_code SET used = ? WHERE code = ?;";
+
+        sqlite3_stmt* stmt3 = nullptr;
+        if (sqlite3_prepare_v2(db, sql3, -1, &stmt2, nullptr) != SQLITE_OK){
+            std::cerr << "[DB] Prepare failed: " << sqlite3_errmsg(db) << "\n";
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+        int used = 1;
+        sqlite3_bind_int(stmt3,1,used);
+        sqlite3_bind_text(stmt3, 2, code.c_str(), -1, SQLITE_TRANSIENT);
+        
+        
+        if (sqlite3_step(stmt3) != SQLITE_DONE){
+            sqlite3_finalize(stmt3);
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+        sqlite3_finalize(stmt3);
+
+        //  commit the 3 sql transactions
+        exec_sql("COMMIT;");
+        return true;
     }
 
     std::vector<ProjectMetaData> get_project_list_for_user(int userId) {
@@ -1381,13 +1514,39 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
                     // generate and add new unique code to share_code table, along role and projectId
-                    bool success = g_db->add_code(projectId,new_role);
-                    if (success) {
+                    std::string code = g_db->add_code(projectId,new_role);
+                    if (code.size() == 8) { // code's length is always 8 characters
                         send_to_session(session, make_message("res.project.shared",
-                            json{ {"success_state", true} }, reqId));
+                            json{ {"code", code} }, reqId));
                     } else {
                         send_to_session(session, make_message("err.project",
                             json{ {"message","Erreur lors du partage"} }, reqId));
+                    }
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // JOIN PROJECT MEMBERS
+                // ----------------------------------------------------------------
+
+                if (type == "req.member.join"){
+                    int userId = payload["userId"].get<int>();
+                    std::string code = payload.value("code","");
+                    int projectId;
+                    if ((projectId = g_db->check_used_code(code)) == -1){
+                        send_to_session(session, make_message("err.member.join",
+                            json{ {"message","Code invalide"} }, reqId));
+                        continue;
+                    }
+
+                    if (g_db->valid_user(userId,projectId)){
+                        bool success = g_db->add_project_member(userId,code);
+                        send_to_session(session, make_message("member.joined",
+                            json{ {"message","Successfuly joined"} }, reqId));
+                    }
+                    else{
+                        send_to_session(session, make_message("err.member.join",
+                            json{ {"message","Vous faites déja partie du projet"} }, reqId));
                     }
                     continue;
                 }

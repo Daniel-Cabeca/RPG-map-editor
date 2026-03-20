@@ -1785,6 +1785,129 @@ static void session_thread(std::shared_ptr<Session> session) {
                               << ") project=" << projectId << "\n";
                     continue;
                 }
+                
+                // ----------------------------------------------------------------
+                // LOCK LAYER
+                // ----------------------------------------------------------------
+                if (type == "req.layer.lock") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{{"code","ERR_NO_PROJECT"},{"message","Rejoignez un projet d'abord"}}, reqId));
+                        continue;
+                    }
+
+                    // Vérification du rôle : les viewers ne peuvent pas verrouiller
+                    std::string role = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    if (role == "viewer" || role.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{{"code","ERR_UNAUTHORIZED"},{"message","Les spectateurs ne peuvent pas verrouiller de couche"}}, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    if (layerId.empty()) {
+                        send_to_session(session, make_message("err.layer",
+                            json{{"code","ERR_INVALID_PAYLOAD"},{"message","layerId manquant"}}, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string   timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    json lockPayload = {
+                        {"layerId",  layerId},
+                        {"userId",   session->userId},
+                        {"username", session->username}
+                    };
+                    g_db->save_event(projectId, layerId, "layer.lock", lockPayload.dump(), seq, timestamp);
+
+                    // Broadcast à tous les clients du projet (y compris l'émetteur pour confirmation)
+                    std::string broadcastMsg = make_message("evt.layer.locked",
+                        json{{"projectId", projectId},
+                            {"layerId",   layerId},
+                            {"userId",    session->userId},
+                            {"username",  session->username},
+                            {"serverSeq", seq}});
+
+                    send_to_session(session, broadcastMsg); // confirmation à l'émetteur
+                    broadcast_to_room(projectId, broadcastMsg, session->id);
+
+                    std::cout << "Layer locked (layerId=" << layerId
+                            << ") by user=" << session->username << "\n";
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // UNLOCK LAYER
+                // ----------------------------------------------------------------
+                if (type == "req.layer.unlock") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{{"code","ERR_NO_PROJECT"},{"message","Rejoignez un projet d'abord"}}, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    if (layerId.empty()) {
+                        send_to_session(session, make_message("err.layer",
+                            json{{"code","ERR_INVALID_PAYLOAD"},{"message","layerId manquant"}}, reqId));
+                        continue;
+                    }
+
+                    // Les owners peuvent forcer le déverrou, les editors/autres seulement leur propre verrou
+                    std::string role = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+                    bool forceUnlock = (role == "owner");
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string   timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    // On passe userId pour que le client puisse vérifier côté client aussi
+                    json unlockPayload = {
+                        {"layerId",     layerId},
+                        {"userId",      session->userId},
+                        {"forceUnlock", forceUnlock}
+                    };
+                    g_db->save_event(projectId, layerId, "layer.unlock", unlockPayload.dump(), seq, timestamp);
+
+                    std::string broadcastMsg = make_message("evt.layer.unlocked",
+                        json{{"projectId",   projectId},
+                            {"layerId",     layerId},
+                            {"userId",      session->userId},
+                            {"forceUnlock", forceUnlock},
+                            {"serverSeq",   seq}});
+
+                    send_to_session(session, broadcastMsg);
+                    broadcast_to_room(projectId, broadcastMsg, session->id);
+
+                    std::cout << "Layer unlocked (layerId=" << layerId
+                            << ") by user=" << session->username
+                            << (forceUnlock ? " [FORCED]" : "") << "\n";
+                    continue;
+                }
 
 
                 // ----------------------------------------------------------------

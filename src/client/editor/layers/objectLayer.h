@@ -35,6 +35,7 @@ public:
     bool placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth = 5, const QString& objectId = QString());
     bool placeSpriteImageAt(const QImage& sprite, const QPoint& center, int penWidth = 5, const QString& objectId = QString());
     QStringList objectIdsInRect(const QRect& selectionRect) const;
+    QString objectIdAt(const QPoint& worldPos) const;
     QRect boundingRectForObjects(const QStringList& objectIds) const;
     bool moveObjectsBy(const QStringList& objectIds, const QPoint& delta);
     bool removeObjectsByIds(const QStringList& objectIds);

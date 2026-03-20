@@ -170,7 +170,6 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
         ui->sprites,
         ui->slider_espacement,
         m_btnObjectSelection,
-        m_btnObjectMove,
         m_btnLayerOffset,
         m_btnShapes,
         m_btnOffsetReset
@@ -463,10 +462,8 @@ void MainWindow::setupModeButtons()
     decorateButton(ui->btn_gomme);
 
     m_btnObjectSelection = new QPushButton(QStringLiteral("🔲 Sélection"), this);
-    m_btnObjectMove      = new QPushButton(QStringLiteral("↔️ Décalage"), this);
     m_btnLayerOffset     = new QPushButton(QStringLiteral("⤢ Couche"), this);
     decorateButton(m_btnObjectSelection);
-    decorateButton(m_btnObjectMove);
     decorateButton(m_btnLayerOffset);
 
     m_btnShapes = new QToolButton(this);
@@ -500,8 +497,7 @@ void MainWindow::setupModeButtons()
 
     if (ui->horizontalLayout) {
         ui->horizontalLayout->insertWidget(0, m_btnObjectSelection);
-        ui->horizontalLayout->insertWidget(1, m_btnObjectMove);
-        ui->horizontalLayout->insertWidget(2, m_btnLayerOffset);
+        ui->horizontalLayout->insertWidget(1, m_btnLayerOffset);
         const int eraserIndex = ui->horizontalLayout->indexOf(ui->btn_gomme);
         if (eraserIndex >= 0) {
             ui->horizontalLayout->insertWidget(eraserIndex + 1, m_btnShapes);
@@ -511,7 +507,6 @@ void MainWindow::setupModeButtons()
     }
 
     connect(m_btnObjectSelection, &QPushButton::clicked, this, &MainWindow::choix_selection_objets);
-    connect(m_btnObjectMove,      &QPushButton::clicked, this, &MainWindow::choix_decalage_objets);
     connect(m_btnLayerOffset,     &QPushButton::clicked, this, &MainWindow::choix_layer_offset);
 
     updateShapesButtonLabel();
@@ -545,8 +540,6 @@ void MainWindow::updateModeButtons()
 {
     if (m_btnObjectSelection)
         m_btnObjectSelection->setChecked(m_interactionMode == InteractionMode::ObjectSelection);
-    if (m_btnObjectMove)
-        m_btnObjectMove->setChecked(m_interactionMode == InteractionMode::ObjectMove);
     if (m_btnLayerOffset)
         m_btnLayerOffset->setChecked(m_interactionMode == InteractionMode::LayerOffset);
     if (ui->btn_brosse)
@@ -914,6 +907,8 @@ bool MainWindow::startObjectSelection(const QPoint& screenPos)
     }
 
     m_isSelectingObjects = true;
+    m_selectionAnchorScreen = screenPos;
+    m_selectionCurrentScreen = screenPos;
     m_selectionAnchorWorld = screenToClampedWorldInMap(screenPos);
     m_objectSelectionRectWorld = selectionRectFromPoints(m_selectionAnchorWorld, m_selectionAnchorWorld);
     m_selectedObjectIds.clear();
@@ -930,6 +925,7 @@ void MainWindow::updateObjectSelection(const QPoint& screenPos)
         return;
     }
 
+    m_selectionCurrentScreen = screenPos;
     const QPoint currentWorld = screenToClampedWorldInMap(screenPos);
     m_objectSelectionRectWorld = selectionRectFromPoints(m_selectionAnchorWorld, currentWorld);
     update();
@@ -949,12 +945,70 @@ void MainWindow::finishObjectSelection()
         return;
     }
 
+    const bool isClick = (m_selectionCurrentScreen - m_selectionAnchorScreen).manhattanLength()
+        < QApplication::startDragDistance();
+
+    if (isClick) {
+        const QString clickedObjectId = objectLayer->objectIdAt(m_selectionAnchorWorld);
+        if (clickedObjectId.isEmpty()) {
+            clearObjectSelection();
+        } else {
+            m_selectedObjectIds = {clickedObjectId};
+            refreshSelectionBoundsFromObjects();
+        }
+        update();
+        return;
+    }
+
     m_selectedObjectIds = objectLayer->objectIdsInRect(m_objectSelectionRectWorld);
-    if (!m_selectedObjectIds.isEmpty()) {
+    if (m_selectedObjectIds.isEmpty()) {
+        clearObjectSelection();
+    } else {
         refreshSelectionBoundsFromObjects();
     }
 
     update();
+}
+
+bool MainWindow::toggleObjectSelectionAt(const QPoint& screenPos)
+{
+    if (!isInMapViewport(screenPos)) {
+        return false;
+    }
+
+    auto* objectLayer = currentEditableObjectLayer(false);
+    if (!objectLayer) {
+        return false;
+    }
+
+    const QString objectId = objectLayer->objectIdAt(screenToClampedWorldInMap(screenPos));
+    if (objectId.isEmpty()) {
+        return false;
+    }
+
+    if (m_selectedObjectLayerId != -1 && m_selectedObjectLayerId != objectLayer->getId()) {
+        clearObjectSelection();
+    }
+
+    m_selectedObjectLayerId = objectLayer->getId();
+    layer_manager.setActiveLayer(objectLayer->getId());
+    updateLayerDisplay();
+
+    const int index = m_selectedObjectIds.indexOf(objectId);
+    if (index >= 0) {
+        m_selectedObjectIds.removeAt(index);
+    } else {
+        m_selectedObjectIds.append(objectId);
+    }
+
+    if (m_selectedObjectIds.isEmpty()) {
+        clearObjectSelection();
+    } else {
+        refreshSelectionBoundsFromObjects();
+    }
+
+    update();
+    return true;
 }
 
 bool MainWindow::startSelectedObjectsMove(const QPoint& screenPos)
@@ -1457,12 +1511,17 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     }
 
     if (m_interactionMode == InteractionMode::ObjectSelection) {
-        startObjectSelection(event->pos());
-        return;
-    }
+        if (event->modifiers() & Qt::ControlModifier) {
+            toggleObjectSelectionAt(event->pos());
+            refreshCursorForPosition(event->pos());
+            return;
+        }
 
-    if (m_interactionMode == InteractionMode::ObjectMove) {
-        startSelectedObjectsMove(event->pos());
+        if (startSelectedObjectsMove(event->pos())) {
+            return;
+        }
+
+        startObjectSelection(event->pos());
         return;
     }
 
@@ -1610,13 +1669,11 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     }
 
     if (m_interactionMode == InteractionMode::ObjectSelection) {
-        finishObjectSelection();
-        refreshCursorForPosition(event->pos());
-        return;
-    }
-
-    if (m_interactionMode == InteractionMode::ObjectMove) {
-        finishSelectedObjectsMove();
+        if (m_isMovingSelectedObjects) {
+            finishSelectedObjectsMove();
+        } else {
+            finishObjectSelection();
+        }
         refreshCursorForPosition(event->pos());
         return;
     }
@@ -1780,17 +1837,7 @@ void MainWindow::choix_selection_objets()
 
 void MainWindow::choix_decalage_objets()
 {
-    m_selectedSpritePlacementIndex = -1;
-    m_isDraggingShape = false;
-    m_shapeDrawMode = ShapeDrawMode::None;
-    updateShapesButtonLabel();
-    sprites.clear_selection();
-    if (auto* objectLayer = currentEditableObjectLayer(true)) {
-        layer_manager.setActiveLayer(objectLayer->getId());
-        updateLayerDisplay();
-    }
-    setInteractionMode(InteractionMode::ObjectMove);
-    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+    choix_selection_objets();
 }
 
 void MainWindow::changer_couleur() {
@@ -2485,12 +2532,28 @@ void MainWindow::refreshCursorForPosition(const QPoint& pos) {
         return;
     }
 
-    if (m_interactionMode == InteractionMode::ObjectMove) {
-        setCursor(m_isMovingSelectedObjects ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
+    if (m_interactionMode == InteractionMode::ObjectSelection) {
+        if (m_isMovingSelectedObjects) {
+            setCursor(Qt::ClosedHandCursor);
+            return;
+        }
+
+        auto* objectLayer = selectedObjectLayer();
+        if (objectLayer && !m_selectedObjectIds.isEmpty()) {
+            const QPoint worldPos = screenToClampedWorldInMap(pos);
+            QRect moveZone = m_objectSelectionRectWorld.normalized();
+            const QRect objectBounds = objectLayer->boundingRectForObjects(m_selectedObjectIds);
+            if ((moveZone.isValid() && moveZone.contains(worldPos)) || objectBounds.contains(worldPos)) {
+                setCursor(Qt::OpenHandCursor);
+                return;
+            }
+        }
+
+        setCursor(Qt::CrossCursor);
         return;
     }
 
-    if (m_interactionMode == InteractionMode::ObjectSelection || m_selectedSpritePlacementIndex >= 0) {
+    if (m_selectedSpritePlacementIndex >= 0) {
         setCursor(Qt::CrossCursor);
         return;
     }

@@ -125,12 +125,23 @@ QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
     const QRect normalized = selectionRect.normalized();
 
     for (const ObjetPlace& obj : objects) {
-        if (normalized.intersects(obj.rectBounding()) || normalized.contains(obj.centre)) {
+        if (normalized.contains(obj.rectBounding())) {
             ids.append(obj.objectId);
         }
     }
 
     return ids;
+}
+
+QString ObjectLayer::objectIdAt(const QPoint& worldPos) const
+{
+    for (int i = objects.size() - 1; i >= 0; --i) {
+        if (objects.at(i).rectBounding().contains(worldPos)) {
+            return objects.at(i).objectId;
+        }
+    }
+
+    return QString();
 }
 
 QRect ObjectLayer::boundingRectForObjects(const QStringList& objectIds) const

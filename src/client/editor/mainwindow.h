@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QWheelEvent>
 #include <QPushButton>
+#include <QApplication>
 class QToolButton;
 class QMenu;
 class QPainter;
@@ -123,7 +124,6 @@ private:
     QCursor m_mapCursor;
 
     QPushButton* m_btnObjectSelection = nullptr;
-    QPushButton* m_btnObjectMove      = nullptr;
     QPushButton* m_btnLayerOffset     = nullptr;
     QToolButton* m_btnShapes          = nullptr;
     QMenu* m_shapesMenu               = nullptr;
@@ -144,6 +144,8 @@ private:
     bool m_isSelectingObjects = false;
     bool m_isMovingSelectedObjects = false;
     QPoint m_selectionAnchorWorld;
+    QPoint m_selectionAnchorScreen;
+    QPoint m_selectionCurrentScreen;
     QRect m_objectSelectionRectWorld;
     QStringList m_selectedObjectIds;
     int m_selectedObjectLayerId = -1;
@@ -188,6 +190,7 @@ private:
     bool startObjectSelection(const QPoint& screenPos);
     void updateObjectSelection(const QPoint& screenPos);
     void finishObjectSelection();
+    bool toggleObjectSelectionAt(const QPoint& screenPos);
     bool startSelectedObjectsMove(const QPoint& screenPos);
     void updateSelectedObjectsMove(const QPoint& screenPos);
     void finishSelectedObjectsMove();

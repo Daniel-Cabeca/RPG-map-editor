@@ -383,7 +383,6 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
                 }
 
                 repo->sendRequest_projectlist();
-                QMessageBox::information(this, "Suppression", "Projet supprimé !");
             });
 
     connect(repo.get(), &ProjectRepository::projectOpened, this,
@@ -411,13 +410,13 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
                 QMessageBox::information(this, "Renommage", "Projet renommé !");
             });
 
-    connect(ui->listProjects, &QListWidget::itemSelectionChanged, this,
-            [this]() {
-                const bool hasSelection = (ui->listProjects->currentItem() != nullptr);
-                ui->btn_renameProject->setVisible(hasSelection);
-                ui->btn_share->setVisible(hasSelection);
-                ui->btn_manageMembers->setVisible(hasSelection);
-            });
+    // connect(ui->listProjects, &QListWidget::itemSelectionChanged, this,
+    //         [this]() {
+    //             const bool hasSelection = (ui->listProjects->currentItem() != nullptr);
+    //             ui->btn_renameProject->setVisible(hasSelection);
+    //             ui->btn_share->setVisible(hasSelection);
+    //             ui->btn_manageMembers->setVisible(hasSelection);
+    //         });
 
     connect(repo.get(), &ProjectRepository::membersListReceived, this,
             [this](const std::vector<ProjectMember>& members) {
@@ -477,6 +476,10 @@ GestionProjets::~GestionProjets()
     delete ui;
 }
 
+
+/* Desactive les boutons de gestion de projets & cache les boutons de role
+  Utilisé quand aucun projet n'est sélectionné ou après un refresh de liste.
+*/
 void GestionProjets::disableProjectActions()
 {
     ui->btn_renameProject->setEnabled(false);
@@ -489,11 +492,13 @@ void GestionProjets::disableProjectActions()
     ui->btn_manageMembers->hide();
 }
 
+/* affiche les boutons de gestion de projets en fonction du role */
 void GestionProjets::updateButtonsFromRole(ProjectRole role)
 {
     ui->btn_renameProject->setVisible(true);
     ui->btn_share->setVisible(true);
     ui->btn_manageMembers->setVisible(true);
+    ui->btn_pdelete->setVisible(true);
 
     ui->btn_renameProject->setEnabled(Permissions::canRename(role));
     ui->btn_pdelete->setEnabled(Permissions::canDelete(role));
@@ -501,6 +506,7 @@ void GestionProjets::updateButtonsFromRole(ProjectRole role)
     ui->btn_manageMembers->setEnabled(Permissions::canManagePermissions(role));
 }
 
+/* Retourne l'id du projet selectionne */
 int GestionProjets::selectedProjectId() const
 {
     QListWidgetItem* item = ui->listProjects->currentItem();
@@ -509,6 +515,7 @@ int GestionProjets::selectedProjectId() const
     return item->data(Qt::UserRole).toInt();
 }
 
+/* Retourne le rôle du projet selectionne */
 ProjectRole GestionProjets::selectedProjectRole() const
 {
     QListWidgetItem* item = ui->listProjects->currentItem();
@@ -517,6 +524,8 @@ ProjectRole GestionProjets::selectedProjectRole() const
     return static_cast<ProjectRole>(item->data(Qt::UserRole + 1).toInt());
 }
 
+
+/* Met a jour l'interface en fonction du projet selectionne */
 void GestionProjets::updateUIForSelection()
 {
     m_selectedProjectId = selectedProjectId();
@@ -560,8 +569,10 @@ void GestionProjets::on_btn_pcreate_clicked()
     );
 }
 
+/* Affiche la liste des projets */
 void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& projects)
 {
+        /* ===== QListWidget ===== */
     if (QTableWidget* table = findProjectsTable(this)) {
         table->clear();
         table->setColumnCount(2);
@@ -580,19 +591,23 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
 
     if (QListWidget* list = findProjectsList(this)) {
         list->clear();
-        ui->btn_renameProject->hide();
 
         for (const auto& p : projects) {
             auto* item = new QListWidgetItem(QString::fromStdString(p.name));
+
+            // Données cachées associées à l'item :
+            // - UserRole     : id du projet
+            // - UserRole + 1 : rôle de l'utilisateur sur ce projet
+            
             item->setData(Qt::UserRole, p.id);
             item->setData(Qt::UserRole + 1, static_cast<int>(p.role));
+
             list->addItem(item);
         }
     }
 
-    disableProjectActions();
-    m_selectedProjectId = -1;
-}
+disableProjectActions();
+m_selectedProjectId = -1;
 
 void GestionProjets::on_listProjects_itemDoubleClicked(QListWidgetItem *item)
 {
@@ -679,6 +694,7 @@ void GestionProjets::showShareDialog(const QString& initialCode)
     layout->setContentsMargins(14, 14, 14, 14);
     layout->setSpacing(8);
 
+    /* ===== Create share code ===== */
     auto* shareTitle = new QLabel("Create a share code:", &dialog);
     layout->addWidget(shareTitle);
 
@@ -700,6 +716,8 @@ void GestionProjets::showShareDialog(const QString& initialCode)
     auto* copyButton = new QPushButton("Copy code", &dialog);
     layout->addWidget(copyButton);
 
+
+    /* ===== Join with code ===== */
     auto* joinTitle = new QLabel("Join a project with a code:", &dialog);
     layout->addWidget(joinTitle);
 
@@ -753,6 +771,7 @@ void GestionProjets::showShareDialog(const QString& initialCode)
     joinEdit->setFocus();
     dialog.exec();
 }
+
 
 void GestionProjets::on_btn_share_clicked()
 {

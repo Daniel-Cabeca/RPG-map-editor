@@ -308,6 +308,16 @@ bool parseShareCode(const QString& rawCode, int& projectIdOut)
 #include "projects/project_member.hpp"
 #include "projects/role_dialog.hpp"
 
+/* COMMENTAIRE: 
+    stocker le rôle dans displayProjects() te permet d’avoir un rôle différent pour chaque projet.
+    En pratique, ça veut dire que ton ProjectMetaData (struct pour communiquer avec le serveur) devrait contenir aussi le rôle du user courant sur ce projet.
+    Ensuite displayProjects() copie cette info dans le QListWidgetItem.
+*/
+
+
+
+/////////////fonctions pour lister les projets/////////////////
+
 static QTableWidget* findProjectsTable(QWidget* root)
 {
     if (auto* t = root->findChild<QTableWidget*>("tableProjects")) return t;
@@ -323,6 +333,11 @@ static QListWidget* findProjectsList(QWidget* root)
     return nullptr;
 }
 
+
+///////////////////////////////////////////////////////////////
+
+
+
 GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
@@ -337,7 +352,9 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     connect(ui->listProjects, &QListWidget::itemSelectionChanged,
             this, &GestionProjets::onProjectSelectionChanged);
 
-    auto* logoutAction = new QAction(tr("Déconnexion"), this);
+
+    // Action de déconnexion dans la barre de menu
+    auto* logoutAction = new QAction(tr("Déconnexion"), this);                                                      
     ui->menubar->addAction(logoutAction);
     connect(logoutAction, &QAction::triggered, this, &GestionProjets::onLogoutTriggered);
 
@@ -350,8 +367,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
 
     connect(repo.get(), &ProjectRepository::projectCreated, this,
             [this](const ProjectId&) {
-                repo->sendRequest_projectlist();
-                QMessageBox::information(this, "Succès", "Projet créé !");
+                repo->sendRequest_projectlist();                                                                //refresh la liste des projets
             });
 
     connect(repo.get(), &ProjectRepository::projectListReceived, this,
@@ -452,8 +468,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, QWidget *paren
     disableProjectActions();
     m_selectedProjectId = -1;
 
-    repo->sendRequest_projectlist();
-    onProjectSelectionChanged();
+    repo->sendRequest_projectlist();                                                //refresh la liste
+    onProjectSelectionChanged();                                                         //cases grisees
 }
 
 GestionProjets::~GestionProjets()

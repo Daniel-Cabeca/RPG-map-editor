@@ -38,9 +38,9 @@ void ManageMembersDialog::buildUi()
 QString ManageMembersDialog::roleToString(ProjectRole role) const
 {
     switch (role) {
-        case ProjectRole::Owner:  return "Owner";
-        case ProjectRole::Editor: return "Editor";
-        case ProjectRole::Viewer: return "Viewer";
+        case ProjectRole::Owner:  return "owner";
+        case ProjectRole::Editor: return "editor";
+        case ProjectRole::Viewer: return "viewer";
     }
     return "Viewer";
 }
@@ -57,9 +57,9 @@ void ManageMembersDialog::setMembers(const std::vector<ProjectMember>& members)
         m_table->setItem(row, 1, new QTableWidgetItem(member.username));
 
         auto* combo = new QComboBox(m_table);
-        combo->addItem("Owner",  static_cast<int>(ProjectRole::Owner));
-        combo->addItem("Editor", static_cast<int>(ProjectRole::Editor));
-        combo->addItem("Viewer", static_cast<int>(ProjectRole::Viewer));
+        combo->addItem("owner",  static_cast<int>(ProjectRole::Owner));
+        combo->addItem("editor", static_cast<int>(ProjectRole::Editor));
+        combo->addItem("viewer", static_cast<int>(ProjectRole::Viewer));
         combo->setCurrentIndex(combo->findData(static_cast<int>(member.role)));
 
         // Empêcher de modifier soi-même le owner courant

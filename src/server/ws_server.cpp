@@ -1357,7 +1357,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 // UPDATE PROJECT MEMBER LIST
                 // ----------------------------------------------------------------
-                if(type == "req.project.members.list_ok") {
+                if(type == "req.project.members.list") {
                     int projectId = payload.value("projectId", 0);
                     if (projectId <= 0) {
                         send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId invalide"}}, reqId));
@@ -1372,7 +1372,7 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     auto members = g_db->get_project_members(projectId);
 
-                    send_to_session(session, make_message("res.project.members.list_ok", json{ {"projectId", projectId}, {"members", members}}, reqId));
+                    send_to_session(session, make_message("res.project.members.list_ok", json{ {"projectId", projectId}, {"membersList", members}}, reqId));
                     continue;
                 }
 

@@ -1,12 +1,13 @@
-image: ubuntu:24.04
-
 stages:
+  - prepare
   - ci
 
 default:
   interruptible: true
 
 variables:
+  CI_BASE_IMAGE: "$CI_REGISTRY_IMAGE/ci-base:latest"
+  CI_BASE_IMAGE_SHA: "$CI_REGISTRY_IMAGE/ci-base:$CI_COMMIT_SHA"
   DEBIAN_FRONTEND: noninteractive
   CCACHE_DIR: "$CI_PROJECT_DIR/.ccache"
   CCACHE_BASEDIR: "$CI_PROJECT_DIR"
@@ -19,8 +20,37 @@ cache:
     - .ccache/
   policy: pull-push
 
+build_ci_image:
+  stage: prepare
+  image: docker:27-cli
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_BUILDKIT: "1"
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - docker build --pull -f Dockerfile.ci -t "$CI_BASE_IMAGE_SHA" -t "$CI_BASE_IMAGE" .
+    - docker push "$CI_BASE_IMAGE_SHA"
+    - docker push "$CI_BASE_IMAGE"
+  rules:
+    - changes:
+        - Dockerfile.ci
+        - .dockerignore
+        - .gitlab-ci.yml
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+      when: manual
+      allow_failure: true
+
 ci:
   stage: ci
+  image: "$CI_REGISTRY_IMAGE/ci-base:latest"
+  needs:
+    - job: build_ci_image
+      optional: true
   script:
     - mkdir -p ci-logs build
     - |
@@ -42,24 +72,6 @@ ci:
           exit 1
         fi
       }
-
-      run_quiet apt_update apt-get update -qq
-      run_quiet apt_install apt-get install -y -qq --no-install-recommends \
-        ca-certificates \
-        ccache \
-        cmake \
-        ninja-build \
-        g++ \
-        make \
-        pkg-config \
-        libboost-all-dev \
-        libsqlite3-dev \
-        nlohmann-json3-dev \
-        qt6-base-dev \
-        qt6-base-dev-tools \
-        qt6-tools-dev \
-        qt6-tools-dev-tools \
-        qt6-websockets-dev
 
       ccache --zero-stats || true
 

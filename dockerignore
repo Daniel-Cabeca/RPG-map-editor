@@ -1,0 +1,6 @@
+.git
+.gitlab
+.gitlab-ci.yml
+build
+ci-logs
+*.log

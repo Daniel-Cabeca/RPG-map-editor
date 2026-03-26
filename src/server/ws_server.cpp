@@ -1429,7 +1429,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 if (type == "req.project.member.update_role") {
                     int projectId     = payload.value("projectId", 0);
                     int targetUserId  = payload.value("targetUserId", 0);
-                    std::string newRole = payload.value("role", "");
+                    std::string newRole = payload.value("newRole", "");
 
                     if (projectId <= 0 || targetUserId <= 0 || !is_valid_project_role(newRole)) {
                         send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}, reqId));

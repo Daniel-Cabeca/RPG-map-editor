@@ -1099,9 +1099,10 @@ static void session_thread(std::shared_ptr<Session> session) {
             std::string raw = beast::buffers_to_string(buffer.data());
             std::cout << "RECV (connId=" << session->id << "): " << raw << "\n";
 
+            json reqId = nullptr;
             try {
-                json in    = json::parse(raw);
-                json reqId = in.contains("requestId") ? in["requestId"] : nullptr;
+                json in = json::parse(raw);
+                reqId = in.contains("requestId") ? in["requestId"] : nullptr;
 
                 if (!in.contains("type") || !in["type"].is_string()) {
                     send_to_session(session, make_message("err.invalid_payload",
@@ -1195,7 +1196,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.project.create") {
                     std::string name = payload.value("name", "");
-                    int creatorId    = payload["userId"].get<int>();
+                    int creatorId = session->userId;
                     int mapWidthPx = payload.value("mapWidthPx", 1500);
                     int mapHeightPx = payload.value("mapHeightPx", 1500);
                     int scaleMeters = payload.value("scaleMeters", 1);
@@ -2149,7 +2150,8 @@ static void session_thread(std::shared_ptr<Session> session) {
                 send_to_session(session, make_message("err.invalid_payload",
                     json{ {"code","ERR_INVALID_PAYLOAD"},
                           {"message","JSON invalide"},
-                          {"details", e.what()} }
+                          {"details", e.what()} },
+                    reqId
                 ));
             }
         }

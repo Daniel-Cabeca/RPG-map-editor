@@ -9,20 +9,24 @@ variables:
 
 before_script:
   - apt-get update
-  - apt-get install -y --no-install-recommends \
-      ca-certificates \
-      cmake \
-      ninja-build \
-      g++ \
-      make \
-      libboost-all-dev \
-      libsqlite3-dev \
-      nlohmann-json3-dev \
-      qt6-base-dev \
-      qt6-base-dev-tools \
-      qt6-tools-dev \
-      qt6-websockets-dev
+  - >
+    apt-get install -y --no-install-recommends
+    ca-certificates
+    cmake
+    ninja-build
+    g++
+    make
+    pkg-config
+    libboost-all-dev
+    libsqlite3-dev
+    nlohmann-json3-dev
+    qt6-base-dev
+    qt6-base-dev-tools
+    qt6-tools-dev
+    qt6-tools-dev-tools
+    qt6-websockets-dev
 
+# Lance le test d'intégration existant (serveur + test WebSocket)
 test:
   stage: test
   script:

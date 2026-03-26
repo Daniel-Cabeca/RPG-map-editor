@@ -37,6 +37,10 @@ ci:
           echo "FAILED: $name"
           echo "----- ${name}.log -----"
           cat "$log"
+          if [ "$name" = "integration_test" ] && [ -f "$CI_PROJECT_DIR/build/test/server.log" ]; then
+            echo "----- server.log -----"
+            cat "$CI_PROJECT_DIR/build/test/server.log"
+          fi
           exit 1
         fi
       }

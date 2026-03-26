@@ -25,5 +25,15 @@ trap cleanup EXIT
 # small wait for server to listen
 sleep 1
 
-timeout 30s ./ws_protocol_tests
+if timeout 30s ./ws_protocol_tests; then
+  echo "[OK] run_tests.sh: integration test passed"
+else
+  status=$?
+  echo "[FAIL] run_tests.sh: integration test failed with exit code $status"
+  if [[ -f server.log ]]; then
+    echo "----- server.log -----"
+    cat server.log
+  fi
+  exit "$status"
+fi
 popd >/dev/null

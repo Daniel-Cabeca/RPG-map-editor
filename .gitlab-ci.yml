@@ -1,7 +1,57 @@
+image: ubuntu:24.04
+
 stages:
   - test
+  - build
 
-smoke:
+variables:
+  DEBIAN_FRONTEND: noninteractive
+
+before_script:
+  - apt-get update
+  - apt-get install -y --no-install-recommends \
+      ca-certificates \
+      cmake \
+      ninja-build \
+      g++ \
+      make \
+      libboost-all-dev \
+      libsqlite3-dev \
+      nlohmann-json3-dev \
+      qt6-base-dev \
+      qt6-base-dev-tools \
+      qt6-tools-dev \
+      qt6-websockets-dev
+
+test:
   stage: test
   script:
-    - echo "CI works"
+    - chmod +x test/run_tests.sh
+    - ./test/run_tests.sh
+  artifacts:
+    when: always
+    paths:
+      - build/test/server.log
+      - build/test/ws_protocol_tests
+      - build/server/ws_server
+    expire_in: 1 week
+
+build_server:
+  stage: build
+  script:
+    - cmake -S src/server -B build/server -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build/server --parallel
+  artifacts:
+    paths:
+      - build/server/ws_server
+    expire_in: 1 week
+
+build_client:
+  stage: build
+  script:
+    - cmake -S src/client -B build/client -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build/client --parallel
+  artifacts:
+    paths:
+      - build/client
+    expire_in: 1 week

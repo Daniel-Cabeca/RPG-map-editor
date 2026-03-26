@@ -17,9 +17,18 @@
 #include <QVBoxLayout>
 
 namespace {
+
+// ============================================================================
+// Constantes locales utilisées par la fenêtre de sprites
+// ============================================================================
+
 constexpr int STANDARD_SIZE = 64;
 constexpr int SPRITE_SELECTED_ROLE = Qt::UserRole + 2;
 constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
+
+// ============================================================================
+// Vue spécialisée pour démarrer un glisser-déposer depuis la liste de sprites
+// ============================================================================
 
 class SpriteListView final : public QListView
 {
@@ -31,15 +40,21 @@ protected:
     {
         Q_UNUSED(supportedActions);
 
+        // Utilise l'élément courant comme source du glisser-déposer.
         const QModelIndex index = currentIndex();
         if (!index.isValid() || model() == nullptr) {
             return;
         }
 
+        // Encode l'index du sprite dans le mime data afin qu'il puisse être
+        // récupéré ailleurs lors du drop.
         auto* mimeData = new QMimeData();
         mimeData->setData(SPRITE_MIME_TYPE, QByteArray::number(index.row()));
 
         QPixmap dragPixmap;
+
+        // Privilégie l'image originale si elle est disponible dans les données
+        // du modèle, afin d'obtenir un aperçu de drag plus propre.
         const QVariant imageData = model()->data(index, Qt::UserRole + 1);
         if (imageData.canConvert<QImage>()) {
             const QImage image = qvariant_cast<QImage>(imageData);
@@ -47,6 +62,7 @@ protected:
                 image.scaled(QSize(96, 96), Qt::KeepAspectRatio, Qt::SmoothTransformation)
             );
         } else {
+            // Sinon, retombe sur l'icône d'affichage déjà présente dans la liste.
             const QVariant iconData = model()->data(index, Qt::DecorationRole);
             if (iconData.canConvert<QIcon>()) {
                 dragPixmap = qvariant_cast<QIcon>(iconData).pixmap(96, 96);
@@ -60,9 +76,14 @@ protected:
             drag->setHotSpot(QPoint(dragPixmap.width() / 2, dragPixmap.height() / 2));
         }
 
+        // Les sprites sont glissés comme une copie, pas comme un déplacement.
         drag->exec(Qt::CopyAction);
     }
 };
+
+// ============================================================================
+// Délégué d'affichage pour mettre visuellement en évidence les sprites sélectionnés
+// ============================================================================
 
 class SpriteItemDelegate final : public QStyledItemDelegate
 {
@@ -74,6 +95,7 @@ public:
         const bool isSelected = index.data(SPRITE_SELECTED_ROLE).toBool();
 
         if (isSelected) {
+            // Dessine un fond bleu léger avant le rendu standard de l'item.
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing, true);
             painter->setPen(Qt::NoPen);
@@ -82,9 +104,11 @@ public:
             painter->restore();
         }
 
+        // Laisse ensuite Qt dessiner le contenu normal de la cellule.
         QStyledItemDelegate::paint(painter, option, index);
 
         if (isSelected) {
+            // Ajoute enfin une bordure bleue pour rendre la sélection plus visible.
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing, true);
             painter->setPen(QPen(QColor(77, 163, 255), 2));
@@ -94,7 +118,12 @@ public:
         }
     }
 };
-}
+
+} // namespace
+
+// ============================================================================
+// Construction de la fenêtre des sprites
+// ============================================================================
 
 sprite_window::sprite_window(QWidget *parent)
     : QDockWidget("Choisissez une image", parent)
@@ -105,6 +134,7 @@ sprite_window::sprite_window(QWidget *parent)
     listView = new SpriteListView(this);
     model = new QStandardItemModel(this);
 
+    // Configure la liste pour un affichage sous forme de grille d'icônes.
     listView->setViewMode(QListView::IconMode);
     listView->setMovement(QListView::Static);
     listView->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -112,6 +142,8 @@ sprite_window::sprite_window(QWidget *parent)
     listView->setDragDropMode(QListView::DragOnly);
     listView->setDefaultDropAction(Qt::CopyAction);
 
+    // Intercepte certains événements de la vue afin de gérer finement la
+    // sélection multiple et le clic sur un sprite.
     listView->viewport()->installEventFilter(this);
 
     listView->setIconSize(QSize(STANDARD_SIZE, STANDARD_SIZE));
@@ -131,6 +163,7 @@ sprite_window::sprite_window(QWidget *parent)
         )
     );
 
+    // Bouton permettant d'importer un nouveau sprite personnalisé.
     QPushButton *addButton = new QPushButton("Ajouter un Sprite", this);
     addButton->setStyleSheet(
         "QPushButton {"
@@ -149,6 +182,8 @@ sprite_window::sprite_window(QWidget *parent)
     layout->addWidget(addButton);
     setWidget(container);
 
+    // Un double-clic garantit que le sprite ciblé fait partie de la sélection,
+    // puis notifie l'application qu'il a été activé.
     connect(listView, &QListView::doubleClicked, this, [this](const QModelIndex &index) {
         if (!index.isValid()) {
             return;
@@ -166,10 +201,15 @@ sprite_window::sprite_window(QWidget *parent)
         emit spriteDoubleClicked(index.row());
     });
 
+    // Relaye le clic sur le bouton d'ajout vers l'extérieur.
     connect(addButton, &QPushButton::clicked, this, [this]() {
         emit addSpriteRequested();
     });
 }
+
+// ============================================================================
+// Gestion du contenu de la liste de sprites
+// ============================================================================
 
 void sprite_window::add_sprite(const QImage &image)
 {
@@ -177,6 +217,7 @@ void sprite_window::add_sprite(const QImage &image)
         return;
     }
 
+    // Crée une vignette adaptée à l'affichage dans la liste.
     QPixmap pix = QPixmap::fromImage(
         image.scaled(QSize(STANDARD_SIZE, STANDARD_SIZE),
                      Qt::KeepAspectRatio,
@@ -194,8 +235,13 @@ void sprite_window::add_sprite(const QImage &image)
 
 void sprite_window::clear_sprites()
 {
+    // Supprime tous les sprites actuellement affichés dans la liste.
     model->clear();
 }
+
+// ============================================================================
+// Gestion de l'état de sélection des sprites
+// ============================================================================
 
 void sprite_window::setSpriteSelected(int index, bool selected)
 {
@@ -208,10 +254,14 @@ void sprite_window::setSpriteSelected(int index, bool selected)
         return;
     }
 
+    // Mémorise l'état sélectionné dans le modèle afin que le délégué puisse
+    // adapter l'affichage de l'item.
     item->setData(selected, SPRITE_SELECTED_ROLE);
     item->setData(selected ? QColor(77, 163, 255, 50) : QColor(Qt::transparent), Qt::BackgroundRole);
 
     if (QItemSelectionModel* selectionModel = listView->selectionModel()) {
+        // Bloque temporairement les signaux de sélection pour éviter des
+        // notifications parasites pendant la synchronisation visuelle.
         const QSignalBlocker blocker(selectionModel);
         const QModelIndex modelIndex = model->index(index, 0);
         selectionModel->select(
@@ -230,6 +280,7 @@ void sprite_window::setSpriteSelected(int index, bool selected)
 
 void sprite_window::setSelectedSprites(const QVector<int>& indices)
 {
+    // Convertit la liste en ensemble pour accélérer les tests d'appartenance.
     QSet<int> selectedSet(indices.begin(), indices.end());
 
     if (QItemSelectionModel* selectionModel = listView->selectionModel()) {
@@ -237,6 +288,7 @@ void sprite_window::setSelectedSprites(const QVector<int>& indices)
         selectionModel->clearSelection();
     }
 
+    // Réapplique explicitement l'état de sélection sur chaque sprite.
     for (int row = 0; row < model->rowCount(); ++row) {
         setSpriteSelected(row, selectedSet.contains(row));
     }
@@ -252,12 +304,18 @@ bool sprite_window::isSpriteSelected(int index) const
     return item && item->data(SPRITE_SELECTED_ROLE).toBool();
 }
 
+// ============================================================================
+// Filtrage d'événements pour gérer clics, relâchement et molette
+// ============================================================================
+
 bool sprite_window::eventFilter(QObject *obj, QEvent *event)
 {
     if (obj == listView->viewport()) {
         if (event->type() == QEvent::MouseButtonPress) {
             auto* mouseEvent = static_cast<QMouseEvent*>(event);
             if (mouseEvent->button() == Qt::LeftButton) {
+                // Mémorise le sprite pressé ainsi que l'état de sélection juste
+                // avant l'interaction pour pouvoir calculer le nouvel état.
                 m_pressedIndex = listView->indexAt(mouseEvent->pos());
                 m_selectionBeforePress.clear();
                 for (int row = 0; row < model->rowCount(); ++row) {
@@ -276,6 +334,8 @@ bool sprite_window::eventFilter(QObject *obj, QEvent *event)
                     const int row = releasedIndex.row();
                     const QVector<int> selectionBeforePress = m_selectionBeforePress;
 
+                    // Décale légèrement le traitement pour laisser Qt terminer
+                    // sa gestion interne du clic avant d'imposer notre sélection.
                     QTimer::singleShot(0, this, [this, row, selectionBeforePress]() {
                         QVector<int> finalSelection = selectionBeforePress;
                         const bool wasSelected = finalSelection.contains(row);
@@ -296,6 +356,8 @@ bool sprite_window::eventFilter(QObject *obj, QEvent *event)
         }
 
         if (event->type() == QEvent::Wheel) {
+            // Redirige explicitement la molette vers la liste pour garantir le
+            // défilement même lorsque l'événement est intercepté ici.
             QApplication::sendEvent(listView, event);
             return true;
         }

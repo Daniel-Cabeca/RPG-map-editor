@@ -7,7 +7,7 @@ enum class ProjectRole {
     Owner,
     Editor,
     Viewer,
-    Unknown                                 //si pas acces au projet
+    Unknown //si pas acces au projet
 };
 
 struct ProjectMember {

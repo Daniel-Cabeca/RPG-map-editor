@@ -35,8 +35,14 @@
 #include "projects/project_member.hpp"
 #include "projects/role_dialog.hpp"
 
+// ============================================================================
+// Fonctions utilitaires locales (helpers d'interface)
+// ============================================================================
+
 namespace {
 
+// Applique un thème sombre homogène aux boîtes de dialogue créées dans ce
+// fichier (création, renommage, partage, rejoindre, etc.).
 void applyDialogTheme(QDialog& dialog)
 {
     dialog.setModal(true);
@@ -102,6 +108,8 @@ void applyDialogTheme(QDialog& dialog)
     )");
 }
 
+// Ouvre une petite boîte de dialogue pour demander un texte simple
+// (par exemple le nom d'un projet à créer ou à renommer).
 bool askProjectText(QWidget* parent, const QString& windowTitle, const QString& labelText, const QString& placeholder, QString& value){
     QDialog dialog(parent);
     dialog.setWindowTitle(windowTitle);
@@ -145,6 +153,9 @@ bool askProjectText(QWidget* parent, const QString& windowTitle, const QString& 
     return true;
 }
 
+// Regroupe les paramètres saisis lors de la création d'un projet.
+// La taille peut être entrée directement en pixels ou en mètres, auquel cas
+// elle est convertie ensuite en pixels grâce à l'échelle choisie.
 struct ProjectCreationData {
     int sizeValueWidth = 1500;
     int sizeValueHeight = 1500;
@@ -163,6 +174,10 @@ struct ProjectCreationData {
     }
 };
 
+// Ouvre la boîte de dialogue de création d'un projet et récupère :
+// - les dimensions de base de la carte
+// - l'unité utilisée (pixels ou mètres)
+// - l'échelle exacte mètres <-> pixels
 bool askProjectCreationData(QWidget* parent, ProjectCreationData& value)
 {
     QDialog dialog(parent);
@@ -219,6 +234,9 @@ bool askProjectCreationData(QWidget* parent, ProjectCreationData& value)
     infoLabel->setWordWrap(true);
     layout->addWidget(infoLabel);
 
+    // Met à jour en direct le résumé affiché en bas de la boîte de dialogue
+    // afin de montrer la taille réellement enregistrée en pixels et la
+    // correspondance physique en mètres.
     auto updateInfo = [&]() {
         const bool sizeInMeters = unitCombo->currentData().toBool();
         widthSpin->setSuffix(sizeInMeters ? " m" : " px");
@@ -282,13 +300,19 @@ bool askProjectCreationData(QWidget* parent, ProjectCreationData& value)
 } // namespace
 
 
+// ============================================================================
+// Remarque de conception
+// ============================================================================
+
 /* COMMENTAIRE: 
     stocker le rôle dans displayProjects() permet d’avoir un rôle différent pour chaque projet.
     En pratique, ça veut dire que ProjectMetaData (struct pour communiquer avec le serveur) devrait contenir aussi le rôle du user courant sur ce projet.
     Ensuite displayProjects() copie cette info dans le QListWidgetItem.
 */
 
-/////////////fonctions pour lister les projets/////////////////
+// ============================================================================
+// Fonctions utilitaires pour retrouver les widgets de liste/table de projets
+// ============================================================================
 
 static QTableWidget* findProjectsTable(QWidget* root)
 {
@@ -298,6 +322,8 @@ static QTableWidget* findProjectsTable(QWidget* root)
     return nullptr;
 }
 
+// Recherche la QListWidget utilisée pour afficher les projets selon le nom
+// effectivement présent dans l'interface Qt Designer.
 static QListWidget* findProjectsList(QWidget* root)
 {
     if (auto* l = root->findChild<QListWidget*>("listProjects")) return l;
@@ -306,10 +332,11 @@ static QListWidget* findProjectsList(QWidget* root)
 }
 
 
-///////////////////////////////////////////////////////////////
+// ============================================================================
+// Construction / destruction de la fenêtre de gestion des projets
+// ============================================================================
 
-
-// FIX: constructeur étendu avec username
+// Constructeur étendu avec username
 GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString& username, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::GestionProjets)
@@ -320,8 +347,12 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
 {
     ui->setupUi(this);
 
+    // Au démarrage, aucun projet n'est sélectionné : on désactive donc
+    // toutes les actions dépendantes d'une sélection.
     disableProjectActions();
 
+    // Réagit à chaque changement de sélection dans la liste des projets pour
+    // adapter l'interface au projet courant et au rôle de l'utilisateur.
     connect(ui->listProjects, &QListWidget::itemSelectionChanged,
             this, &GestionProjets::onProjectSelectionChanged);
 
@@ -331,23 +362,31 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
     ui->menubar->addAction(logoutAction);
     connect(logoutAction, &QAction::triggered, this, &GestionProjets::onLogoutTriggered);
 
+    // Affiche toute erreur réseau renvoyée par le dépôt/repository.
     connect(repo.get(), &ProjectRepository::networkError, this,
             [this](const QString& msg) { QMessageBox::warning(this, "Erreur", msg); });
 
+    // Le repository centralise le traitement des messages réseau liés aux
+    // projets. On lui transmet donc tous les messages texte du WebSocket.
     connect(m_webSocket, &QWebSocket::textMessageReceived,
             repo.get(), &ProjectRepository::onTextMessageReceived,
             Qt::UniqueConnection);
 
+    // Après création d'un projet, on redemande la liste complète pour
+    // rafraîchir l'affichage côté client.
     connect(repo.get(), &ProjectRepository::projectCreated, this,
             [this](const ProjectId&) {
                 repo->sendRequest_projectlist();
             });
 
+    // Quand la liste des projets arrive du serveur, on la réaffiche dans
+    // l'interface.
     connect(repo.get(), &ProjectRepository::projectListReceived, this,
             [this](const std::vector<ProjectMetaData>& list) {
                 displayProjects(list);
             });
 
+    // Après suppression, on recharge la liste si l'opération a réussi.
     connect(repo.get(), &ProjectRepository::projectDeleted, this,
             [this](bool success) {
                 if (!success) {
@@ -358,7 +397,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 repo->sendRequest_projectlist();
             });
 
-    // FIX: on injecte userId + username dans MainWindow pour que le verrou fonctionne
+    // Quand un projet est ouvert avec succès, on crée la fenêtre d'édition
+    // correspondante et on lui transmet l'identité de l'utilisateur courant.
     connect(repo.get(), &ProjectRepository::projectOpened, this,
             [this](int, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels) {
                 MainWindow* mainWindow = new MainWindow(mapWidthPx, mapHeightPx, scaleMeters, scalePixels, this);
@@ -374,6 +414,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 mainWindow->show();
             });
 
+    // Après renommage, on recharge la liste et on notifie l'utilisateur.
     connect(repo.get(), &ProjectRepository::projectRenamed, this,
             [this](bool success) {
                 if (!success) {
@@ -385,6 +426,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 QMessageBox::information(this, "Renommage", "Projet renommé !");
             });
 
+    // Réception de la liste des membres d'un projet pour alimenter la boîte
+    // de gestion des permissions.
     connect(repo.get(), &ProjectRepository::membersListReceived, this,
             [this](const std::vector<ProjectMember>& members) {
                 qDebug() << "Members list received:" << members.size();
@@ -397,6 +440,9 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 m_manageMembersDialog->activateWindow();
             });
 
+    // Après modification d'un rôle, on recharge à la fois la liste des
+    // membres et la liste des projets, car les droits visibles peuvent avoir
+    // changé.
     connect(repo.get(), &ProjectRepository::memberRoleUpdated, this,
             [this](bool success) {
                 if (!success) {
@@ -414,6 +460,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 repo->sendRequest_projectlist();
             });
 
+    // Même logique après suppression d'un membre du projet.
     connect(repo.get(), &ProjectRepository::memberRemoved, this,
             [this](bool success) {
                 if (!success) {
@@ -432,6 +479,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
             });
     
     
+    // Sécurité supplémentaire : on repart d'un état sans sélection avant de
+    // demander la première liste de projets au serveur.
     disableProjectActions();
     m_selectedProjectId = -1;
 
@@ -444,6 +493,10 @@ GestionProjets::~GestionProjets()
     delete ui;
 }
 
+
+// ============================================================================
+// Gestion de l'état des actions selon la sélection et le rôle
+// ============================================================================
 
 /* Desactive les boutons de gestion de projets & cache les boutons de role
   Utilisé quand aucun projet n'est sélectionné ou après un refresh de liste.
@@ -510,6 +563,10 @@ void GestionProjets::onProjectSelectionChanged()
     updateUIForSelection();
 }
 
+// ============================================================================
+// Actions principales sur les projets
+// ============================================================================
+
 void GestionProjets::on_btn_pcreate_clicked()
 {
     QString name;
@@ -522,6 +579,7 @@ void GestionProjets::on_btn_pcreate_clicked()
         return;
     }
 
+    // Demande ensuite les dimensions de carte et l'échelle du projet.
     ProjectCreationData creationData;
     if (!askProjectCreationData(this, creationData)) {
         return;
@@ -539,7 +597,8 @@ void GestionProjets::on_btn_pcreate_clicked()
 /* Affiche la liste des projets */
 void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& projects)
 {
-        /* ===== QListWidget ===== */
+    // La fonction sait alimenter à la fois un QTableWidget et une QListWidget
+    // selon le widget effectivement présent dans l'interface.
     if (QTableWidget* table = findProjectsTable(this)) {
         table->clear();
         table->setColumnCount(2);
@@ -574,17 +633,21 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
     }
 
 
-disableProjectActions();
-m_selectedProjectId = -1;
+    // Après reconstruction complète de la liste, on efface la sélection
+    // courante et on repasse l'interface dans un état neutre.
+    disableProjectActions();
+    m_selectedProjectId = -1;
 
 }
 
+// Un double-clic sur un projet tente de l'ouvrir/rejoindre immédiatement.
 void GestionProjets::on_listProjects_itemDoubleClicked(QListWidgetItem *item)
 {
     int id = item->data(Qt::UserRole).toInt();
     repo->sendRequest_join(id);
 }
 
+// Supprime le projet actuellement sélectionné après confirmation.
 void GestionProjets::on_btn_pdelete_clicked()
 {
     QListWidgetItem* item = ui->listProjects->currentItem();
@@ -608,6 +671,8 @@ void GestionProjets::on_btn_pdelete_clicked()
     repo->sendRequest_delete(id);
 }
 
+// Ferme la session courante : la fenêtre est fermée, la fenêtre parente
+// (authentification) est réaffichée et le WebSocket est rouvert proprement.
 void GestionProjets::onLogoutTriggered()
 {
     if (m_webSocket) {
@@ -624,6 +689,7 @@ void GestionProjets::onLogoutTriggered()
     close();
 }
 
+// Renomme le projet actuellement sélectionné.
 void GestionProjets::on_btn_renameProject_clicked()
 {
     QListWidgetItem* item = ui->listProjects->currentItem();
@@ -651,12 +717,9 @@ void GestionProjets::on_btn_renameProject_clicked()
 }
 
 
-
-
-/* ceci sont des fonctions hardcodee par badr, KARAZ reeutilise les stv ou supp*///////////////////////////
-
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////
+// ============================================================================
+// Partage de projet et jonction via code
+// ============================================================================
 
 void GestionProjets::showShareDialog()
 {
@@ -672,7 +735,8 @@ void GestionProjets::showShareDialog()
     layout->setContentsMargins(14, 14, 14, 14);
     layout->setSpacing(8);
 
-    /* ===== Create share code ===== */
+    // Partie 1 : génération d'un code de partage pour inviter un membre
+    // avec le rôle Editor ou Viewer.
     auto* shareTitle = new QLabel("Create a share code:", &dialog);
     layout->addWidget(shareTitle);
 
@@ -707,6 +771,8 @@ void GestionProjets::showShareDialog()
 
     //QObject::connect(editorRadio, &QRadioButton::toggled, &dialog, updateGeneratedCode);
     //QObject::connect(spectatorRadio, &QRadioButton::toggled, &dialog, updateGeneratedCode);
+    // Demande au serveur de générer un code de partage pour le projet
+    // sélectionné et le rôle choisi.
     QObject::connect(generateButton, &QPushButton::clicked, &dialog, [&]() {
         if (selectedId > 0) {
             ProjectRole roleEnum = editorRadio->isChecked() ? ProjectRole::Editor : ProjectRole::Viewer;
@@ -718,6 +784,8 @@ void GestionProjets::showShareDialog()
         }
     });
 
+    // Copie le code généré dans le presse-papiers pour pouvoir l'envoyer
+    // facilement à un autre utilisateur.
     QObject::connect(copyButton, &QPushButton::clicked, &dialog, [&]() { 
         const QString code = generatedEdit->text().trimmed();
         if (code.isEmpty()) {
@@ -729,6 +797,7 @@ void GestionProjets::showShareDialog()
 
     QObject::connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::reject);
 
+    // Réception asynchrone du code généré par le serveur.
     connect(repo.get(), &ProjectRepository::shareCodeGenerated, this,
             [&](const QString& code) {
                 if (code.size() != 8){
@@ -742,6 +811,7 @@ void GestionProjets::showShareDialog()
 }
 
 
+// Ouvre la boîte de dialogue de partage pour le projet sélectionné.
 void GestionProjets::on_btn_share_clicked()
 {
     QListWidgetItem* item = ui->listProjects->currentItem();
@@ -756,10 +826,11 @@ void GestionProjets::on_btn_share_clicked()
 
 
 
+// Permet de rejoindre un projet à partir d'un code de partage reçu.
 void GestionProjets::on_btn_pjoin_clicked()
 {
 
-    /* ===== Join with code ===== */
+    // Boîte de dialogue de saisie du code d'invitation.
     QDialog dialog(this);
     dialog.setWindowTitle("Rejoindre un projet");
     applyDialogTheme(dialog);
@@ -801,6 +872,7 @@ void GestionProjets::on_btn_pjoin_clicked()
 }
 
 
+// Ouvre la fenêtre de gestion des membres et des rôles du projet courant.
 void GestionProjets::on_btn_manageMembers_clicked()
 {
     int projectId = selectedProjectId();
@@ -815,6 +887,8 @@ void GestionProjets::on_btn_manageMembers_clicked()
         return;
     }
 
+    // S'il existe déjà une boîte de gestion ouverte, on la remplace pour
+    // repartir d'un état propre.
     if (m_manageMembersDialog) {
         m_manageMembersDialog->close();
         m_manageMembersDialog->deleteLater();
@@ -828,6 +902,7 @@ void GestionProjets::on_btn_manageMembers_clicked()
         m_manageMembersDialog = nullptr;
     });
 
+    // Relaye les actions de l'interface vers les requêtes serveur.
     connect(m_manageMembersDialog, &ManageMembersDialog::roleChangeRequested, this,
             [this](int projectId, int targetUserId, ProjectRole newRole) {
                 qDebug() << "Changer rôle:" << projectId << targetUserId << static_cast<int>(newRole);

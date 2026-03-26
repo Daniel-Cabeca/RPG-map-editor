@@ -1038,6 +1038,46 @@ static void broadcast_to_all(const std::string& msg, ConnId exceptId = 0) {
     }
 }
 
+static void broadcast_to_project_members(int projectId, const std::string& msg, ConnId exceptId = 0){
+    std::vector<std::shared_ptr<Session>> targets; 
+    std::lock_guard<std::mutex> lk(g_stateMutex);
+
+    for (const auto& [cid, sess] : g_sessions) {
+        if (!sess) continue;
+        if (cid == exceptId) continue;
+        if (sess->userId <= 0) continue;
+
+        if (g_db->user_has_access_to_project(projectId, sess->userId)) {
+            targets.push_back(sess);
+        }
+    }
+
+    for (auto& s : targets) {
+        send_to_session(s, msg);
+    }
+
+}
+
+// Envoie un message aux clients connectés ayant le userId spécifié (utile lors de la suppression de cet utilisateur d'un projet)
+static void send_to_user(int userId, const std::string& msg, ConnId exceptId = 0){
+    std::vector<std::shared_ptr<Session>> targets;
+
+    {
+        std::lock_guard<std::mutex> lk(g_stateMutex);
+
+        for (const auto& [cid, sess] : g_sessions) {
+            if (!sess) continue;
+            if (cid == exceptId) continue;
+            if (sess->userId != userId) continue;
+
+            targets.push_back(sess);
+        }
+    }
+
+    for (auto& s : targets) {
+        send_to_session(s, msg);
+    }
+}
 
 static void leave_current_room_locked(const std::shared_ptr<Session>& session) {
     if (!session || session->currentProjectId.empty()) return;
@@ -1293,6 +1333,9 @@ static void session_thread(std::shared_ptr<Session> session) {
                     if (ok) {
                         send_to_session(session, make_message("res.project.renamed",
                             json{ {"success_state", true} }, reqId));
+
+                    broadcast_to_project_members(projectId, make_message("evt.project.list.changed", json{{"projectId", projectId}}),session->id);
+
                     } else {
                         send_to_session(session, make_message("err.project",
                             json{ {"message","Erreur lors du renommage"} }, reqId));
@@ -1380,7 +1423,6 @@ static void session_thread(std::shared_ptr<Session> session) {
                     continue;
                 }
 
-
                 // ----------------------------------------------------------------
                 // CHANGE PROJECT MEMBER ROLE
                 // ----------------------------------------------------------------
@@ -1428,23 +1470,35 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     send_to_session(session, make_message("res.project.member.role_updated",
                         json{
+                            {"success_state", true},
                             {"projectId", projectId},
                             {"targetUserId", targetUserId},
                             {"role", newRole}
                         }, reqId));
 
-                    broadcast_to_all(make_message("evt.project.members.updated",
-                        json{
-                            {"projectId", projectId},
-                            {"members", members}
-                        }));
+                    broadcast_to_project_members(
+                        projectId,
+                        make_message("evt.project.members.updated",
+                            json{
+                                {"projectId", projectId},
+                                {"members", members}
+                            })
+                    );
+
+                    broadcast_to_project_members(
+                        projectId,
+                        make_message("evt.project.list.changed",
+                            json{
+                                {"projectId", projectId}
+                            })
+                    );
 
                     continue;
                 }
 
 
                 // ----------------------------------------------------------------
-                // DELETE MEMBER FROM PROJECT
+                // REMOVE MEMBER FROM PROJECT
                 // ----------------------------------------------------------------
                 if (type == "req.project.member.remove") {
                     int projectId    = payload.value("projectId", 0);
@@ -1487,15 +1541,36 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     send_to_session(session, make_message("res.project.member.removed",
                         json{
+                            {"success_state", true},
                             {"projectId", projectId},
                             {"targetUserId", targetUserId}
                         }, reqId));
 
-                    broadcast_to_all(make_message("evt.project.members.updated",
+
+                
+                    send_to_user(targetUserId,                                                // prévenir directement l'utilisateur retiré
+                        make_message("evt.project.list.changed",
                         json{
-                            {"projectId", projectId},
-                            {"members", members}
-                        }));
+                        {"projectId", projectId}
+                        })
+                    );
+
+                    broadcast_to_project_members(                                               // prévenir les membres restants
+                        projectId,
+                        make_message("evt.project.members.updated",
+                            json{
+                                {"projectId", projectId},
+                                {"members", members}
+                            })
+                    );
+
+                    broadcast_to_project_members(
+                        projectId,
+                        make_message("evt.project.list.changed",
+                            json{
+                                {"projectId", projectId}
+                            })
+                    );
 
                     continue;
                 }

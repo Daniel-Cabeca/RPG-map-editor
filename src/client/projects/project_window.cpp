@@ -461,22 +461,21 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
             });
 
     // Même logique après suppression d'un membre du projet.
-    connect(repo.get(), &ProjectRepository::memberRemoved, this,
-            [this](bool success) {
-                if (!success) {
-                    QMessageBox::warning(this, "Permissions", "La suppression du membre a échoué.");
-                    return;
-                }
+    connect(repo.get(), &ProjectRepository::memberRemoved, this,[this](bool success) {
+        if (!success) {
+            QMessageBox::warning(this, "Permissions", "La suppression du membre a échoué.");
+            return;
+        }
 
-                QMessageBox::information(this, "Permissions", "Membre supprimé du projet.");
+        QMessageBox::information(this, "Permissions", "Membre supprimé du projet.");
 
-                ProjectId projectId = selectedProjectId();
-                if (projectId != -1) {
-                    repo->sendRequest_projectMemberslist(projectId);
-                }
+        ProjectId projectId = selectedProjectId();
+        if (projectId != -1) {
+            repo->sendRequest_projectMemberslist(projectId);
+        }
 
-                repo->sendRequest_projectlist();
-            });
+        repo->sendRequest_projectlist();
+    });
     
     
     // Sécurité supplémentaire : on repart d'un état sans sélection avant de

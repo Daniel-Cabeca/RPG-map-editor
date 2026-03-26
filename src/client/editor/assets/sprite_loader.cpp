@@ -1,9 +1,3 @@
-// ============================================
-// Fichier : sprite_loader.cpp
-// Description : Gère le chargement des sprites, y compris les sprites par défaut
-//               présents dans res/assets.
-// ============================================
-
 #include "sprite_loader.h"
 
 #include <QCoreApplication>
@@ -21,14 +15,21 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// ============================================================================
+// Fonctions utilitaires locales de résolution du dossier des assets
+// ============================================================================
+
 QStringList candidate_asset_dirs()
 {
     QStringList dirs;
 
 #ifdef APP_ASSETS_DIR
+    // Chemin éventuellement injecté à la compilation.
     dirs << QString::fromUtf8(APP_ASSETS_DIR);
 #endif
 
+    // Propose plusieurs chemins relatifs au binaire pour couvrir les modes
+    // d'exécution fréquents (build local, lancement depuis un IDE, etc.).
     const QString appDir = QCoreApplication::applicationDirPath();
     dirs << QDir(appDir).absoluteFilePath("../../res/assets");
     dirs << QDir(appDir).absoluteFilePath("../../../res/assets");
@@ -39,6 +40,7 @@ QStringList candidate_asset_dirs()
 
 QString resolve_assets_dir()
 {
+    // Retourne le premier dossier d'assets existant parmi les candidats.
     for (const QString& dir : candidate_asset_dirs()) {
         QFileInfo info(dir);
         if (info.exists() && info.isDir()) {
@@ -50,19 +52,29 @@ QString resolve_assets_dir()
 
 } // namespace
 
+// ============================================================================
+// Construction du chargeur de sprites
+// ============================================================================
+
 sprite_loader::sprite_loader()
 {
+    // Localise le dossier contenant les sprites par défaut.
     const QString assetsDir = resolve_assets_dir();
     if (assetsDir.isEmpty()) {
         qWarning() << "Impossible de trouver le dossier des sprites (res/assets).";
         return;
     }
 
+    // Charge automatiquement tous les sprites PNG présents dans ce dossier.
     const std::vector<std::string> paths = retrieve_from_path(assetsDir.toStdString());
     for (const std::string& path : paths) {
         load_from_path(QString::fromStdString(path));
     }
 }
+
+// ============================================================================
+// Ajout de sprites personnalisés via une boîte de dialogue
+// ============================================================================
 
 bool sprite_loader::addSprite(QWidget* parent)
 {
@@ -73,11 +85,13 @@ bool sprite_loader::addSprite(QWidget* parent)
     find_files.setOption(QFileDialog::DontUseNativeDialog, true);
     find_files.setStyleSheet(QString());
 
+    // Ouvre le sélecteur directement dans le dossier des assets s'il a été trouvé.
     const QString assetsDir = resolve_assets_dir();
     if (!assetsDir.isEmpty()) {
         find_files.setDirectory(assetsDir);
     }
 
+    // L'utilisateur a fermé la boîte de dialogue ou annulé l'opération.
     if (find_files.exec() != QDialog::Accepted) {
         return false;
     }
@@ -89,6 +103,7 @@ bool sprite_loader::addSprite(QWidget* parent)
             continue;
         }
 
+        // Vérifie que le fichier sélectionné peut réellement être lu comme image.
         QImageReader reader(file);
         reader.setAutoTransform(true);
         if (!reader.canRead()) {
@@ -98,20 +113,28 @@ bool sprite_loader::addSprite(QWidget* parent)
 
         QString loadPath = file;
         if (!assetsDir.isEmpty()) {
+            // Copie le sprite dans le dossier des assets avant chargement afin de
+            // le rendre disponible pour les prochaines ouvertures du projet.
             const QString copiedPath = copyTo(file, assetsDir);
             if (!copiedPath.isEmpty()) {
                 loadPath = copiedPath;
             }
         }
 
+        // Conserve true si au moins un sprite a été ajouté avec succès.
         addedAny = load_from_path(loadPath) || addedAny;
     }
 
     return addedAny;
 }
 
+// ============================================================================
+// Gestion de la sélection des sprites
+// ============================================================================
+
 const QImage sprite_loader::select_sprite(int new_sprite_id)
 {
+    // En mode sélection simple, remplace toute sélection existante.
     if (new_sprite_id >= 0 && new_sprite_id < sprites_loaded.size()) {
         selected_indices = { new_sprite_id };
     } else {
@@ -123,22 +146,26 @@ const QImage sprite_loader::select_sprite(int new_sprite_id)
 
 bool sprite_loader::toggle_sprite_selection(int sprite_id)
 {
+    // Ignore les identifiants hors bornes.
     if (sprite_id < 0 || sprite_id >= sprites_loaded.size()) {
         return false;
     }
 
     const int existingIndex = selected_indices.indexOf(sprite_id);
     if (existingIndex >= 0) {
+        // Le sprite était déjà sélectionné : on le retire.
         selected_indices.removeAt(existingIndex);
         return false;
     }
 
+    // Le sprite n'était pas encore sélectionné : on l'ajoute.
     selected_indices.append(sprite_id);
     return true;
 }
 
 void sprite_loader::setSelectedSprites(const QVector<int>& indices)
 {
+    // Reconstruit entièrement la sélection à partir de la liste fournie.
     selected_indices.clear();
 
     for (int index : indices) {
@@ -162,6 +189,7 @@ const QImage sprite_loader::get_selectedSprite() const
         return QImage();
     }
 
+    // Par convention, le sprite "actif" correspond au dernier sprite sélectionné.
     const int selectedIndex = getSelectedIndex();
     if (selectedIndex >= 0 && selectedIndex < sprites_loaded.size()) {
         return sprites_loaded[selectedIndex];
@@ -190,6 +218,7 @@ int sprite_loader::getSelectedIndex() const
         return -1;
     }
 
+    // Le dernier élément représente le sprite actuellement actif.
     return selected_indices.last();
 }
 
@@ -199,6 +228,7 @@ int sprite_loader::getRandomSelectedIndex() const
         return -1;
     }
 
+    // Choisit uniformément un sprite parmi tous ceux sélectionnés.
     const int randomPos = QRandomGenerator::global()->bounded(selected_indices.size());
     return selected_indices.at(randomPos);
 }
@@ -208,10 +238,15 @@ bool sprite_loader::isSelected(int sprite_id) const
     return selected_indices.contains(sprite_id);
 }
 
+// ============================================================================
+// Chargement des fichiers de sprites
+// ============================================================================
+
 std::vector<std::string> sprite_loader::retrieve_from_path(const std::string& path) const
 {
     std::vector<std::string> liste_fichiers;
 
+    // Parcourt uniquement les fichiers réguliers du dossier donné.
     if (fs::exists(path) && fs::is_directory(path)) {
         for (const auto& entry : fs::directory_iterator(path)) {
             if (!entry.is_regular_file()) {
@@ -221,12 +256,14 @@ std::vector<std::string> sprite_loader::retrieve_from_path(const std::string& pa
         }
     }
 
+    // Trie les chemins pour obtenir un ordre de chargement déterministe.
     std::sort(liste_fichiers.begin(), liste_fichiers.end());
     return liste_fichiers;
 }
 
 bool sprite_loader::load_from_path(const QString& pathQ)
 {
+    // Ce chargeur ne prend en charge que les fichiers PNG.
     if (!pathQ.endsWith(".png", Qt::CaseInsensitive)) {
         return false;
     }
@@ -260,6 +297,7 @@ QString sprite_loader::copyTo(const QString& source, const QString& destination_
     const QString sourceCanonical = sourceInfo.canonicalFilePath();
     const QString destinationCanonical = QFileInfo(destinationPath).canonicalFilePath();
     if (!sourceCanonical.isEmpty() && !destinationCanonical.isEmpty() && sourceCanonical == destinationCanonical) {
+        // Le fichier est déjà exactement celui du dossier cible.
         return destinationPath;
     }
 
@@ -268,6 +306,7 @@ QString sprite_loader::copyTo(const QString& source, const QString& destination_
         const QString suffix = sourceInfo.suffix();
         int duplicateIndex = 1;
 
+        // Génère un nom alternatif si un sprite du même nom existe déjà.
         do {
             const QString candidateName = suffix.isEmpty()
                 ? QStringLiteral("%1_%2").arg(baseName).arg(duplicateIndex)
@@ -285,6 +324,10 @@ QString sprite_loader::copyTo(const QString& source, const QString& destination_
     return destinationPath;
 }
 
+// ============================================================================
+// Gestion de l'espacement entre objets placés automatiquement
+// ============================================================================
+
 float sprite_loader::getEspacement() const
 {
     return espacement_objets;
@@ -292,8 +335,11 @@ float sprite_loader::getEspacement() const
 
 void sprite_loader::setEspacement(int pourcentage)
 {
+    // Convertit un pourcentage entier en facteur multiplicatif.
     espacement_objets = static_cast<float>(pourcentage) / 100.0f;
 
+    // Empêche un espacement trop faible, qui provoquerait des superpositions
+    // excessives entre objets.
     if (espacement_objets < 0.05f) {
         espacement_objets = 0.05f;
     }

@@ -6,8 +6,7 @@ default:
   interruptible: true
 
 variables:
-  CI_BASE_IMAGE: "$CI_REGISTRY_IMAGE/ci-base:latest"
-  CI_BASE_IMAGE_SHA: "$CI_REGISTRY_IMAGE/ci-base:$CI_COMMIT_SHA"
+  BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
   DEBIAN_FRONTEND: noninteractive
   CCACHE_DIR: "$CI_PROJECT_DIR/.ccache"
   CCACHE_BASEDIR: "$CI_PROJECT_DIR"
@@ -22,35 +21,32 @@ cache:
 
 build_ci_image:
   stage: prepare
-  image: docker:27-cli
-  services:
-    - name: docker:27-dind
-      alias: docker
-  variables:
-    DOCKER_HOST: tcp://docker:2375
-    DOCKER_TLS_CERTDIR: ""
-    DOCKER_BUILDKIT: "1"
+  image:
+    name: moby/buildkit:rootless
+    entrypoint: [""]
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
   script:
-    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
-    - docker build --pull -f Dockerfile.ci -t "$CI_BASE_IMAGE_SHA" -t "$CI_BASE_IMAGE" .
-    - docker push "$CI_BASE_IMAGE_SHA"
-    - docker push "$CI_BASE_IMAGE"
-  rules:
-    - changes:
-        - Dockerfile.ci
-        - .dockerignore
-        - .gitlab-ci.yml
-      when: on_success
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-      when: manual
-      allow_failure: true
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=. \
+        --local dockerfile=. \
+        --opt filename=Dockerfile.ci \
+        --output type=image,name=$CI_REGISTRY_IMAGE/ci-base:$CI_COMMIT_SHA,push=true
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=. \
+        --local dockerfile=. \
+        --opt filename=Dockerfile.ci \
+        --output type=image,name=$CI_REGISTRY_IMAGE/ci-base:latest,push=true
 
 ci:
   stage: ci
   image: "$CI_REGISTRY_IMAGE/ci-base:latest"
-  needs:
-    - job: build_ci_image
-      optional: true
+  needs: ["build_ci_image"]
   script:
     - mkdir -p ci-logs build
     - |

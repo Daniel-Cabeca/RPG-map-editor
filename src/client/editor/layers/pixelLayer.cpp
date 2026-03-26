@@ -7,18 +7,26 @@
 
 namespace {
 
+// ============================================================================
+// Fonctions utilitaires locales pour le tracé des coups de pinceau
+// ============================================================================
+
 QPainterPath buildStrokeShapePath(const QPointF& center, float size, StrokeShape shape)
 {
+    // Garantit une taille minimale strictement positive pour éviter
+    // les formes dégénérées lors du rendu.
     const qreal effectiveSize = std::max<qreal>(1.0, size);
     const qreal half = effectiveSize / 2.0;
 
     QPainterPath path;
     switch (shape) {
     case StrokeShape::Square:
+        // Construit un carré centré sur le point courant de l'échantillon.
         path.addRect(QRectF(center.x() - half, center.y() - half, effectiveSize, effectiveSize));
         break;
 
     case StrokeShape::Diamond: {
+        // Construit un losange centré sur le point courant.
         QPolygonF diamond;
         diamond << QPointF(center.x(), center.y() - half)
                 << QPointF(center.x() + half, center.y())
@@ -31,6 +39,7 @@ QPainterPath buildStrokeShapePath(const QPointF& center, float size, StrokeShape
 
     case StrokeShape::Round:
     default:
+        // Forme par défaut : disque centré sur le point courant.
         path.addEllipse(center, half, half);
         break;
     }
@@ -46,6 +55,8 @@ void paintStroke(QImage& image,
                  StrokeShape shape,
                  QPainter::CompositionMode compositionMode)
 {
+    // Dessine un trait continu en échantillonnant plusieurs formes
+    // intermédiaires entre le point de départ et le point d'arrivée.
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setCompositionMode(compositionMode);
@@ -58,6 +69,9 @@ void paintStroke(QImage& image,
     const qreal dx = to.x() - from.x();
     const qreal dy = to.y() - from.y();
     const qreal distance = std::hypot(dx, dy);
+
+    // Plus la brosse est large, plus l'espacement entre deux échantillons peut
+    // être grand sans créer de trous visibles dans le trait.
     const qreal step = std::max<qreal>(1.0, std::max<qreal>(1.0, size) / 4.0);
     const int samples = std::max(1, static_cast<int>(std::ceil(distance / step)));
 
@@ -70,14 +84,24 @@ void paintStroke(QImage& image,
 
 } // namespace
 
+// ============================================================================
+// Construction de la couche pixel
+// ============================================================================
+
 PixelLayer::PixelLayer()
     : Layer() {}
 
 PixelLayer::PixelLayer(int id_, const QString& name_, int w, int h)
     : Layer(id_, name_, w, h) {}
 
+// ============================================================================
+// Dessin sur la couche pixel
+// ============================================================================
+
 void PixelLayer::dessiner(const QPoint& start, const QPoint& end, const QPen& pen, StrokeShape shape)
 {
+    // Utilise le mode SourceOver pour peindre normalement par-dessus
+    // le contenu déjà présent sur l'image.
     paintStroke(image,
                 start,
                 end,
@@ -87,8 +111,14 @@ void PixelLayer::dessiner(const QPoint& start, const QPoint& end, const QPen& pe
                 QPainter::CompositionMode_SourceOver);
 }
 
+// ============================================================================
+// Suppression / effacement sur la couche pixel
+// ============================================================================
+
 void PixelLayer::supprimer(const QPoint& start, const QPoint& end, float size, StrokeShape shape)
 {
+    // Utilise le mode Clear pour rendre transparente la zone couverte
+    // par le coup de gomme.
     paintStroke(image,
                 start,
                 end,

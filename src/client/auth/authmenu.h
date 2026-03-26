@@ -38,7 +38,7 @@ private:
 
     void onConnected();
     void onTextMessageReceived(QString message);
-    void click();
+    void updateCredentialsFromUi();
     int check_condition();
     void sendSignUpRequest();
     void sendLoginRequest();

@@ -133,7 +133,7 @@ void AuthMenu::sendLoginRequest()
 int AuthMenu::check_condition()
 {   
     // Met à jour les attributs pseudo/password à partir des champs de l'interface
-    click();
+    updateCredentialsFromUi();
 
     // Vérifie la longueur du pseudonyme
     if (pseudo.toStdString().length() < 3 || pseudo.toStdString().length() > 15) {
@@ -163,8 +163,8 @@ int AuthMenu::check_condition()
     return 0;
 }
 
-// Récupère les valeurs actuelles depuis l'interface
-void AuthMenu::click()
+// Copie les valeurs de l’UI dans les attributs pseudo et password
+void AuthMenu::updateCredentialsFromUi()
 {
     // Le pseudo est normalisé en minuscules pour rendre la connexion
     // insensible à la casse côté client
@@ -217,19 +217,19 @@ void AuthMenu::onTextMessageReceived(QString message)
 
     std::cout << "Message du serveur : " << message.toStdString() << std::endl;
 
-    // ============================================================================
+    // ------------------------------------------------------------------------
     // Cas 1 : inscription réussie
     // On enchaîne automatiquement avec une tentative de connexion
-    // ============================================================================
+    // ------------------------------------------------------------------------
 
     if (type == "res.auth.signup_ok") {
         sendLoginRequest();
     }
 
-    // ============================================================================
+    // ------------------------------------------------------------------------
     // Cas 2 : connexion réussie
     // On ouvre la fenêtre de gestion des projets et on masque celle-ci
-    // ============================================================================
+    // ------------------------------------------------------------------------
 
     else if (type == "res.auth.login_ok") {
         ui->label_condition->setStyleSheet("color: green;");
@@ -252,10 +252,10 @@ void AuthMenu::onTextMessageReceived(QString message)
         menu->show();
     }
 
-    // ============================================================================
+    // ------------------------------------------------------------------------
     // Cas 3 : erreur d'authentification
     // On affiche le message d'erreur renvoyé par le serveur
-    // ============================================================================
+    // ------------------------------------------------------------------------
 
     else if (type == "err.auth") {
         QString errorMsg = payload["message"].toString();

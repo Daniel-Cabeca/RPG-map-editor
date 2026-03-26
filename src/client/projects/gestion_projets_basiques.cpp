@@ -7,176 +7,194 @@
 #include <QtGlobal>
 #include <QJsonParseError>
 
-////////////////////////////////////////////////////////////////////////////////////////////
-//*** Gestion des requetes ***//////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////////////////
+// ============================================================================
+// Envoi générique des requêtes au serveur
+// ============================================================================
 
-/* Envoie une requete au serveur */
 void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payload) {
+    // Vérifie que le pointeur vers le WebSocket a bien été initialisé
     if (!m_webSocket) {
-    emit networkError("WebSocket null");
-    return;
-}
+        emit networkError("WebSocket null");
+        return;
+    }
+
+    // Construit l'enveloppe JSON commune à toutes les requêtes client -> serveur
     QJsonObject root;
     root["type"] = type;
     root["payload"] = payload;
-    root["requestId"] = 1;                                                              // requestId n'est pas tres utile actuellement
+    root["requestId"] = 1; // requestId n'est pas encore vraiment exploité côté client
 
+    // Sérialise la requête puis l'envoie sous forme de texte via le WebSocket
     QJsonDocument doc(root);
     m_webSocket->sendTextMessage(doc.toJson(QJsonDocument::Compact));
 }
 
-/* Envoie requete de creation d'un projet au serveur */
+// ============================================================================
+// Requêtes de gestion des projets
+// ============================================================================
+
 void ProjectRepository::sendRequest_create(std::string name, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels) {
-    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
-    emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
-    return;
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
     }
 
+    // Validation minimale des dimensions et de l'échelle avant envoi
     if (mapWidthPx <= 0 || mapHeightPx <= 0 || scaleMeters <= 0 || scalePixels <= 0) {
         emit networkError("Impossible de créer le projet : dimensions ou échelle invalides.");
         return;
     }
 
-    QJsonObject payload;                                                               //donnees de la requete
+    // Construit les données décrivant le nouveau projet
+    QJsonObject payload;
     payload["name"] = QString::fromStdString(name);
     payload["userId"] = userId;
     payload["mapWidthPx"] = mapWidthPx;
     payload["mapHeightPx"] = mapHeightPx;
     payload["scaleMeters"] = scaleMeters;
     payload["scalePixels"] = scalePixels;
+
+    // Cette valeur redondante permet d'avoir directement l'échelle sous forme de ratio
     payload["metersPerPixel"] = static_cast<double>(scaleMeters) / static_cast<double>(scalePixels);
-    sendRequest("req.project.create",payload);                                      
+
+    sendRequest("req.project.create", payload);
 }
 
-/* Envoie requete de d'ouverture d'un projet au serveur */
 void ProjectRepository::sendRequest_join(const ProjectId projectId) {
+    // Refuse l'envoi si le client n'est pas connecté au serveur
     if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
-    emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
-    return;
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
     }
 
+    // Demande l'ouverture d'un projet existant
     QJsonObject payload;
     payload["projectId"] = projectId;
     sendRequest("req.project.join", payload);
 }
 
-/* Envoie requete de suppression d'un projet au serveur */
 void ProjectRepository::sendRequest_delete(const ProjectId projectId) {
-    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
-    emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
-    return;
-    }
-
-    QJsonObject payload;
-    payload["projectId"] = projectId;
-    sendRequest("req.project.delete", payload);                                      
-}
-
-/* Envoie requete de liste des projets au serveur */
-void ProjectRepository::sendRequest_projectlist() {
-    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
-    emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
-    return;
-    }
-
-    sendRequest("req.project.list",QJsonObject{});                                  //payload vide                                  
-}
-
-// Envoie la requete de modification de nom d'un projet
-void ProjectRepository::sendRequest_rename(const ProjectId projectId, const std::string& new_name){
+    // Refuse l'envoi si le client n'est pas connecté au serveur
     if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
         emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
-    return;
+        return;
     }
+
+    // Demande la suppression d'un projet existant
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    sendRequest("req.project.delete", payload);
+}
+
+void ProjectRepository::sendRequest_projectlist() {
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+
+    // La liste des projets ne nécessite pas d'information supplémentaire
+    sendRequest("req.project.list", QJsonObject{});
+}
+
+void ProjectRepository::sendRequest_rename(const ProjectId projectId, const std::string& new_name){
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+
+    // Demande le renommage d'un projet
     QJsonObject payload;
     payload["name"] = QString::fromStdString(new_name);
     payload["projectId"] = projectId;
-    sendRequest("req.project.rename",payload);
+    sendRequest("req.project.rename", payload);
 }
 
+// ============================================================================
+// Requêtes liées aux permissions et au partage
+// ============================================================================
 
-
-/////////////////////////////
-/* requetes de Permissions */
-/////////////////////////////
-
-/* Envoie requete de liste des membres d'un projet au serveur */
 void ProjectRepository::sendRequest_projectMemberslist(ProjectId projectId){
-    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
         emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
         return;
     }
 
+    // Demande la liste des membres associés à un projet
     QJsonObject payload;
     payload["projectId"] = projectId;
-    sendRequest("req.project.members.list",payload);
+    sendRequest("req.project.members.list", payload);
 }
 
-/* Envoie requete de changement de rôle d'un membre d'un projet au serveur */
 void ProjectRepository::sendRequest_updateMemberRole(ProjectId projectId, UserId targetUserId, ProjectRole newRole){
-    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
         emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
         return;
     }
 
+    // Demande la mise à jour du rôle d'un membre dans un projet donné
     QJsonObject payload;
     payload["projectId"] = projectId;
     payload["targetUserId"] = targetUserId;
     payload["newRole"] = roleToString(newRole);
-    sendRequest("req.project.members.updateRole",payload);
+    sendRequest("req.project.members.updateRole", payload);
 }
 
-/* Envoie requete de suppression d'un membre d'un projet au serveur */
 void ProjectRepository::sendRequest_removeMember(ProjectId projectId, UserId targetUserId){
-    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
         emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
         return;
     }
 
+    // Demande le retrait d'un membre du projet
     QJsonObject payload;
     payload["projectId"] = projectId;
     payload["targetUserId"] = targetUserId;
-    sendRequest("req.project.members.remove",payload);
+    sendRequest("req.project.members.remove", payload);
 }
 
-
 void ProjectRepository::sendRequest_shareCode(UserId userId, ProjectId projectId, ProjectRole role){
-    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
         emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
         return;
     }
+
+    // Demande la génération d'un code de partage avec le rôle associé
     QJsonObject payload;
     payload["userId"] = userId;
     payload["projectId"] = projectId;
     payload["role"] = roleToString(role);
-    sendRequest("req.project.share",payload);
+    sendRequest("req.project.share", payload);
 }
 
 void ProjectRepository::sendRequest_joinMembers(UserId userId, QString code){
-    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {                       //gestion d'erreur si serveur non connecte
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
         emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
         return;
     }
+
+    // Utilise un code de partage pour rejoindre un projet
     QJsonObject payload;
     payload["userId"] = userId;
     payload["code"] = code;
-    sendRequest("req.member.join",payload);
+    sendRequest("req.member.join", payload);
 }
 
+// ============================================================================
+// Réception et traitement des réponses du serveur
+// ============================================================================
 
-
-
-
-
-
-
-
-/* Recois la reponse du serveur */
 void ProjectRepository::onTextMessageReceived(QString message) {
-
+    // Tente de parser le texte reçu comme un document JSON
     QJsonParseError parseErr;
-    QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8(), &parseErr);                    //convertir en json    
+    QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8(), &parseErr);
 
     if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
         emit networkError("Message reçu invalide (JSON) : " + parseErr.errorString());
@@ -187,46 +205,51 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     QString type = root["type"].toString();
     QJsonObject payload = root["payload"].toObject();
 
-
-    // ERREUR GENERIQUE PROJET
-    if (type == "err.project") {                                                                                            
+    // ------------------------------------------------------------------------
+    // Cas 1 : erreur générique sur une opération de projet
+    // ------------------------------------------------------------------------
+    if (type == "err.project") {
         const QString msg = payload.value("message").toString(root.value("message").toString("Erreur projet"));
         emit networkError(msg);
         return;
     }
 
-
-    // CREATE OK
+    // ------------------------------------------------------------------------
+    // Cas 2 : création de projet réussie
+    // ------------------------------------------------------------------------
     if (type == "res.project.create_ok") {
-
         int projectId = payload.value("projectId").toInt(-1);
-        if (projectId < 0) { emit networkError("create_ok sans projectId"); return; }
-        payload.value("projectId").toInt();
-        
-        //ProjectRole role = roleFromString(payload.value("role").toString());
+        if (projectId < 0) {
+            emit networkError("create_ok sans projectId");
+            return;
+        }
 
-        emit projectCreated(projectId);                                                 // signal 
+        // Le signal informe la couche UI qu'un nouveau projet a été créé
+        emit projectCreated(projectId);
         return;
     }
 
-
-    // LIST OK
+    // ------------------------------------------------------------------------
+    // Cas 3 : réception de la liste des projets
+    // ------------------------------------------------------------------------
     if (type == "res.project.list_ok") {
         if (!payload.contains("projectList") || !payload.value("projectList").isArray()) {
             emit networkError("Réponse list_ok invalide : projectList absent");
             return;
         }
 
-        const QJsonArray arr = payload.value("projectList").toArray();              //on recupere le tableau arr 
+        const QJsonArray arr = payload.value("projectList").toArray();
 
-        
-        projects.clear();                                                           // on reconstruit projects depuis la réponse
+        // On remplace entièrement l'état local par la réponse du serveur
+        projects.clear();
 
         std::vector<ProjectMetaData> res;
         res.reserve(arr.size());
 
         for (const auto& data : arr) {
-            if (!data.isObject()) continue;
+            if (!data.isObject()) {
+                continue;
+            }
             QJsonObject obj = data.toObject();
 
             ProjectMetaData meta;
@@ -237,80 +260,97 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             meta.mapHeightPx = obj.value("mapHeightPx").toInt(1500);
             meta.scaleMeters = obj.value("scaleMeters").toInt(1);
             meta.scalePixels = obj.value("scalePixels").toInt(1);
+
+            // Si le serveur n'envoie pas le ratio, on le reconstruit localement
             meta.metersPerPixel = obj.value("metersPerPixel").toDouble(
                 static_cast<double>(meta.scaleMeters) / static_cast<double>(qMax(1, meta.scalePixels))
             );
 
-
+            // Stockage dans la table d'accès rapide et dans le vecteur envoyé à l'UI
             projects.emplace(meta.id, meta);
-
             res.push_back(meta);
         }
-        
-        emit projectListReceived(res);;                                                           // signal 
+
+        emit projectListReceived(res);
         return;
     }
 
-
-    // DELETE OK
+    // ------------------------------------------------------------------------
+    // Cas 4 : suppression de projet confirmée
+    // ------------------------------------------------------------------------
     if (type == "res.project.deleted") {
         bool success = payload.value("success_state").toBool(false);
         qDebug() << "Parsed delete success =" << success;
-        emit projectDeleted(success);                                                           // signal 
+        emit projectDeleted(success);
         return;
     }
 
-
-    // JOIN OK
+    // ------------------------------------------------------------------------
+    // Cas 5 : ouverture de projet confirmée
+    // ------------------------------------------------------------------------
     if (type == "res.project.joined") {
-        ProjectId id = payload.value("projectId").toInt();                                      // serv envoie id
+        // Le serveur renvoie les informations nécessaires pour ouvrir l'éditeur
+        ProjectId id = payload.value("projectId").toInt();
         const int mapWidthPx = payload.value("mapWidthPx").toInt(1500);
         const int mapHeightPx = payload.value("mapHeightPx").toInt(1500);
         const int scaleMeters = payload.value("scaleMeters").toInt(1);
         const int scalePixels = payload.value("scalePixels").toInt(1);
-        emit projectOpened(id, mapWidthPx, mapHeightPx, scaleMeters, scalePixels);               // signal 
+        emit projectOpened(id, mapWidthPx, mapHeightPx, scaleMeters, scalePixels);
         return;
     }
 
-
-    // RENAME OK
+    // ------------------------------------------------------------------------
+    // Cas 6 : renommage confirmé
+    // ------------------------------------------------------------------------
     if (type == "res.project.renamed"){
         bool success = payload.value("success_state").toBool(false);
         emit projectRenamed(success);
+        return;
     }
 
-    // SHARE OK
+    // ------------------------------------------------------------------------
+    // Cas 7 : génération d'un code de partage réussie
+    // ------------------------------------------------------------------------
     if (type == "res.project.shared"){
         QString code = payload.value("code").toString();
         emit shareCodeGenerated(code);
         return;
     }
 
-    // JOINED MEMBER OK
+    // ------------------------------------------------------------------------
+    // Cas 8 : un utilisateur a rejoint un projet via un code
+    // ------------------------------------------------------------------------
     if (type == "member.joined"){
+        // On recharge la liste des projets pour refléter immédiatement le changement
         sendRequest_projectlist();
         return;
     }
 
-/* /////////// Permissions /////////// */
+    // ========================================================================
+    // Réponses liées aux permissions des membres
+    // ========================================================================
 
-    // MEMBERS LIST OK
+    // ------------------------------------------------------------------------
+    // Cas 9 : liste des membres d'un projet reçue
+    // ------------------------------------------------------------------------
     if(type == "res.project.members.list_ok"){
         if (!payload.contains("membersList") || !payload.value("membersList").isArray()) {
             emit networkError("Réponse members_list_ok invalide : members list absent");
             return;
         }
 
-        const QJsonArray arr = payload.value("membersList").toArray();              //on recupere le tableau arr 
+        const QJsonArray arr = payload.value("membersList").toArray();
 
-        
-        members.clear();                                                           // on reconstruit projects depuis la réponse
+        // On remplace entièrement l'état local par la réponse du serveur
+        members.clear();
 
         std::vector<ProjectMember> res;
         res.reserve(arr.size());
 
         for (const auto& data : arr) {
-            if (!data.isObject()) continue;
+            if (!data.isObject()) {
+                continue;
+            }
             QJsonObject obj = data.toObject();
 
             ProjectMember member;
@@ -318,14 +358,18 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             member.username = obj.value("username").toString();
             member.role = roleFromString(obj.value("role").toString());
 
+            // Double stockage : accès rapide local + transmission à l'interface
             members.emplace(member.userId, member);
             res.push_back(member);
         }
-        
-        emit membersListReceived(res);                                                           // signal 
+
+        emit membersListReceived(res);
         return;
     }
 
+    // ------------------------------------------------------------------------
+    // Cas 10 : changement de rôle d'un membre confirmé
+    // ------------------------------------------------------------------------
     if(type == "res.project.members.updateRole_ok"){
         bool success = payload.value("success_state").toBool(false);
         qDebug() << "Parsed update role member success =" << success;
@@ -333,11 +377,13 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         return;
     }
 
-    if(type =="res.project.members.remove_ok"){
+    // ------------------------------------------------------------------------
+    // Cas 11 : suppression d'un membre confirmée
+    // ------------------------------------------------------------------------
+    if(type == "res.project.members.remove_ok"){
         bool success = payload.value("success_state").toBool(false);
         qDebug() << "Parsed remove role member success =" << success;
         emit memberRemoved(success);
         return;
     }
 }
-

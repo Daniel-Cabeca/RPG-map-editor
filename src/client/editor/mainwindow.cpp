@@ -29,6 +29,10 @@
 #include <QVector2D>
 #include <numeric>
 
+// ============================================================================
+// Fonctions utilitaires locales au fichier
+// ============================================================================
+
 namespace {
 constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
 constexpr double SHAPE_PI = 3.14159265358979323846;
@@ -104,8 +108,16 @@ void appendLinePoints(QVector<QPoint>& points, QPoint start, QPoint end)
 }
 }
 
+// ============================================================================
+// Configuration globale de l'éditeur
+// ============================================================================
+
 int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
 float BRUSH_SIZE_INCREMENT = 10; // incrément interne en pixels équivalents
+
+// ============================================================================
+// Construction de la fenêtre principale et initialisation de l'éditeur
+// ============================================================================
 
 MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
     : QMainWindow(parent)
@@ -117,14 +129,20 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     , m_scalePixels(qMax(1, scalePixels))
     , m_metersPerPixel(static_cast<double>(qMax(1, scaleMeters)) / static_cast<double>(qMax(1, scalePixels)))
 {
+    // Initialise les widgets générés par Qt Designer et branche le chargeur
+    // de sprites par défaut utilisé par le gestionnaire de couches.
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
 
+    // Prépare les boutons de modes puis positionne la barre d'outils supérieure.
     setupModeButtons();
     setupOffsetButtons();
     updateTopToolbarLayout();
 
-    // ==== MENU SELECTION DE SPRITES ====
+    // ------------------------------------------------------------------------
+    // Sélecteur de sprites dockable : ouverture, synchronisation de la sélection
+    // et insertion rapide d'un sprite sur double-clic.
+    // ------------------------------------------------------------------------
     m_spriteSelector = new sprite_window(this); //pour le sélecteur de sprites
     addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
     m_spriteSelector->hide();
@@ -169,6 +187,8 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     });
     setAcceptDrops(true); // Allow the window to receive drops
 
+    // Les widgets d'interface gardent un curseur standard afin de réserver
+    // les curseurs spéciaux à la zone de dessin.
     const QList<QWidget*> widgetsUI = {
         ui->layerPanel,
         ui->layerList,
@@ -196,6 +216,7 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
         if (w) w->setCursor(Qt::ArrowCursor);
     }
 
+    // Raccourcis de navigation clavier dans la carte (flèches + ZQSD).
     auto addMoveShortcut = [&](int key, const QPointF& d){
         auto* act = new QAction(this);
         act->setShortcut(QKeySequence(key));
@@ -216,6 +237,7 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     addMoveShortcut(Qt::Key_Q,     QPointF(-1, 0));
     addMoveShortcut(Qt::Key_D,     QPointF(+1, 0));
 
+    // Action rapide pour revenir à la fenêtre des projets.
     auto* backAction = new QAction(QStringLiteral("\u2190 Projets"), this);
     ui->menubar->addAction(backAction);
     connect(backAction, &QAction::triggered, this, &QWidget::close);
@@ -229,6 +251,7 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
 
     update_curseur();
 
+    // La minimap reflète l'état courant des couches et de la caméra.
     m_minimap = new Minimap(&layer_manager, this, ui->minimapContainer);
     QVBoxLayout* minimapLayout = new QVBoxLayout(ui->minimapContainer);
     minimapLayout->setContentsMargins(0, 0, 0, 0);
@@ -265,6 +288,7 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     connect(ui->layerList, &QListWidget::itemClicked, this, &MainWindow::onLayerClicked);
     connect(ui->layerList, &QListWidget::itemChanged, this, &MainWindow::onLayerVisibilityChanged);
 
+    // Timer utilisé pour envoyer les traits pixel par paquets pendant le dessin.
     m_timerReseau = new QTimer(this);
     m_timerReseau->setInterval(REFRESH_RATE);
     connect(m_timerReseau, &QTimer::timeout, this, &MainWindow::envoyerTraitEnCours);
@@ -283,6 +307,10 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     updateScaleIndicator();
     updateToolSizeLabel(ui->sliderTaille->value());
 }
+
+// ============================================================================
+// Conversion pixels/mètres et indicateurs d'échelle
+// ============================================================================
 
 QString MainWindow::formatDistanceMeters(double meters) const
 {
@@ -363,6 +391,10 @@ void MainWindow::updateScaleIndicator()
             .arg(formatDistanceMeters(mapHeightMeters))
     );
 }
+
+// ============================================================================
+// Mise en page dynamique de l'interface
+// ============================================================================
 
 void MainWindow::updateLeftPanelLayout()
 {
@@ -489,6 +521,10 @@ void MainWindow::updateBrushOpacityControls()
     ui->sliderOpacite->blockSignals(wasBlocked);
     ui->opacityLabel->setText(QString::number(opacityPercent) + " %");
 }
+
+// ============================================================================
+// Configuration des boutons de modes et de la barre d'outils
+// ============================================================================
 
 void MainWindow::setupModeButtons()
 {
@@ -638,6 +674,10 @@ void MainWindow::setInteractionMode(InteractionMode mode)
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
+// ============================================================================
+// Curseur, suivi souris et destruction
+// ============================================================================
+
 void MainWindow::enableMouseTrackingRecursively(QWidget* widget) {
     if (!widget) return;
     widget->setMouseTracking(true);
@@ -703,6 +743,10 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
+// ============================================================================
+// Sélecteur de sprites et helpers de conversion écran/carte
+// ============================================================================
+
 void MainWindow::reloadSpriteWindow()
 {
     if (!m_spriteSelector) {
@@ -759,6 +803,10 @@ QPoint MainWindow::defaultSpriteDropWorldPos() const
     const QPoint viewportCenter((width() - m_offsetX) / 2, (height() - m_offsetY) / 2);
     return clampWorldToMap(screenToWorld(viewportCenter));
 }
+
+// ============================================================================
+// Helpers sur les couches objet et la couche active
+// ============================================================================
 
 ObjectLayer* MainWindow::selectedObjectLayer()
 {
@@ -835,6 +883,10 @@ PixelLayer* MainWindow::ensureActivePixelLayer()
     sendMsgLayerCreationSuppr("create", pixelLayer->getId(), pixelLayer->getName(), LayerType::Pixel);
     return pixelLayer;
 }
+
+// ============================================================================
+// Géométrie de sélection et dessin de formes
+// ============================================================================
 
 QRect MainWindow::selectionRectFromPoints(const QPoint& a, const QPoint& b) const
 {
@@ -953,6 +1005,10 @@ bool MainWindow::isShapeDrawingActive() const
         && m_selectedSpritePlacementIndex < 0
         && dynamic_cast<PixelLayer*>(layer_manager.getActiveLayer()) != nullptr;
 }
+
+// ============================================================================
+// Sélection, déplacement et suppression d'objets
+// ============================================================================
 
 void MainWindow::refreshSelectionBoundsFromObjects()
 {
@@ -1170,6 +1226,10 @@ void MainWindow::finishSelectedObjectsMove()
     refreshSelectionBoundsFromObjects();
     update();
 }
+
+// ============================================================================
+// Placement de sprites et synchronisation des objets via le réseau
+// ============================================================================
 
 bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
 {
@@ -1469,6 +1529,10 @@ bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage
     return true;
 }
 
+// ============================================================================
+// Copier/coller et outils d'édition sur les couches objet
+// ============================================================================
+
 void MainWindow::copySelectedObjects()
 {
     m_copiedObjects.clear();
@@ -1727,6 +1791,10 @@ void MainWindow::finishObjectEraserStroke()
     m_isObjectEraserStroke = false;
 }
 
+// ============================================================================
+// Événements souris et rendu de la zone de travail
+// ============================================================================
+
 bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
 {
     if (m_interactionMode != InteractionMode::Brush) {
@@ -1755,6 +1823,8 @@ QRect MainWindow::calculateBoundingRect(const QVector<QPoint>& points) {
 }
 
 void MainWindow::mousePressEvent(QMouseEvent *event) {
+    // L'ordre des tests donne la priorité aux modes spécialisés
+    // (décalage, sélection d'objets, gomme objet, formes...) avant le trait pixel classique.
     if (event->button() != Qt::LeftButton) {
         return;
     }
@@ -2017,6 +2087,8 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 void MainWindow::paintEvent(QPaintEvent *event) {
     QPainter painter(this);
 
+    // Ordre de rendu : fond général, viewport, damier, couches visibles,
+    // overlays de sélection/forme, puis contour de la carte.
     painter.fillRect(rect(), QColor("#2b2d31"));
 
     const QRect viewport(m_offsetX, m_offsetY, width() - m_offsetX, height() - m_offsetY);
@@ -2083,6 +2155,10 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 
     painter.restore();
 }
+
+// ============================================================================
+// Choix des outils et mise à jour de l'interface associée
+// ============================================================================
 
 void MainWindow::choix_brosse() {
     m_selectedSpritePlacementIndex = -1;
@@ -2181,8 +2257,14 @@ void MainWindow::changer_opacite(int valeur) {
 }
 
 // ===== LAYERS UI =====
+// ============================================================================
+// Panneau des couches et interactions associées
+// ============================================================================
+
 void MainWindow::updateLayerDisplay()
 {
+    // La liste est reconstruite entièrement pour refléter l'état courant
+    // des couches (ordre, visibilité, couche active et verrouillage).
     ui->layerList->blockSignals(true);
     ui->layerList->clear();
 
@@ -2496,6 +2578,10 @@ void MainWindow::onLayerOffsetReset()
 }
 
 // ===== RESEAU — ENVOI =====
+// ============================================================================
+// Synchronisation réseau des traits pixel
+// ============================================================================
+
 void MainWindow::sendPoints(const QVector<QPoint>& points) {
     if (!m_ws || !m_ws->isValid()) return;
 
@@ -2611,9 +2697,10 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
     update();
 }
 
-// ================================================================
-// RESEAU — MESSAGES ENTRANTS
-// ================================================================
+// ============================================================================
+// Réception et dispatch des messages réseau
+// ============================================================================
+
 void MainWindow::onTextMessageReceived(const QString &message) {
     QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
     if (!doc.isObject()) return;
@@ -2650,6 +2737,8 @@ void MainWindow::onTextMessageReceived(const QString &message) {
     else if (type == "object.selection.delete" || type == "evt.object.selection.deleted") {
         receiveObjectDelete(payload);
     }
+    // Les messages liés aux couches sont délégués à un handler dédié afin
+    // de centraliser la logique create/delete/priority/offset/lock.
     else if (type.startsWith("layer.") || type.startsWith("evt.layer.")) {
         receivedMsgLayer(type, payload);
     }
@@ -2731,9 +2820,10 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
     }
 }
 
-//====================================================
-// ENVOI AU SERVEUR : Création ou suppression d'un layer
-//====================================================
+// ============================================================================
+// Envoi des actions - création ou suppression - liées aux couches vers le serveur
+// ============================================================================
+
 void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName, LayerType layerType)
 {
     if (!m_ws || !m_ws->isValid()) {
@@ -2845,9 +2935,10 @@ void MainWindow::sendMsgLayerUnlock(int layerId)
     m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact)));
 }
 
-// ====================================================
-// Lock layer
-// ====================================================
+// ============================================================================
+// Verrouillage des couches et contrôle d'édition
+// ============================================================================
+
 bool MainWindow::isLayerEditableByMe(Layer* layer) const
 {
     if (!layer || !layer->isLocked()) return true;
@@ -2859,12 +2950,16 @@ void MainWindow::showLayerLockedWarning(const QString& lockedByUsername)
 {
     if (ui->statusbar) {
         ui->statusbar->showMessage(
-            QStringLiteral("⚠️ Couche verrouillée par %1").arg(lockedByUsername), 3000);
+            QStringLiteral("Couche verrouillée par %1").arg(lockedByUsername), 3000);
     }
 }
 
 
 // ===== UTILITAIRES =====
+// ============================================================================
+// Caméra, zoom, clavier et branchement WebSocket
+// ============================================================================
+
 QPoint MainWindow::screenToWorld(const QPoint& p) const {
     return (m_camera + p / m_zoom).toPoint();
 }
@@ -2878,6 +2973,8 @@ void MainWindow::refreshMinimap() {
 void MainWindow::envoyerTraitEnCours() {
     if (m_pointsTraitCourant.size() < 2) return;
 
+    // On envoie un segment intermédiaire puis on conserve uniquement le dernier
+    // point pour que le paquet suivant reste continu visuellement.
     sendPoints(m_pointsTraitCourant);
     m_hasSentChunkDuringCurrentStroke = true;
 
@@ -2931,6 +3028,7 @@ void MainWindow::centerOn(const QPointF& worldPos) {
 }
 
 void MainWindow::setWs(QWebSocket *ws) {
+    // Rebranche proprement le slot de réception lorsqu'on change de WebSocket.
     if (m_ws == ws) return;
     if (m_ws) m_ws->disconnect(this);
     m_ws = ws;
@@ -2982,6 +3080,10 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
     m_camera += delta;
     update();
 }
+
+// ============================================================================
+// Gestion du curseur, redimensionnement et drag & drop
+// ============================================================================
 
 bool MainWindow::isInMapViewport(const QPoint& pos) const {
     QRect viewport(m_offsetX, m_offsetY, width() - m_offsetX, height() - m_offsetY);
@@ -3092,6 +3194,8 @@ void MainWindow::dragMoveEvent(QDragMoveEvent *event)
 
 void MainWindow::dropEvent(QDropEvent *event)
 {
+    // Le drag & drop transporte uniquement l'index du sprite sélectionné ;
+    // l'image réelle est récupérée depuis le SpriteLoader côté client.
     if (!event->mimeData()->hasFormat(SPRITE_MIME_TYPE)) {
         event->ignore();
         return;
@@ -3128,6 +3232,9 @@ void MainWindow::dropEvent(QDropEvent *event)
 
 void MainWindow::toggle_sprite_window() {
     if (!m_spriteSelector) return; // Safety check
+
+    // Le dock peut avoir été flotté/déplacé : on le rattache à droite avant
+    // de le réafficher pour conserver un comportement cohérent.
 
     if (m_spriteSelector->isVisible()) {
         m_spriteSelector->hide();

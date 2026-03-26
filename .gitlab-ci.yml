@@ -1,13 +1,12 @@
+image: registry.gitlab.ulb.be/infof209/2025-26/group-2/ci-base:latest
+
 stages:
-  - prepare
   - ci
 
 default:
   interruptible: true
 
 variables:
-  BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-  DEBIAN_FRONTEND: noninteractive
   CCACHE_DIR: "$CI_PROJECT_DIR/.ccache"
   CCACHE_BASEDIR: "$CI_PROJECT_DIR"
   CCACHE_COMPILERCHECK: content
@@ -19,39 +18,12 @@ cache:
     - .ccache/
   policy: pull-push
 
-build_ci_image:
-  stage: prepare
-  image:
-    name: moby/buildkit:rootless
-    entrypoint: [""]
-  before_script:
-    - mkdir -p ~/.docker
-    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
-  script:
-    - |
-      buildctl-daemonless.sh build \
-        --frontend dockerfile.v0 \
-        --local context=. \
-        --local dockerfile=. \
-        --opt filename=Dockerfile.ci \
-        --output type=image,name=$CI_REGISTRY_IMAGE/ci-base:$CI_COMMIT_SHA,push=true
-    - |
-      buildctl-daemonless.sh build \
-        --frontend dockerfile.v0 \
-        --local context=. \
-        --local dockerfile=. \
-        --opt filename=Dockerfile.ci \
-        --output type=image,name=$CI_REGISTRY_IMAGE/ci-base:latest,push=true
-
 ci:
   stage: ci
-  image: "$CI_REGISTRY_IMAGE/ci-base:latest"
-  needs: ["build_ci_image"]
   script:
     - mkdir -p ci-logs build
     - |
       set -euo pipefail
-
       LOG_DIR="$CI_PROJECT_DIR/ci-logs"
 
       run_quiet() {
@@ -105,7 +77,6 @@ ci:
       trap cleanup EXIT
 
       sleep 1
-
       run_quiet integration_test timeout 45s ./ws_protocol_tests
       popd >/dev/null
 

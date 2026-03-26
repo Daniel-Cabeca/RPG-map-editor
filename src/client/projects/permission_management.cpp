@@ -1,111 +1,121 @@
-/*
-centralise les règles d’autorisation applicables aux rôles owner/editor/viewer pour les opérations liées aux projets, au partage, à la gestion des membres et à l’édition
-
-Permission est une petite classe utilitaire qui formalise les règles du projet :
-les actions autorisées selon le rôle
-les contraintes spéciales sur certains changements de rôle
-les règles de cohérence comme “un seul owner” ou “un viewer ne peut partager qu’en viewer”
-
-
-
-
-A faire:
--un seul owner par projet
-
--mettre quelqu’un en owner = transfert de propriété
-
--l’ancien owner devient editor
-
--le owner ne peut pas être supprimé sans transfert préalable
-
-
-
-
-*/
-
 #include "permission_management.hpp"
 
+// ============================================================================
+// Rôle de cette classe utilitaire
+// ============================================================================
+//
+// Cette classe centralise les règles d'autorisation applicables aux rôles
+// Owner / Editor / Viewer pour les différentes actions disponibles dans le
+// projet (page de gestion du projet et page éditeur).
+//
+// Chaque fonction prend le rôle courant de l'utilisateur et retourne true si
+// l'action est autorisée, false sinon.
+//
+// Remarque : plusieurs règles métier plus avancées sont encore à implémenter
+// ailleurs dans le projet, par exemple :
+// - garantir qu'il n'existe qu'un seul owner par projet,
+// - gérer explicitement le transfert de propriété,
+// - empêcher la suppression du owner sans transfert préalable.
 
-/////////////////////////
-/* Actions Page projet */
-/////////////////////////
+// ============================================================================
+// Permissions de la page projet
+// ============================================================================
+
 bool Permissions::canRename(ProjectRole role) {
     switch (role) {
+        // Le propriétaire et l'éditeur peuvent renommer le projet
         case ProjectRole::Owner:
         case ProjectRole::Editor:
             return true;
 
+        // Le viewer n'a qu'un accès en lecture
         case ProjectRole::Viewer:
             return false;
     }
+
+    // Sécurité supplémentaire si une nouvelle valeur de rôle apparaît
     return false;
 }
 
 bool Permissions::canDelete(ProjectRole role) {
     switch (role) {
+        // Seul le propriétaire peut supprimer le projet
         case ProjectRole::Owner:
             return true;
+
         case ProjectRole::Editor:
         case ProjectRole::Viewer:
             return false;
     }
+
     return false;
 }
 
 bool Permissions::canShare(ProjectRole role) {
     switch (role) {
+        // Tous les rôles peuvent initier un partage dans l'état actuel des règles
         case ProjectRole::Owner:
         case ProjectRole::Editor:
         case ProjectRole::Viewer:
             return true;
     }
+
     return false;
 }
 
 bool Permissions::canExport(ProjectRole role) {
     switch (role) {
+        // Tous les rôles peuvent exporter le projet
         case ProjectRole::Owner:
         case ProjectRole::Editor:
         case ProjectRole::Viewer:
             return true;
     }
+
     return false;
 }
 
 bool Permissions::canDuplicate(ProjectRole role) {
     switch (role) {
+        // Tous les rôles peuvent dupliquer le projet
         case ProjectRole::Owner:
         case ProjectRole::Editor:
         case ProjectRole::Viewer:
             return true;
     }
+
     return false;
 }
 
 bool Permissions::canManagePermissions(ProjectRole role) {
     switch (role) {
+        // Seul le propriétaire peut modifier les permissions des membres
         case ProjectRole::Owner:
             return true;
+
         case ProjectRole::Editor:
         case ProjectRole::Viewer:
             return false;
     }
+
     return false;
 }
 
-
-
-//////////////////////////
-/* Actions Page editeur */
-//////////////////////////
+// ============================================================================
+// Permissions de la page éditeur
+// ============================================================================
 
 bool Permissions::canEditProject(ProjectRole role) {
     switch (role) {
+        // Le propriétaire et l'éditeur peuvent modifier le contenu du projet
         case ProjectRole::Owner:
         case ProjectRole::Editor:
             return true;
+
+        // Le viewer peut consulter, mais pas modifier
         case ProjectRole::Viewer:
             return false;
     }
+
     return false;
 }

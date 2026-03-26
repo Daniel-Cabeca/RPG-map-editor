@@ -23,7 +23,7 @@ cleanup() {
 trap cleanup EXIT
 
 # small wait for server to listen
-sleep 0.3
+sleep 1
 
-./ws_protocol_tests
+timeout 30s ./ws_protocol_tests
 popd >/dev/null

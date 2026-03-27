@@ -1006,6 +1006,7 @@ static std::unordered_map<std::string, std::unordered_set<ConnId>> g_rooms;
 static std::unordered_map<ConnId, std::shared_ptr<Session>>        g_sessions;
 static std::mutex g_stateMutex;
 
+/* Broadcast un message aux clients connectés dans un room (projet en mode dessin) */
 static void broadcast_to_room(const std::string& projectId, const std::string& msg, ConnId exceptId = 0) {
     std::vector<std::shared_ptr<Session>> targets;
     {
@@ -1021,7 +1022,7 @@ static void broadcast_to_room(const std::string& projectId, const std::string& m
     for (auto& s : targets) send_to_session(s, msg);
 }
 
-/* Broadcast la modification de la liste des projets aux clients connectés */                                           //pas utilisee
+/* Broadcast la modification de la liste des projets aux clients connectés sur l'application */                                           //pas utilisee
 static void broadcast_to_all(const std::string& msg, ConnId exceptId = 0) {
     std::vector<std::shared_ptr<Session>> targets;
     {
@@ -1038,6 +1039,7 @@ static void broadcast_to_all(const std::string& msg, ConnId exceptId = 0) {
     }
 }
 
+/* Broadcast un message aux membres d'un meme projet */
 static void broadcast_to_project_members(int projectId, const std::string& msg, ConnId exceptId = 0){
     std::vector<std::shared_ptr<Session>> targets; 
     std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -1058,7 +1060,7 @@ static void broadcast_to_project_members(int projectId, const std::string& msg, 
 
 }
 
-// Envoie un message aux clients connectés ayant le userId spécifié (utile lors de la suppression de cet utilisateur d'un projet)
+// Envoie un message au client connecté ayant le userId spécifié (utile lors de la suppression de cet utilisateur d'un projet)
 static void send_to_user(int userId, const std::string& msg, ConnId exceptId = 0){
     std::vector<std::shared_ptr<Session>> targets;
 
@@ -1555,7 +1557,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         })
                     );
 
-                    broadcast_to_project_members(                                               // prévenir les membres restants
+                    broadcast_to_project_members(                                               // prévenir les membres restants du meme projet
                         projectId,
                         make_message("evt.project.members.updated",
                             json{

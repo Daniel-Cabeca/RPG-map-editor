@@ -67,7 +67,12 @@ class ProjectRepository : public QObject  {
         /* Envoie requete de suppression d'un projet au serveur */
         void sendRequest_delete(const ProjectId projectId);
 
-        /* Envoie requete de liste des projets au serveur */
+        /* Envoie requete de liste des projets au serveur 
+        
+            ///action -> serveur confirme -> client redemande la vérité au serveur///
+            
+        cette fonction permet de s'assurer que le serveur donne la vraie liste
+        */
         void sendRequest_projectlist();
 
         // Envoie la requete de modification de nom d'un projet

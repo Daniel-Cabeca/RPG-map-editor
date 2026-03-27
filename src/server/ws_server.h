@@ -5,4 +5,8 @@
 
 #include <iostream>
 
+
+//g_sessions : Tableau de sessions (connexions) actuellement connecté
+//g_rooms : Tableau de client (connId : connectedID) present dans chaque projet
+
 // TODO: Référencez ici les en-têtes supplémentaires nécessaires à votre programme.

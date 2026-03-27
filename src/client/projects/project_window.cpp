@@ -620,10 +620,16 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
         for (const auto& p : projects) {
             auto* item = new QListWidgetItem(QString::fromStdString(p.name));
 
-            // Données cachées associées à l'item :
+            /* Données cachées associées à l'item :
             // - UserRole     : id du projet
             // - UserRole + 1 : rôle de l'utilisateur sur ce projet
-            
+
+            chaque item affiche juste le nom du projet, mais quand l’utilisateur clique dessus, 
+            l’application doit savoir quel projet réel est concerné + quel role l'utilisateur a.
+            -> pour griser les boutons
+            -> utiliser pour envoyer des requêtes au serveur
+
+            */
             item->setData(Qt::UserRole, p.id);
             item->setData(Qt::UserRole + 1, static_cast<int>(p.role));
 

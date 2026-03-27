@@ -1091,6 +1091,22 @@ static void leave_current_room_locked(const std::shared_ptr<Session>& session) {
     session->currentProjectId.clear();
 }
 
+// Retire immédiatement toutes les sessions d'un projet supprimé afin qu'aucun
+// client ne reste attaché à une room devenue invalide.
+static void evict_project_room_locked(const std::string& projectId) {
+    auto it = g_rooms.find(projectId);
+    if (it == g_rooms.end()) return;
+
+    for (ConnId cid : it->second) {
+        auto sit = g_sessions.find(cid);
+        if (sit != g_sessions.end() && sit->second && sit->second->currentProjectId == projectId) {
+            sit->second->currentProjectId.clear();
+        }
+    }
+
+    g_rooms.erase(it);
+}
+
 // ============================================================================
 // PROJECT STATE
 // ============================================================================
@@ -1303,8 +1319,30 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     bool ok = g_db->delete_project(projectId);
                     if (ok) {
+                        const std::string projectIdStr = std::to_string(projectId);
+
+                        {
+                            std::lock_guard<std::mutex> lk(g_stateMutex);
+                            evict_project_room_locked(projectIdStr);
+                        }
+
+                        {
+                            std::lock_guard<std::mutex> lk(g_projectsMutex);
+                            g_projects.erase(projectIdStr);
+                        }
+
                         send_to_session(session, make_message("res.project.deleted",
                             json{ {"success_state", true} }, reqId));
+
+                        // Après suppression, les permissions n'existent plus : on notifie donc
+                        // tous les clients connectés pour qu'ils rechargent leur liste de projets.
+                        broadcast_to_all(
+                            make_message("evt.project.list.changed",
+                                json{
+                                    {"projectId", projectId},
+                                    {"action", "deleted"}
+                                })
+                        );
                     } else {
                         send_to_session(session, make_message("err.project",
                             json{ {"message","Erreur lors de la suppression"} }, reqId));

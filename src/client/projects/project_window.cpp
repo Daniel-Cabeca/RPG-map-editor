@@ -25,6 +25,7 @@
 #include <QFrame>
 #include <QRegularExpression>
 #include <QDebug>
+#include <algorithm>
 #include <QtGlobal>
 
 #include "project_window.h"
@@ -384,6 +385,36 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
     connect(repo.get(), &ProjectRepository::projectListReceived, this,
             [this](const std::vector<ProjectMetaData>& list) {
                 displayProjects(list);
+
+                if (m_openProjectId <= 0) {
+                    return;
+                }
+
+                const auto stillAccessible = std::find_if(
+                    list.begin(),
+                    list.end(),
+                    [this](const ProjectMetaData& project) {
+                        return project.id == m_openProjectId;
+                    }
+                );
+
+                if (stillAccessible != list.end()) {
+                    return;
+                }
+
+                MainWindow* editor = m_openEditorWindow.data();
+                m_openProjectId = -1;
+                m_openEditorWindow = nullptr;
+
+                if (editor) {
+                    this->show();
+                    editor->close();
+                    QMessageBox::information(
+                        this,
+                        "Projet fermé",
+                        "Ce projet a été supprimé ou vous n'y avez plus accès."
+                    );
+                }
             });
 
     // Après suppression, on recharge la liste si l'opération a réussi.
@@ -400,13 +431,18 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
     // Quand un projet est ouvert avec succès, on crée la fenêtre d'édition
     // correspondante et on lui transmet l'identité de l'utilisateur courant.
     connect(repo.get(), &ProjectRepository::projectOpened, this,
-            [this](int, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels) {
+            [this](int projectId, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels) {
                 MainWindow* mainWindow = new MainWindow(mapWidthPx, mapHeightPx, scaleMeters, scalePixels, this);
                 mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
                 mainWindow->setWs(m_webSocket);
                 mainWindow->setMyUserId(m_userId, m_myUsername); // FIX: initialise l'identité
 
+                m_openProjectId = projectId;
+                m_openEditorWindow = mainWindow;
+
                 connect(mainWindow, &QObject::destroyed, this, [this]() {
+                    m_openEditorWindow = nullptr;
+                    m_openProjectId = -1;
                     this->show();
                 });
 

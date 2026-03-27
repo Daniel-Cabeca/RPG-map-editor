@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QListWidgetItem>
 #include <QWebSocket>
+#include <QPointer>
 #include <memory>
 #include <vector>
 
@@ -17,6 +18,8 @@ namespace Ui {
 class GestionProjets;
 }
 QT_END_NAMESPACE
+
+class MainWindow;
 
 /*
  * Fenêtre principale de gestion des projets.
@@ -39,6 +42,8 @@ private:
     QString m_myUsername;          // FIX: stocke le pseudo pour l'injecter dans MainWindow
     int m_selectedProjectId = -1;
     ManageMembersDialog* m_manageMembersDialog = nullptr;
+    QPointer<MainWindow> m_openEditorWindow;
+    int m_openProjectId = -1;
 
     /* Désactive et/ou cache les actions dépendant d'un projet sélectionné. */
     void disableProjectActions();

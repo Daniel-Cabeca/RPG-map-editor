@@ -1615,7 +1615,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     std::string code = payload.value("code","");
                     int projectId;
                     if ((projectId = g_db->check_used_code(code)) == -1){
-                        send_to_session(session, make_message("err.member.join",
+                        send_to_session(session, make_message("err.project",
                             json{ {"message","Code invalide"} }, reqId));
                         continue;
                     }
@@ -1627,12 +1627,12 @@ static void session_thread(std::shared_ptr<Session> session) {
                             json{ {"message","Successfuly joined"} }, reqId));
                         }
                         else{
-                            send_to_session(session, make_message("err.member.join",
+                            send_to_session(session, make_message("err.project",
                             json{ {"message","Erreur critique de la base de données"} }, reqId));
                         }
                     }
                     else{
-                        send_to_session(session, make_message("err.member.join",
+                        send_to_session(session, make_message("err.project",
                             json{ {"message","Vous faites déja partie du projet"} }, reqId));
                     }
                     continue;

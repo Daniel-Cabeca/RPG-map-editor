@@ -141,7 +141,7 @@ void ProjectRepository::sendRequest_updateMemberRole(ProjectId projectId, UserId
     payload["projectId"] = projectId;
     payload["targetUserId"] = targetUserId;
     payload["newRole"] = roleToString(newRole);
-    sendRequest("req.project.members.updateRole", payload);
+    sendRequest("req.project.member.update_role", payload);
 }
 
 void ProjectRepository::sendRequest_removeMember(ProjectId projectId, UserId targetUserId){
@@ -155,7 +155,7 @@ void ProjectRepository::sendRequest_removeMember(ProjectId projectId, UserId tar
     QJsonObject payload;
     payload["projectId"] = projectId;
     payload["targetUserId"] = targetUserId;
-    sendRequest("req.project.members.remove", payload);
+    sendRequest("req.project.member.remove", payload);
 }
 
 void ProjectRepository::sendRequest_shareCode(UserId userId, ProjectId projectId, ProjectRole role){
@@ -370,7 +370,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // ------------------------------------------------------------------------
     // Cas 10 : changement de rôle d'un membre confirmé
     // ------------------------------------------------------------------------
-    if(type == "res.project.members.updateRole_ok"){
+    if(type == "res.project.member.role_updated"){
         bool success = payload.value("success_state").toBool(false);
         qDebug() << "Parsed update role member success =" << success;
         emit memberRoleUpdated(success);
@@ -380,10 +380,45 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // ------------------------------------------------------------------------
     // Cas 11 : suppression d'un membre confirmée
     // ------------------------------------------------------------------------
-    if(type == "res.project.members.remove_ok"){
+    if(type == "res.project.member.removed"){
         bool success = payload.value("success_state").toBool(false);
         qDebug() << "Parsed remove role member success =" << success;
         emit memberRemoved(success);
+        return;
+    }
+
+
+    // ========================================================================
+    // evenements pour synchroniser tous les membres des projets
+    // ========================================================================
+
+
+    // ------------------------------------------------------------------------
+    // Cas 12 : mets a jour la liste des projets
+    // ------------------------------------------------------------------------
+
+    if (type == "evt.project.list.changed") {
+        sendRequest_projectlist();
+        return;
+    }
+
+    if (type == "evt.project.members.updated") {
+
+        std::vector<ProjectMember> members;
+        QJsonArray arr = payload["members"].toArray();
+
+        for (const QJsonValue& value : arr) {
+            QJsonObject obj = value.toObject();
+
+            ProjectMember member;
+            member.userId = obj["userId"].toInt();
+            member.username = obj["username"].toString();
+            member.role = roleFromString(obj["role"].toString());
+
+            members.push_back(member);
+        }
+
+        emit membersListReceived(members);
         return;
     }
 }

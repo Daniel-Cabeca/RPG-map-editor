@@ -76,3 +76,5 @@ cd build
 make clean
 ```
 
+Pour la phase 3 :
+    Nous avons decider de ne pas implementer le mode spectateur.

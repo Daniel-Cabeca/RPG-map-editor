@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BUILD_CLIENT "Build the Qt client" ON)
 option(BUILD_SERVER "Build the WebSocket server" ON)
-option(BUILD_TESTS  "Build the protocol tests" ON)
+option(BUILD_TESTS  "Build the automated tests" ON)
 
 include(GNUInstallDirs)
 include(CTest)
@@ -41,9 +41,10 @@ function(set_output_dir_if_target_exists target subdir)
     endif()
 endfunction()
 
-# Keep the same binary layout that the README and CI already use.
+# Keep the same binary layout that the README and CI use.
 set_output_dir_if_target_exists(main client)
 set_output_dir_if_target_exists(ws_server server)
+set_output_dir_if_target_exists(client_unit_tests test)
 set_output_dir_if_target_exists(ws_protocol_tests test)
 
 if(TARGET main)
@@ -54,37 +55,38 @@ if(TARGET ws_server)
     add_custom_target(server DEPENDS ws_server)
 endif()
 
-if(TARGET ws_protocol_tests)
-    add_custom_target(tests DEPENDS ws_protocol_tests)
+set(ALL_TEST_TARGETS)
+set(UNIT_TEST_TARGETS)
+set(INTEGRATION_TEST_TARGETS)
+
+if(TARGET client_unit_tests)
+    list(APPEND ALL_TEST_TARGETS client_unit_tests)
+    list(APPEND UNIT_TEST_TARGETS client_unit_tests)
 endif()
 
-# Linux/Unix integration test: start the server, run the protocol tests, then stop the server.
-if(BUILD_TESTING AND TARGET ws_server AND TARGET ws_protocol_tests AND UNIX)
-    find_program(BASH_PROGRAM bash)
-    find_program(TIMEOUT_PROGRAM timeout)
+if(TARGET ws_protocol_tests)
+    list(APPEND ALL_TEST_TARGETS ws_protocol_tests)
+    list(APPEND INTEGRATION_TEST_TARGETS ws_protocol_tests)
+endif()
 
-    if(BASH_PROGRAM AND TIMEOUT_PROGRAM)
-        add_test(
-            NAME ws_protocol_integration
-            COMMAND ${BASH_PROGRAM} -c
-                "\"$<TARGET_FILE:ws_server>\" > server.log 2>&1 & \
-                 SERVER_PID=$!; \
-                 trap 'kill $SERVER_PID 2>/dev/null || true' EXIT; \
-                 sleep 1; \
-                 ${TIMEOUT_PROGRAM} 45s \"$<TARGET_FILE:ws_protocol_tests>\""
-        )
+if(ALL_TEST_TARGETS)
+    add_custom_target(tests DEPENDS ${ALL_TEST_TARGETS})
+endif()
 
-        set_tests_properties(ws_protocol_integration PROPERTIES
-            WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test"
-        )
+if(BUILD_TESTING AND UNIT_TEST_TARGETS)
+    add_custom_target(unit_test
+        COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -L unit
+        DEPENDS ${UNIT_TEST_TARGETS}
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+        USES_TERMINAL
+    )
+endif()
 
-        add_custom_target(integration_test
-            COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -R "^ws_protocol_integration$"
-            DEPENDS ws_server ws_protocol_tests
-            WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
-            USES_TERMINAL
-        )
-    else()
-        message(WARNING "bash and/or timeout not found: the integration_test target will not be available.")
-    endif()
+if(BUILD_TESTING AND INTEGRATION_TEST_TARGETS)
+    add_custom_target(integration_test
+        COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -L integration
+        DEPENDS ${INTEGRATION_TEST_TARGETS}
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+        USES_TERMINAL
+    )
 endif()

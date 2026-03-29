@@ -1,7 +1,8 @@
 image: registry.gitlab.ulb.be/infof209/2025-26/group-2/ci-base:latest
 
 stages:
-  - ci
+  - build
+  - test
 
 default:
   interruptible: true
@@ -13,81 +14,51 @@ variables:
   CCACHE_MAXSIZE: 300M
 
 cache:
-  key: ccache
+  key: "ccache-$CI_JOB_IMAGE"
   paths:
     - .ccache/
   policy: pull-push
 
-ci:
-  stage: ci
+before_script:
+  - mkdir -p "$CCACHE_DIR"
+
+build:
+  stage: build
   script:
-    - mkdir -p ci-logs build
-    - |
-      set -euo pipefail
-      LOG_DIR="$CI_PROJECT_DIR/ci-logs"
-
-      run_quiet() {
-        local name="$1"
-        shift
-        local log="$LOG_DIR/${name}.log"
-        echo ">>> $name"
-        if "$@" >"$log" 2>&1; then
-          echo "OK: $name"
-        else
-          echo "FAILED: $name"
-          echo "----- ${name}.log -----"
-          cat "$log"
-          if [ "$name" = "integration_test" ] && [ -f "$CI_PROJECT_DIR/build/test/server.log" ]; then
-            echo "----- server.log -----"
-            cat "$CI_PROJECT_DIR/build/test/server.log"
-          fi
-          exit 1
-        fi
-      }
-
-      ccache --zero-stats || true
-
-      run_quiet configure_server \
-        cmake -S "$CI_PROJECT_DIR/src/server" -B "$CI_PROJECT_DIR/build/server" \
-        -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-
-      run_quiet build_server \
-        cmake --build "$CI_PROJECT_DIR/build/server" --parallel
-
-      run_quiet configure_tests \
-        cmake -S "$CI_PROJECT_DIR/test" -B "$CI_PROJECT_DIR/build/test" \
-        -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-
-      run_quiet build_tests \
-        cmake --build "$CI_PROJECT_DIR/build/test" --parallel
-
-      run_quiet configure_client \
-        cmake -S "$CI_PROJECT_DIR/src/client" -B "$CI_PROJECT_DIR/build/client" \
-        -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-
-      run_quiet build_client \
-        cmake --build "$CI_PROJECT_DIR/build/client" --parallel
-
-      pushd "$CI_PROJECT_DIR/build/test" >/dev/null
-      ../server/ws_server > server.log 2>&1 &
-      SERVER_PID=$!
-
-      cleanup() {
-        kill "$SERVER_PID" 2>/dev/null || true
-      }
-      trap cleanup EXIT
-
-      sleep 1
-      run_quiet integration_test timeout 45s ./ws_protocol_tests
-      popd >/dev/null
-
-      ccache --show-stats || true
+    - ccache --zero-stats || true
+    - cmake -S "$CI_PROJECT_DIR" -B "$CI_PROJECT_DIR/build" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    - cmake --build "$CI_PROJECT_DIR/build" --parallel
+    - ccache --show-stats || true
   artifacts:
     when: always
     expire_in: 1 week
     paths:
-      - ci-logs/
-      - build/test/server.log
+      - build/
+
+unit_tests:
+  stage: test
+  needs:
+    - job: build
+      artifacts: true
+  script:
+    - ctest --test-dir "$CI_PROJECT_DIR/build" --output-on-failure -L unit
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - build/Testing/
+      - build/test/runtime/
+
+integration_tests:
+  stage: test
+  needs:
+    - job: build
+      artifacts: true
+  script:
+    - ctest --test-dir "$CI_PROJECT_DIR/build" --output-on-failure -L integration
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - build/Testing/
+      - build/test/runtime/

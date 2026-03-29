@@ -1,6 +1,7 @@
 # build outputs
 /build/server/
 /build/client/
+/build/test/
 /build/CMakeCache.txt
 /build/CMakeFiles/
 /build/.cmake/

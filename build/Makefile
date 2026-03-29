@@ -1,10 +1,36 @@
 ROOT_DIR   := $(abspath ..)
+BUILD_DIR  := $(abspath .)
 SERVER_DIR := $(ROOT_DIR)/src/server
 CLIENT_DIR := $(ROOT_DIR)/src/client
-BUILD_DIR  := $(abspath .)
+TEST_DIR   := $(ROOT_DIR)/test
 UNAME_S    := $(shell uname -s)
 
-.PHONY: all server client deps clean test
+CMAKE      ?= cmake
+BUILD_TYPE ?= Debug
+
+SERVER_BUILD_DIR := $(BUILD_DIR)/server
+CLIENT_BUILD_DIR := $(BUILD_DIR)/client
+TEST_BUILD_DIR   := $(BUILD_DIR)/test
+
+ifneq ($(strip $(PARALLEL)),)
+BUILD_PARALLEL := --parallel $(PARALLEL)
+else
+BUILD_PARALLEL := --parallel
+endif
+
+.PHONY: all server client tests test integration_test deps clean help
+
+# ── Manuel de commandes ──────────────────────────────────────────
+help:
+	@echo "Targets available:"
+	@echo "  make all               Build server and client"
+	@echo "  make server            Build only the server"
+	@echo "  make client            Build only the client"
+	@echo "  make tests             Build only the test binary"
+	@echo "  make test              Run the integration test script"
+	@echo "  make integration_test  Run the integration test script"
+	@echo "  make deps              Install Ubuntu dependencies"
+	@echo "  make clean             Remove generated files and keep only build/Makefile"
 
 # ── Installe les dépendances Ubuntu ──────────────────────────────────────────
 deps:
@@ -21,41 +47,47 @@ ifeq ($(UNAME_S),Linux)
 	    qt6-base-dev \
 	    qt6-websockets-dev \
 	    libqt6websockets6-dev
-	sudo apt-get install -y qt6-base-dev qt6-tools-dev \
-	qt6-tools-dev-tools libqt6widgets6
-	@echo "==> Dépendances installées."
+	sudo apt-get install -y \
+	    qt6-base-dev \
+	    qt6-tools-dev \
+	    qt6-tools-dev-tools \
+	    libqt6widgets6
+	@echo "==> Dependencies installed."
 else
-	@echo "==> Windows : utilisez Qt Creator + vcpkg dans lib/vcpkg"
+	@echo "==> Windows: use Qt Creator + vcpkg in lib/vcpkg"
 endif
 
-# ── Exécute les tests ─────────────────────────────────────────────────────────
-test:
-	@bash $(ROOT_DIR)/test/run_tests.sh
-
-# ── Compile le serveur ────────────────────────────────────────────────────────
+# ── Compile le serveur ─────────────────────────────────────────────────────────
 server:
-	@echo "==> Compilation du serveur..."
-	cmake -S $(SERVER_DIR) -B $(BUILD_DIR)/server -DCMAKE_BUILD_TYPE=Debug
-	cmake --build $(BUILD_DIR)/server
-	@echo "==> Serveur compilé : build/server/ws_server"
+	@echo "==> Building server..."
+	$(CMAKE) -S $(SERVER_DIR) -B $(SERVER_BUILD_DIR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	$(CMAKE) --build $(SERVER_BUILD_DIR) $(BUILD_PARALLEL)
+	@echo "==> Server built: build/server/ws_server"
 
 # ── Compile le client Qt ──────────────────────────────────────────────────────
 client:
-	@echo "==> Compilation du client Qt..."
-	cmake -S $(CLIENT_DIR) -B $(BUILD_DIR)/client -DCMAKE_BUILD_TYPE=Debug
-	cmake --build $(BUILD_DIR)/client
-	@echo "==> Client compilé : build/client/"
+	@echo "==> Building client..."
+	$(CMAKE) -S $(CLIENT_DIR) -B $(CLIENT_BUILD_DIR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	$(CMAKE) --build $(CLIENT_BUILD_DIR) $(BUILD_PARALLEL)
+	@echo "==> Client built: build/client/main"
 
-# ── Compile tout ──────────────────────────────────────────────────────────────
+# ── Compile les tests ───────────────────────────────────────────
+tests:
+	@echo "==> Building tests..."
+	$(CMAKE) -S $(TEST_DIR) -B $(TEST_BUILD_DIR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	$(CMAKE) --build $(TEST_BUILD_DIR) $(BUILD_PARALLEL)
+	@echo "==> Test binary built: build/test/ws_protocol_tests"
+
+# ── Exécute les tests ──────────────────────────────────────────
+integration_test:
+	@bash $(ROOT_DIR)/test/run_tests.sh
+
+test: integration_test
+
+# ── Compile client et serveur ──────────────────────────────
 all: server client
 
 # ── Nettoie les fichiers générés ──────────────────────────────────────────────
 clean:
-	@rm -rf \
-		$(BUILD_DIR)/server \
-		$(BUILD_DIR)/client \
-		$(BUILD_DIR)/test \
-		$(BUILD_DIR)/CMakeCache.txt \
-		$(BUILD_DIR)/CMakeFiles \
-		$(BUILD_DIR)/.cmake
+	@find $(BUILD_DIR) -mindepth 1 ! -name 'Makefile' -exec rm -rf {} +
 	@echo "==> Nettoyé."

@@ -61,6 +61,8 @@ set(PROJECT_SOURCES
 
     editor/assets/sprite_loader.cpp
     editor/assets/sprite_loader.h
+    editor/assets/sprite_window.cpp
+    editor/assets/sprite_window.h
 )
 
 
@@ -68,13 +70,6 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(main
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
-        editor/assets/sprite_window.h editor/assets/sprite_window.cpp
-        editor/layers/objectLayer.h editor/layers/objectLayer.cpp
-        # gestion_projets_basiques.cpp
-        # gestion_projets_basiques.hpp
-        # toolmanager.cpp toolmanager.h
-        # minimap.h minimap.cpp
-        # sprite_loader.h sprite_loader.cpp
     )
 else()
     add_executable(main ${PROJECT_SOURCES})
@@ -97,7 +92,7 @@ target_include_directories(main PRIVATE
 get_filename_component(ABSOLUTE_RES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../res" ABSOLUTE)
 
 target_compile_definitions(main PRIVATE
-    APP_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../res/assets"
+    APP_ASSETS_DIR="${ABSOLUTE_RES_DIR}/assets"
 )
 
 # Link libraries

@@ -18,3 +18,4 @@
 *.user.*
 
 .vscode/
+.cmake-build

@@ -13,11 +13,15 @@ option(BUILD_TESTS  "Build the automated tests" ON)
 include(GNUInstallDirs)
 include(CTest)
 
+set(PROJECT_OUTPUT_DIR "${CMAKE_BINARY_DIR}" CACHE PATH
+    "Directory where final client/server/test binaries are written")
+
 message(STATUS "Configuring ${PROJECT_NAME}")
 message(STATUS "  BUILD_CLIENT = ${BUILD_CLIENT}")
 message(STATUS "  BUILD_SERVER = ${BUILD_SERVER}")
 message(STATUS "  BUILD_TESTS  = ${BUILD_TESTS}")
 message(STATUS "  BUILD_TESTING = ${BUILD_TESTING}")
+message(STATUS "  PROJECT_OUTPUT_DIR = ${PROJECT_OUTPUT_DIR}")
 
 if(BUILD_SERVER)
     add_subdirectory(src/server)
@@ -34,9 +38,9 @@ endif()
 function(set_output_dir_if_target_exists target subdir)
     if(TARGET ${target})
         set_target_properties(${target} PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${subdir}"
-            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${subdir}"
-            ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${subdir}"
+            RUNTIME_OUTPUT_DIRECTORY "${PROJECT_OUTPUT_DIR}/${subdir}"
+            LIBRARY_OUTPUT_DIRECTORY "${PROJECT_OUTPUT_DIR}/${subdir}"
+            ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_OUTPUT_DIR}/${subdir}"
         )
     endif()
 endfunction()

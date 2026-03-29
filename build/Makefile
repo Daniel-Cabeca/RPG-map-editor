@@ -1,6 +1,7 @@
-ROOT_DIR   := $(abspath ..)
-BUILD_DIR  := $(abspath .)
-UNAME_S    := $(shell uname -s)
+ROOT_DIR         := $(abspath ..)
+PUBLIC_BUILD_DIR := $(abspath .)
+CMAKE_BUILD_DIR  := $(ROOT_DIR)/.cmake-build
+UNAME_S          := $(shell uname -s)
 
 CMAKE      ?= cmake
 BUILD_TYPE ?= Debug
@@ -13,7 +14,8 @@ endif
 
 CMAKE_CONFIGURE_ARGS := \
 	-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
-	-DBUILD_TESTING=ON
+	-DBUILD_TESTING=ON \
+	-DPROJECT_OUTPUT_DIR=$(PUBLIC_BUILD_DIR)
 
 .PHONY: all configure server client tests test unit_test integration_test deps clean help
 
@@ -43,7 +45,7 @@ ifeq ($(UNAME_S),Linux)
 	    libboost-all-dev \
 	    libsqlite3-dev \
 	    nlohmann-json3-dev \
-		libgtest-dev \
+	    libgtest-dev \
 	    libsfml-dev \
 	    qt6-base-dev \
 	    qt6-websockets-dev \
@@ -58,43 +60,44 @@ else
 	@echo "==> Windows: use Qt Creator + vcpkg in lib/vcpkg"
 endif
 
-# ── Configure le projet entier à partir de la racine du projet  ─────────────────────
-configure: 
+# ── Configure le projet entier à partir de la racine du projet ───────────────
+configure:
 	@echo "==> Configuring project..."
-	$(CMAKE) -S $(ROOT_DIR) -B $(BUILD_DIR) $(CMAKE_CONFIGURE_ARGS)
+	$(CMAKE) -S $(ROOT_DIR) -B $(CMAKE_BUILD_DIR) $(CMAKE_CONFIGURE_ARGS)
 
-# ── Compile le serveur ─────────────────────────────────────────────────────────
+# ── Compile le serveur ────────────────────────────────────────────────────────
 server: configure
 	@echo "==> Building server..."
-	$(CMAKE) --build $(BUILD_DIR) --target server $(BUILD_PARALLEL)
+	$(CMAKE) --build $(CMAKE_BUILD_DIR) --target server $(BUILD_PARALLEL)
 	@echo "==> Server built: build/server/ws_server"
 
-# ── Compile le client Qt ──────────────────────────────────────────────────────
+# ── Compile le client Qt ─────────────────────────────────────────────────────
 client: configure
 	@echo "==> Building client..."
-	$(CMAKE) --build $(BUILD_DIR) --target client $(BUILD_PARALLEL)
+	$(CMAKE) --build $(CMAKE_BUILD_DIR) --target client $(BUILD_PARALLEL)
 	@echo "==> Client built: build/client/main"
 
-# ── Compile les tests ───────────────────────────────────────────
+# ── Compile les tests ────────────────────────────────────────────────────────
 tests: configure
 	@echo "==> Building tests..."
-	$(CMAKE) --build $(BUILD_DIR) --target tests $(BUILD_PARALLEL)
+	$(CMAKE) --build $(CMAKE_BUILD_DIR) --target tests $(BUILD_PARALLEL)
 	@echo "==> Test binaries built under build/test"
 
-# ── Exéecuter les tests avec CTest ───────────────────────────────────────────────────
+# ── Exécute les tests avec CTest ─────────────────────────────────────────────
 unit_test: configure tests
-	$(CMAKE) --build $(BUILD_DIR) --target unit_test $(BUILD_PARALLEL)
+	$(CMAKE) --build $(CMAKE_BUILD_DIR) --target unit_test $(BUILD_PARALLEL)
 
-integration_test: configur tests
-	$(CMAKE) --build $(BUILD_DIR) --target integration_test $(BUILD_PARALLEL)
+integration_test: configure tests
+	$(CMAKE) --build $(CMAKE_BUILD_DIR) --target integration_test $(BUILD_PARALLEL)
 
 test: configure tests
-	ctest --test-dir $(BUILD_DIR) --output-on-failure
+	ctest --test-dir $(CMAKE_BUILD_DIR) --output-on-failure
 
-# ── Compile client et serveur ──────────────────────────────
+# ── Compile client et serveur ────────────────────────────────────────────────
 all: server client
 
-# ── Nettoie les fichiers générés ──────────────────────────────────────────────
+# ── Nettoie les fichiers générés ─────────────────────────────────────────────
 clean:
-	@find $(BUILD_DIR) -mindepth 1 ! -name 'Makefile' -exec rm -rf {} +
+	@rm -rf $(CMAKE_BUILD_DIR)
+	@find $(PUBLIC_BUILD_DIR) -mindepth 1 ! -name 'Makefile' -exec rm -rf {} +
 	@echo "==> Nettoyé."

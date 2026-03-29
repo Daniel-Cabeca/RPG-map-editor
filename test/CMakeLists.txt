@@ -4,8 +4,12 @@ project(rpg_creator_tests LANGUAGES CXX)
 include(GoogleTest)
 get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
-file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test")
-file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test/runtime")
+if(NOT DEFINED PROJECT_OUTPUT_DIR)
+    set(PROJECT_OUTPUT_DIR "${CMAKE_BINARY_DIR}")
+endif()
+
+file(MAKE_DIRECTORY "${PROJECT_OUTPUT_DIR}/test")
+file(MAKE_DIRECTORY "${PROJECT_OUTPUT_DIR}/test/runtime")
 
 find_package(GTest QUIET)
 if(NOT GTest_FOUND)
@@ -50,7 +54,7 @@ if(QT_FOUND)
     )
 
     gtest_discover_tests(client_unit_tests
-        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test"
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
         DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS "unit;client"
     )
@@ -73,7 +77,7 @@ if(TARGET ws_server)
     )
 
     gtest_discover_tests(ws_protocol_tests
-        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test"
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
         DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS "integration;server"
     )

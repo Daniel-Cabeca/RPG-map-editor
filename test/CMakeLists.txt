@@ -5,7 +5,7 @@ include(GoogleTest)
 get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 if(NOT DEFINED PROJECT_OUTPUT_DIR)
-    set(PROJECT_OUTPUT_DIR "${CMAKE_BINARY_DIR}")
+    set(PROJECT_OUTPUT_DIR "${CMAKE_BINARY_DIR}/build")
 endif()
 
 file(MAKE_DIRECTORY "${PROJECT_OUTPUT_DIR}/test")

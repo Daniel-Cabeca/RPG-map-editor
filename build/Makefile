@@ -1,6 +1,6 @@
 ROOT_DIR         := $(abspath ..)
 PUBLIC_BUILD_DIR := $(abspath .)
-CMAKE_BUILD_DIR  := $(ROOT_DIR)/.cmake-build
+CMAKE_BUILD_DIR  := $(PUBLIC_BUILD_DIR)/.cmake-build
 UNAME_S          := $(shell uname -s)
 
 CMAKE      ?= cmake

@@ -1,16 +1,9 @@
 ROOT_DIR   := $(abspath ..)
 BUILD_DIR  := $(abspath .)
-SERVER_DIR := $(ROOT_DIR)/src/server
-CLIENT_DIR := $(ROOT_DIR)/src/client
-TEST_DIR   := $(ROOT_DIR)/test
 UNAME_S    := $(shell uname -s)
 
 CMAKE      ?= cmake
 BUILD_TYPE ?= Debug
-
-SERVER_BUILD_DIR := $(BUILD_DIR)/server
-CLIENT_BUILD_DIR := $(BUILD_DIR)/client
-TEST_BUILD_DIR   := $(BUILD_DIR)/test
 
 ifneq ($(strip $(PARALLEL)),)
 BUILD_PARALLEL := --parallel $(PARALLEL)
@@ -18,7 +11,11 @@ else
 BUILD_PARALLEL := --parallel
 endif
 
-.PHONY: all server client tests test integration_test deps clean help
+CMAKE_CONFIGURE_ARGS := \
+	-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
+	-DBUILD_TESTING=ON
+
+.PHONY: all configure server client tests test unit_test integration_test deps clean help
 
 # ── Manuel de commandes ──────────────────────────────────────────
 help:
@@ -26,9 +23,11 @@ help:
 	@echo "  make all               Build server and client"
 	@echo "  make server            Build only the server"
 	@echo "  make client            Build only the client"
-	@echo "  make tests             Build only the test binary"
-	@echo "  make test              Run the integration test script"
-	@echo "  make integration_test  Run the integration test script"
+	@echo "  make configure         Configure the whole project with CMake"
+	@echo "  make tests             Build all test executables"
+	@echo "  make unit_test         Run only the unit tests"
+	@echo "  make integration_test  Run only the integration tests"
+	@echo "  make test              Run all tests with CTest"
 	@echo "  make deps              Install Ubuntu dependencies"
 	@echo "  make clean             Remove generated files and keep only build/Makefile"
 
@@ -44,6 +43,8 @@ ifeq ($(UNAME_S),Linux)
 	    libboost-all-dev \
 	    libsqlite3-dev \
 	    nlohmann-json3-dev \
+		libgtest-dev \
+	    libsfml-dev \
 	    qt6-base-dev \
 	    qt6-websockets-dev \
 	    libqt6websockets6-dev
@@ -57,32 +58,38 @@ else
 	@echo "==> Windows: use Qt Creator + vcpkg in lib/vcpkg"
 endif
 
+# ── Configure le projet entier à partir de la racine du projet  ─────────────────────
+configure: 
+	@echo "==> Configuring project..."
+	$(CMAKE) -S $(ROOT_DIR) -B $(BUILD_DIR) $(CMAKE_CONFIGURE_ARGS)
+
 # ── Compile le serveur ─────────────────────────────────────────────────────────
-server:
+server: configure
 	@echo "==> Building server..."
-	$(CMAKE) -S $(SERVER_DIR) -B $(SERVER_BUILD_DIR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
-	$(CMAKE) --build $(SERVER_BUILD_DIR) $(BUILD_PARALLEL)
+	$(CMAKE) --build $(BUILD_DIR) --target server $(BUILD_PARALLEL)
 	@echo "==> Server built: build/server/ws_server"
 
 # ── Compile le client Qt ──────────────────────────────────────────────────────
-client:
+client: configure
 	@echo "==> Building client..."
-	$(CMAKE) -S $(CLIENT_DIR) -B $(CLIENT_BUILD_DIR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
-	$(CMAKE) --build $(CLIENT_BUILD_DIR) $(BUILD_PARALLEL)
+	$(CMAKE) --build $(BUILD_DIR) --target client $(BUILD_PARALLEL)
 	@echo "==> Client built: build/client/main"
 
 # ── Compile les tests ───────────────────────────────────────────
-tests:
+tests: configure
 	@echo "==> Building tests..."
-	$(CMAKE) -S $(TEST_DIR) -B $(TEST_BUILD_DIR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
-	$(CMAKE) --build $(TEST_BUILD_DIR) $(BUILD_PARALLEL)
-	@echo "==> Test binary built: build/test/ws_protocol_tests"
+	$(CMAKE) --build $(BUILD_DIR) --target tests $(BUILD_PARALLEL)
+	@echo "==> Test binaries built under build/test"
 
-# ── Exécute les tests ──────────────────────────────────────────
-integration_test:
-	@bash $(ROOT_DIR)/test/run_tests.sh
+# ── Exéecuter les tests avec CTest ───────────────────────────────────────────────────
+unit_test: configure tests
+	$(CMAKE) --build $(BUILD_DIR) --target unit_test $(BUILD_PARALLEL)
 
-test: integration_test
+integration_test: configur tests
+	$(CMAKE) --build $(BUILD_DIR) --target integration_test $(BUILD_PARALLEL)
+
+test: configure tests
+	ctest --test-dir $(BUILD_DIR) --output-on-failure
 
 # ── Compile client et serveur ──────────────────────────────
 all: server client

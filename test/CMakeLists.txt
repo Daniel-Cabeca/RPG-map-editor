@@ -2,11 +2,23 @@ cmake_minimum_required(VERSION 3.20)
 project(rpg_creator_tests LANGUAGES CXX)
 
 include(GoogleTest)
+get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test")
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test/runtime")
 
-find_package(GTest REQUIRED)
+find_package(GTest QUIET)
+if(NOT GTest_FOUND)
+    include(FetchContent)
+    message(STATUS "GTest not found locally; downloading GoogleTest with FetchContent")
+    FetchContent_Declare(
+        googletest
+        URL https://github.com/google/googletest/archive/03597a01ee50ed33e9dfd640b249b4be3799d395.zip
+    )
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
+endif()
+
 find_package(Threads REQUIRED)
 
 find_package(nlohmann_json CONFIG QUIET)
@@ -23,15 +35,16 @@ if(QT_FOUND)
     add_executable(client_unit_tests
         client/project_member_tests.cpp
         client/permission_tests.cpp
-        ${CMAKE_SOURCE_DIR}/src/client/projects/project_member.cpp
-        ${CMAKE_SOURCE_DIR}/src/client/projects/permission_management.cpp
+        ${PROJECT_ROOT}/src/client/projects/project_member.cpp
+        ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
     )
 
     target_compile_features(client_unit_tests PRIVATE cxx_std_17)
     target_include_directories(client_unit_tests PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/client/projects
+        ${PROJECT_ROOT}/src/client/projects
     )
     target_link_libraries(client_unit_tests PRIVATE
+        GTest::gtest
         GTest::gtest_main
         Qt${QT_VERSION_MAJOR}::Core
     )
@@ -49,6 +62,7 @@ if(TARGET ws_server)
     add_executable(ws_protocol_tests ws_protocol_tests.cpp)
     target_compile_features(ws_protocol_tests PRIVATE cxx_std_17)
     target_link_libraries(ws_protocol_tests PRIVATE
+        GTest::gtest
         GTest::gtest_main
         Threads::Threads
         nlohmann_json::nlohmann_json

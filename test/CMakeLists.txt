@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(rpg_creator_tests LANGUAGES CXX)
 
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
+
 include(GoogleTest)
 get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
@@ -32,9 +35,9 @@ endif()
 
 find_package(Boost REQUIRED COMPONENTS system)
 
-find_package(QT NAMES Qt6 Qt5 QUIET COMPONENTS Core)
+find_package(QT NAMES Qt6 Qt5 QUIET COMPONENTS Core Widgets WebSockets)
 if(QT_FOUND)
-    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core)
+    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets WebSockets)
 
     add_executable(client_unit_tests
         client/project_member_tests.cpp
@@ -57,6 +60,33 @@ if(QT_FOUND)
         WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
         DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS "unit;client"
+    )
+
+
+    add_executable(auth_unit_tests
+        auth/authmenu_tests.cpp
+        ${PROJECT_ROOT}/src/client/auth/authmenu.cpp
+        ${PROJECT_ROOT}/src/client/auth/authmenu.h
+        ${PROJECT_ROOT}/src/client/auth/authmenu.ui
+    )
+
+    target_compile_features(auth_unit_tests PRIVATE cxx_std_17)
+    target_include_directories(auth_unit_tests PRIVATE
+        ${PROJECT_ROOT}/test/stubs
+        ${PROJECT_ROOT}/src/client
+        ${PROJECT_ROOT}/src/client/auth
+    )
+    target_link_libraries(auth_unit_tests PRIVATE
+        GTest::gtest
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::WebSockets
+    )
+
+    gtest_discover_tests(auth_unit_tests
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+        DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS "unit;client;auth"
     )
 else()
     message(STATUS "Qt Core not found: skipping client_unit_tests")

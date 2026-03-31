@@ -49,6 +49,7 @@ endfunction()
 set_output_dir_if_target_exists(main client)
 set_output_dir_if_target_exists(ws_server server)
 set_output_dir_if_target_exists(client_unit_tests test)
+set_output_dir_if_target_exists(auth_unit_tests test)
 
 if(TARGET main)
     add_custom_target(client DEPENDS main)
@@ -66,6 +67,10 @@ if(TARGET client_unit_tests)
     list(APPEND UNIT_TEST_TARGETS client_unit_tests)
 endif()
 
+if(TARGET auth_unit_tests)
+    list(APPEND ALL_TEST_TARGETS auth_unit_tests)
+    list(APPEND UNIT_TEST_TARGETS auth_unit_tests)
+endif()
 
 if(ALL_TEST_TARGETS)
     add_custom_target(tests DEPENDS ${ALL_TEST_TARGETS})

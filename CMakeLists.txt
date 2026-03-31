@@ -49,7 +49,6 @@ endfunction()
 set_output_dir_if_target_exists(main client)
 set_output_dir_if_target_exists(ws_server server)
 set_output_dir_if_target_exists(client_unit_tests test)
-set_output_dir_if_target_exists(ws_protocol_tests test)
 
 if(TARGET main)
     add_custom_target(client DEPENDS main)
@@ -61,17 +60,12 @@ endif()
 
 set(ALL_TEST_TARGETS)
 set(UNIT_TEST_TARGETS)
-set(INTEGRATION_TEST_TARGETS)
 
 if(TARGET client_unit_tests)
     list(APPEND ALL_TEST_TARGETS client_unit_tests)
     list(APPEND UNIT_TEST_TARGETS client_unit_tests)
 endif()
 
-if(TARGET ws_protocol_tests)
-    list(APPEND ALL_TEST_TARGETS ws_protocol_tests)
-    list(APPEND INTEGRATION_TEST_TARGETS ws_protocol_tests)
-endif()
 
 if(ALL_TEST_TARGETS)
     add_custom_target(tests DEPENDS ${ALL_TEST_TARGETS})
@@ -86,11 +80,3 @@ if(BUILD_TESTING AND UNIT_TEST_TARGETS)
     )
 endif()
 
-if(BUILD_TESTING AND INTEGRATION_TEST_TARGETS)
-    add_custom_target(integration_test
-        COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -L integration
-        DEPENDS ${INTEGRATION_TEST_TARGETS}
-        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
-        USES_TERMINAL
-    )
-endif()

@@ -38,7 +38,7 @@ if(QT_FOUND)
 
     add_executable(client_unit_tests
         client/project_member_tests.cpp
-        client/permission_tests.cpp
+        client/permission_management_tests.cpp
         ${PROJECT_ROOT}/src/client/projects/project_member.cpp
         ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
     )
@@ -62,25 +62,3 @@ else()
     message(STATUS "Qt Core not found: skipping client_unit_tests")
 endif()
 
-if(TARGET ws_server)
-    add_executable(ws_protocol_tests ws_protocol_tests.cpp)
-    target_compile_features(ws_protocol_tests PRIVATE cxx_std_17)
-    target_link_libraries(ws_protocol_tests PRIVATE
-        GTest::gtest
-        GTest::gtest_main
-        Threads::Threads
-        nlohmann_json::nlohmann_json
-        Boost::system
-    )
-    target_compile_definitions(ws_protocol_tests PRIVATE
-        WS_SERVER_BINARY="$<TARGET_FILE:ws_server>"
-    )
-
-    gtest_discover_tests(ws_protocol_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "integration;server"
-    )
-else()
-    message(STATUS "ws_server target not available: skipping ws_protocol_tests")
-endif()

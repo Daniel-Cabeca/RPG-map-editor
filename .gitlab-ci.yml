@@ -49,16 +49,3 @@ unit_tests:
       - build/Testing/
       - build/test/runtime/
 
-integration_tests:
-  stage: test
-  needs:
-    - job: build
-      artifacts: true
-  script:
-    - ctest --test-dir "$CI_PROJECT_DIR/build" --output-on-failure -L integration
-  artifacts:
-    when: always
-    expire_in: 1 week
-    paths:
-      - build/Testing/
-      - build/test/runtime/

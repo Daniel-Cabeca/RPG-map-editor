@@ -151,15 +151,29 @@ TEST(AuthMenuServerFeedbackTest, DisplaysAuthenticationErrorsReturnedByServer) {
 }
 
 TEST(AuthMenuServerFeedbackTest, SuccessfulLoginHidesAuthenticationWindow) {
-    AuthMenu menu;
-    menu.show();
+    auto menu = std::make_unique<AuthMenu>();
+    menu->show();
     qApp->processEvents();
 
-    menu.onTextMessageReceived(authMessage("res.auth.login_ok", {{"userId", 42}}));
+    menu->onTextMessageReceived(authMessage("res.auth.login_ok", {{"userId", 42}}));
 
-    EXPECT_FALSE(menu.isVisible());
-    EXPECT_EQ(pseudoConditionLabel(menu)->text(), QString("Connexion réussie !"));
-    EXPECT_TRUE(pseudoConditionLabel(menu)->styleSheet().contains("green"));
+    EXPECT_FALSE(menu->isVisible());
+    EXPECT_EQ(pseudoConditionLabel(*menu)->text(), QString("Connexion réussie !"));
+    EXPECT_TRUE(pseudoConditionLabel(*menu)->styleSheet().contains("green"));
+
+    const auto projectWindows = menu->findChildren<QMainWindow*>(QString(), Qt::FindDirectChildrenOnly);
+    ASSERT_EQ(projectWindows.size(), 1);
+
+    auto* projectWindow = projectWindows.front();
+    projectWindow->close();
+    delete projectWindow;
+    qApp->processEvents();
+
+    menu->m_webSocket.abort();
+    menu->m_webSocket.close();
+    menu->close();
+    menu.reset();
+    qApp->processEvents();
 }
 
 int main(int argc, char** argv) {

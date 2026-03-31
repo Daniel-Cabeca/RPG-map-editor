@@ -35,9 +35,9 @@ endif()
 
 find_package(Boost REQUIRED COMPONENTS system)
 
-find_package(QT NAMES Qt6 Qt5 QUIET COMPONENTS Core Widgets WebSockets)
+find_package(QT NAMES Qt6 Qt5 QUIET COMPONENTS Core Widgets WebSockets Test)
 if(QT_FOUND)
-    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets WebSockets)
+    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets WebSockets Test)
 
     add_executable(client_unit_tests
         client/project_member_tests.cpp
@@ -87,6 +87,30 @@ if(QT_FOUND)
         WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
         DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS "unit;client;auth"
+    )
+
+
+    add_executable(project_repository_unit_tests
+        client/gestion_projets_basiques_tests.cpp
+        ${PROJECT_ROOT}/src/client/projects/gestion_projets_basiques.cpp
+        ${PROJECT_ROOT}/src/client/projects/project_member.cpp
+    )
+
+    target_compile_features(project_repository_unit_tests PRIVATE cxx_std_17)
+    target_include_directories(project_repository_unit_tests PRIVATE
+        ${PROJECT_ROOT}/src/client/projects
+    )
+    target_link_libraries(project_repository_unit_tests PRIVATE
+        GTest::gtest
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::WebSockets
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+
+    gtest_discover_tests(project_repository_unit_tests
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+        DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS "unit;client;projects"
     )
 else()
     message(STATUS "Qt Core not found: skipping client_unit_tests")

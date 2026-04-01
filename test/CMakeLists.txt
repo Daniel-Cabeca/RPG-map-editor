@@ -40,8 +40,8 @@ if(QT_FOUND)
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets WebSockets Test)
 
     add_executable(client_unit_tests
-        client/project_member_tests.cpp
-        client/permission_management_tests.cpp
+        client/projects/project_member_tests.cpp
+        client/projects/permission_management_tests.cpp
         ${PROJECT_ROOT}/src/client/projects/project_member.cpp
         ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
     )
@@ -64,7 +64,7 @@ if(QT_FOUND)
 
 
     add_executable(auth_unit_tests
-        auth/authmenu_tests.cpp
+        client/auth/authmenu_tests.cpp
         ${PROJECT_ROOT}/src/client/auth/authmenu.cpp
         ${PROJECT_ROOT}/src/client/auth/authmenu.h
         ${PROJECT_ROOT}/src/client/auth/authmenu.ui
@@ -72,7 +72,7 @@ if(QT_FOUND)
 
     target_compile_features(auth_unit_tests PRIVATE cxx_std_17)
     target_include_directories(auth_unit_tests PRIVATE
-        ${PROJECT_ROOT}/test/stubs
+        ${PROJECT_ROOT}/test/client/stubs
         ${PROJECT_ROOT}/src/client
         ${PROJECT_ROOT}/src/client/auth
     )
@@ -91,7 +91,7 @@ if(QT_FOUND)
 
 
     add_executable(project_repository_unit_tests
-        client/gestion_projets_basiques_tests.cpp
+        client/projects/gestion_projets_basiques_tests.cpp
         ${PROJECT_ROOT}/src/client/projects/gestion_projets_basiques.cpp
         ${PROJECT_ROOT}/src/client/projects/project_member.cpp
     )

@@ -2,6 +2,7 @@
 #define TEST_STUB_EDITOR_MAINWINDOW_H
 
 #include <QMainWindow>
+#include <QPointF>
 #include <QString>
 #include <QWebSocket>
 
@@ -33,6 +34,28 @@ public:
     int userId() const { return m_userId; }
     QString username() const { return m_username; }
 
+    int getMapWidth() const { return m_mapWidthPx; }
+    int getMapHeight() const { return m_mapHeightPx; }
+    double getZoom() const { return m_zoom; }
+    QPointF getCamera() const { return m_camera; }
+    int getOffsetX() const { return m_offsetX; }
+    int getOffsetY() const { return m_offsetY; }
+
+    void setZoom(double zoom) { m_zoom = zoom; }
+    void setCamera(const QPointF& camera) { m_camera = camera; }
+    void setViewportOffsets(int offsetX, int offsetY) {
+        m_offsetX = offsetX;
+        m_offsetY = offsetY;
+    }
+
+    void centerOn(const QPointF& worldPos) {
+        m_lastCenteredOn = worldPos;
+        ++m_centerOnCallCount;
+    }
+
+    QPointF lastCenteredOn() const { return m_lastCenteredOn; }
+    int centerOnCallCount() const { return m_centerOnCallCount; }
+
 private:
     int m_mapWidthPx;
     int m_mapHeightPx;
@@ -41,6 +64,12 @@ private:
     int m_userId = -1;
     QString m_username;
     QWebSocket* m_ws = nullptr;
+    double m_zoom = 1.0;
+    QPointF m_camera{0.0, 0.0};
+    int m_offsetX = 0;
+    int m_offsetY = 0;
+    QPointF m_lastCenteredOn{0.0, 0.0};
+    int m_centerOnCallCount = 0;
 };
 
 #endif

@@ -112,6 +112,38 @@ if(QT_FOUND)
         DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS "unit;client;projects"
     )
+
+
+    add_executable(project_window_unit_tests
+        client/projects/project_window_tests.cpp
+        ${PROJECT_ROOT}/src/client/projects/project_window.cpp
+        ${PROJECT_ROOT}/src/client/projects/project_window.h
+        ${PROJECT_ROOT}/src/client/projects/project_window.ui
+        ${PROJECT_ROOT}/src/client/projects/gestion_projets_basiques.cpp
+        ${PROJECT_ROOT}/src/client/projects/project_member.cpp
+        ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
+        ${PROJECT_ROOT}/src/client/projects/role_dialog.cpp
+    )
+
+    target_compile_features(project_window_unit_tests PRIVATE cxx_std_17)
+    target_include_directories(project_window_unit_tests PRIVATE
+        ${PROJECT_ROOT}/test/client/stubs
+        ${PROJECT_ROOT}/src/client
+        ${PROJECT_ROOT}/src/client/projects
+    )
+    target_link_libraries(project_window_unit_tests PRIVATE
+        GTest::gtest
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::WebSockets
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+
+    gtest_discover_tests(project_window_unit_tests
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+        DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS "unit;client;projects;ui"
+    )
 else()
     message(STATUS "Qt Core not found: skipping client_unit_tests")
 endif()

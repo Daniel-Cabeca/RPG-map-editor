@@ -19,6 +19,15 @@ QPainterPath buildStrokeShapePath(const QPointF& center, float size, StrokeShape
     const qreal half = effectiveSize / 2.0;
 
     QPainterPath path;
+
+    // Pour une taille minimale, on force un pixel plein afin qu'un clic
+    // ponctuel (brosse ou gomme) affecte toujours au moins un pixel,
+    // quelle que soit la forme demandée.
+    if (effectiveSize <= 1.0) {
+        path.addRect(QRectF(std::floor(center.x()), std::floor(center.y()), 1.0, 1.0));
+        return path;
+    }
+
     switch (shape) {
     case StrokeShape::Square:
         // Construit un carré centré sur le point courant de l'échantillon.
@@ -73,7 +82,9 @@ void paintStroke(QImage& image,
     // Plus la brosse est large, plus l'espacement entre deux échantillons peut
     // être grand sans créer de trous visibles dans le trait.
     const qreal step = std::max<qreal>(1.0, std::max<qreal>(1.0, size) / 4.0);
-    const int samples = std::max(1, static_cast<int>(std::ceil(distance / step)));
+    const int samples = (distance <= 0.0)
+                            ? 0
+                            : std::max(1, static_cast<int>(std::ceil(distance / step)));
 
     for (int i = 0; i <= samples; ++i) {
         const qreal t = (samples == 0) ? 0.0 : static_cast<qreal>(i) / samples;

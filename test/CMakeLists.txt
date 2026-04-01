@@ -301,6 +301,39 @@ if(QT_FOUND)
         PROPERTIES LABELS "unit;client;editor;layers"
     )
 
+
+    add_executable(pixellayer_unit_tests
+        client/editor/layers/pixellayer_tests.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
+    )
+
+    target_compile_features(pixellayer_unit_tests PRIVATE cxx_std_17)
+    target_include_directories(pixellayer_unit_tests PRIVATE
+        ${PROJECT_ROOT}/src/client
+        ${PROJECT_ROOT}/src/client/editor
+        ${PROJECT_ROOT}/src/client/editor/layers
+        ${PROJECT_ROOT}/src/client/editor/assets
+    )
+    target_compile_definitions(pixellayer_unit_tests PRIVATE
+        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
+    )
+    target_link_libraries(pixellayer_unit_tests PRIVATE
+        GTest::gtest
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+
+    gtest_discover_tests(pixellayer_unit_tests
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+        DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS "unit;client;editor;layers"
+    )
+
     add_executable(role_dialog_unit_tests
         client/projects/role_dialog_tests.cpp
         ${PROJECT_ROOT}/src/client/projects/role_dialog.cpp

@@ -144,6 +144,30 @@ if(QT_FOUND)
         DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS "unit;client;projects;ui"
     )
+
+
+    add_executable(role_dialog_unit_tests
+        client/projects/role_dialog_tests.cpp
+        ${PROJECT_ROOT}/src/client/projects/role_dialog.cpp
+        ${PROJECT_ROOT}/src/client/projects/project_member.cpp
+    )
+
+    target_compile_features(role_dialog_unit_tests PRIVATE cxx_std_17)
+    target_include_directories(role_dialog_unit_tests PRIVATE
+        ${PROJECT_ROOT}/src/client/projects
+    )
+    target_link_libraries(role_dialog_unit_tests PRIVATE
+        GTest::gtest
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+
+    gtest_discover_tests(role_dialog_unit_tests
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+        DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS "unit;client;projects;ui"
+    )
 else()
     message(STATUS "Qt Core not found: skipping client_unit_tests")
 endif()

@@ -176,6 +176,32 @@ if(QT_FOUND)
         DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS "unit;client;editor;assets"
     )
+
+
+    add_executable(sprite_window_unit_tests
+        client/editor/assets/sprite_window_tests.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.h
+    )
+
+    target_compile_features(sprite_window_unit_tests PRIVATE cxx_std_17)
+    target_include_directories(sprite_window_unit_tests PRIVATE
+        ${PROJECT_ROOT}/src/client
+        ${PROJECT_ROOT}/src/client/editor
+        ${PROJECT_ROOT}/src/client/editor/assets
+    )
+    target_link_libraries(sprite_window_unit_tests PRIVATE
+        GTest::gtest
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+
+    gtest_discover_tests(sprite_window_unit_tests
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+        DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS "unit;client;editor;assets;ui"
+    )
     add_executable(role_dialog_unit_tests
         client/projects/role_dialog_tests.cpp
         ${PROJECT_ROOT}/src/client/projects/role_dialog.cpp

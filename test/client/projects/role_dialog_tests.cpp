@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QAbstractButton>
 #include <QTableWidget>
 #include <QTimer>
 
@@ -56,7 +57,11 @@ void answerActiveQuestionBox(QMessageBox::StandardButton answer, int timeoutMs =
     while (timer.elapsed() < timeoutMs) {
         qApp->processEvents();
         if (auto* box = qobject_cast<QMessageBox*>(qApp->activeModalWidget())) {
-            box->done(static_cast<int>(answer));
+            if (QAbstractButton* button = box->button(answer)) {
+                button->click();
+            } else {
+                box->done(static_cast<int>(answer));
+            }
             qApp->processEvents();
             return;
         }

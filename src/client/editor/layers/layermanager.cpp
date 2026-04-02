@@ -282,6 +282,16 @@ void LayerManager::toggleLayerVisibility(int layerId)
     layer->toggleVisibility();
 }
 
+void LayerManager::clearAllLayers()
+{
+    qDeleteAll(layers);
+    layers.clear();
+    layerMap.clear();
+    activeLayer = nullptr;
+    activeLayerId = -1;
+    nextLayerId = 0;
+}
+
 // ============================================================================
 // Gestion de l'offset de rendu par couche
 // ============================================================================

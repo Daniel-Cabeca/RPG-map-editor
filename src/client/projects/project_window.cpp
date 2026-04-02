@@ -18,6 +18,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
 #include <QAbstractSpinBox>
 #include <QComboBox>
 #include <QSpinBox>
@@ -35,6 +36,7 @@
 #include "projects/ui_project_window.h"
 #include "projects/project_member.hpp"
 #include "projects/role_dialog.hpp"
+#include "projects/rpgmap_archive.h"
 
 // ============================================================================
 // Fonctions utilitaires locales (helpers d'interface)
@@ -359,13 +361,25 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
 
 
     // Action de déconnexion dans la barre de menu
+    auto* importAction = new QAction(tr("Importer un projet .rpgmap"), this);
+    ui->menubar->addAction(importAction);
+    connect(importAction, &QAction::triggered, this, &GestionProjets::onImportProjectTriggered);
+
     auto* logoutAction = new QAction(tr("Déconnexion"), this);
     ui->menubar->addAction(logoutAction);
     connect(logoutAction, &QAction::triggered, this, &GestionProjets::onLogoutTriggered);
 
     // Affiche toute erreur réseau renvoyée par le dépôt/repository.
     connect(repo.get(), &ProjectRepository::networkError, this,
-            [this](const QString& msg) { QMessageBox::warning(this, "Erreur", msg); });
+            [this](const QString& msg) {
+                if (m_importingArchive) {
+                    m_importingArchive = false;
+                    m_pendingImportProjectId = -1;
+                    m_pendingImportedArchive = QJsonObject();
+                    m_pendingImportedProjectName.clear();
+                }
+                QMessageBox::warning(this, "Erreur", msg);
+            });
 
     // Le repository centralise le traitement des messages réseau liés aux
     // projets. On lui transmet donc tous les messages texte du WebSocket.
@@ -376,8 +390,13 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
     // Après création d'un projet, on redemande la liste complète pour
     // rafraîchir l'affichage côté client.
     connect(repo.get(), &ProjectRepository::projectCreated, this,
-            [this](const ProjectId&) {
+            [this](const ProjectId& projectId) {
                 repo->sendRequest_projectlist();
+
+                if (m_importingArchive) {
+                    m_pendingImportProjectId = projectId;
+                    repo->sendRequest_join(projectId);
+                }
             });
 
     // Quand la liste des projets arrive du serveur, on la réaffiche dans
@@ -437,6 +456,20 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 mainWindow->setWs(m_webSocket);
                 mainWindow->setMyUserId(m_userId, m_myUsername); // FIX: initialise l'identité
 
+                QString projectDisplayName = QStringLiteral("Projet %1").arg(projectId);
+                if (m_importingArchive && projectId == m_pendingImportProjectId) {
+                    projectDisplayName = m_pendingImportedProjectName;
+                } else {
+                    for (int i = 0; i < ui->listProjects->count(); ++i) {
+                        QListWidgetItem* item = ui->listProjects->item(i);
+                        if (item && item->data(Qt::UserRole).toInt() == projectId) {
+                            projectDisplayName = item->text();
+                            break;
+                        }
+                    }
+                }
+                mainWindow->setProjectDisplayName(projectDisplayName);
+
                 m_openProjectId = projectId;
                 m_openEditorWindow = mainWindow;
 
@@ -445,6 +478,26 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                     m_openProjectId = -1;
                     this->show();
                 });
+
+                if (m_importingArchive && projectId == m_pendingImportProjectId) {
+                    QString importError;
+                    if (!mainWindow->applyArchiveDocument(m_pendingImportedArchive, &importError)) {
+                        QMessageBox::warning(this, QStringLiteral("Import"),
+                                             importError.isEmpty() ? QStringLiteral("Impossible d'importer le projet .rpgmap.") : importError);
+                        m_importingArchive = false;
+                        m_pendingImportProjectId = -1;
+                        m_pendingImportedArchive = QJsonObject();
+                        m_pendingImportedProjectName.clear();
+                        mainWindow->deleteLater();
+                        this->show();
+                        return;
+                    }
+
+                    m_importingArchive = false;
+                    m_pendingImportProjectId = -1;
+                    m_pendingImportedArchive = QJsonObject();
+                    m_pendingImportedProjectName.clear();
+                }
 
                 this->hide();
                 mainWindow->show();
@@ -959,4 +1012,69 @@ void GestionProjets::on_btn_manageMembers_clicked()
     m_manageMembersDialog->show();
     repo->sendRequest_projectMemberslist(projectId);
 
+}
+
+void GestionProjets::onImportProjectTriggered()
+{
+    if (m_importingArchive) {
+        QMessageBox::information(this, QStringLiteral("Import"), QStringLiteral("Un import est déjà en cours."));
+        return;
+    }
+
+    const QString filePath = QFileDialog::getOpenFileName(
+        this,
+        QStringLiteral("Importer un projet .rpgmap"),
+        QString(),
+        QStringLiteral("Projet RPG Map (*.rpgmap)"));
+
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    QJsonObject archive;
+    QString errorMessage;
+    if (!rpgmap_archive::loadFromFile(filePath, &archive, &errorMessage)) {
+        QMessageBox::warning(this, QStringLiteral("Import"), errorMessage);
+        return;
+    }
+
+    rpgmap_archive::Metadata metadata;
+    if (!rpgmap_archive::extractMetadata(archive, &metadata, &errorMessage)) {
+        QMessageBox::warning(this, QStringLiteral("Import"), errorMessage);
+        return;
+    }
+
+    QString projectName = metadata.projectName;
+    if (!askProjectText(this,
+                        QStringLiteral("Importer le projet"),
+                        QStringLiteral("Nom du nouveau projet :"),
+                        QStringLiteral("Entrez le nom du projet importé"),
+                        projectName)) {
+        return;
+    }
+
+    if (projectName.trimmed().isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("Import"), QStringLiteral("Le nom du projet importé ne peut pas être vide."));
+        return;
+    }
+
+    m_importingArchive = true;
+    m_pendingImportProjectId = -1;
+    m_pendingImportedArchive = archive;
+    m_pendingImportedProjectName = projectName.trimmed();
+    m_pendingImportedArchive[QStringLiteral("project")] = QJsonObject{
+        {QStringLiteral("name"), m_pendingImportedProjectName},
+        {QStringLiteral("mapWidthPx"), metadata.mapWidthPx},
+        {QStringLiteral("mapHeightPx"), metadata.mapHeightPx},
+        {QStringLiteral("scaleMeters"), metadata.scaleMeters},
+        {QStringLiteral("scalePixels"), metadata.scalePixels},
+        {QStringLiteral("metersPerPixel"), static_cast<double>(metadata.scaleMeters) / qMax(1, metadata.scalePixels)}
+    };
+
+    repo->sendRequest_create(
+        m_pendingImportedProjectName.toStdString(),
+        metadata.mapWidthPx,
+        metadata.mapHeightPx,
+        metadata.scaleMeters,
+        metadata.scalePixels);
 }

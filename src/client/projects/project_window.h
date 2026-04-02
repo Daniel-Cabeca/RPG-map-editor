@@ -44,6 +44,10 @@ private:
     ManageMembersDialog* m_manageMembersDialog = nullptr;
     QPointer<MainWindow> m_openEditorWindow;
     int m_openProjectId = -1;
+    bool m_importingArchive = false;
+    int m_pendingImportProjectId = -1;
+    QString m_pendingImportedProjectName;
+    QJsonObject m_pendingImportedArchive;
 
     /* Désactive et/ou cache les actions dépendant d'un projet sélectionné. */
     void disableProjectActions();
@@ -76,6 +80,7 @@ private slots:
     void on_btn_share_clicked();
     void on_btn_pjoin_clicked();
     void on_btn_manageMembers_clicked();
+    void onImportProjectTriggered();
 
     /* helper pour share_clicked */
     void showShareDialog();

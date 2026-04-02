@@ -1911,6 +1911,106 @@ static void session_thread(std::shared_ptr<Session> session) {
                               << ") project=" << projectId << "\n";
                     continue;
                 }
+
+                // ----------------------------------------------------------------
+                // LAYER VISIBILITY
+                // ----------------------------------------------------------------
+                if (type == "req.layer.visibility") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    bool visible = payload.value("visible", true);
+                    if (layerId.empty()) {
+                        send_to_session(session, make_message("err.layer",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","layerId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    g_db->save_event(projectId, layerId, "layer.visibility", payload.dump(), seq, timestamp);
+
+                    broadcast_to_room(projectId, make_message("evt.layer.visibility",
+                        json{ {"projectId", projectId},
+                              {"layerId", layerId},
+                              {"visible", visible},
+                              {"userId", session->userId},
+                              {"username", session->username} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.layer.visibility",
+                        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+                    continue;
+                }
+
+                // ----------------------------------------------------------------
+                // LAYER BITMAP REPLACE
+                // ----------------------------------------------------------------
+                if (type == "req.layer.bitmap.replace") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    std::string layerId = payload.value("layerId", "");
+                    std::string imagePngBase64 = payload.value("imagePngBase64", "");
+                    if (layerId.empty() || imagePngBase64.empty()) {
+                        send_to_session(session, make_message("err.layer",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","layerId ou imagePngBase64 manquant"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    g_db->save_event(projectId, layerId, "layer.bitmap.replace", payload.dump(), seq, timestamp);
+
+                    broadcast_to_room(projectId, make_message("evt.layer.bitmap.replaced",
+                        json{ {"projectId", projectId},
+                              {"serverSeq", seq},
+                              {"userId", session->userId},
+                              {"username", session->username},
+                              {"bitmap", payload} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.layer.bitmap.replaced",
+                        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+                    continue;
+                }
                 
                 // ----------------------------------------------------------------
                 // LOCK LAYER
@@ -2035,6 +2135,56 @@ static void session_thread(std::shared_ptr<Session> session) {
                     continue;
                 }
 
+
+                // ----------------------------------------------------------------
+                // PROJECT SPRITES SYNC
+                // ----------------------------------------------------------------
+                if (type == "req.project.sprites.sync") {
+                    std::string projectId;
+                    {
+                        std::lock_guard<std::mutex> lk(g_stateMutex);
+                        projectId = session->currentProjectId;
+                    }
+
+                    if (projectId.empty()) {
+                        send_to_session(session, make_message("err.operation_failed",
+                            json{ {"code","ERR_NO_PROJECT"},
+                                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    const bool hasSprites = payload.contains("sprites") && payload["sprites"].is_array();
+                    if (!hasSprites) {
+                        send_to_session(session, make_message("err.invalid_payload",
+                            json{ {"code","ERR_INVALID_PAYLOAD"},
+                                  {"message","payload.sprites manquant ou invalide"} }, reqId));
+                        continue;
+                    }
+
+                    auto ps = get_project_state(projectId);
+                    std::uint64_t seq = 0;
+                    std::string timestamp = current_timestamp_iso8601();
+                    {
+                        std::lock_guard<std::mutex> lk(ps->mtx);
+                        ps->serverSeq += 1;
+                        seq = ps->serverSeq;
+                    }
+
+                    const std::string pseudoLayerId = "__project_sprites__";
+                    g_db->save_event(projectId, pseudoLayerId, "project.sprites.sync", payload.dump(), seq, timestamp);
+
+                    broadcast_to_room(projectId, make_message("evt.project.sprites.synced",
+                        json{ {"projectId", projectId},
+                              {"serverSeq", seq},
+                              {"userId", session->userId},
+                              {"username", session->username},
+                              {"library", payload} }
+                    ), session->id);
+
+                    send_to_session(session, make_message("res.project.sprites.synced",
+                        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+                    continue;
+                }
 
                 // ----------------------------------------------------------------
                 // PIXEL BRUSH STROKE

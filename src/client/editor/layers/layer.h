@@ -27,6 +27,7 @@ class Layer {
         QString getName() const { return name; }
         bool isVisible() const { return visibility; }
         QImage& getImage() { return image; }
+        const QImage& getImage() const { return image; }
         LayerType getType() const;
 
         // Setters

@@ -128,6 +128,39 @@ bool sprite_loader::addSprite(QWidget* parent)
     return addedAny;
 }
 
+bool sprite_loader::addSpriteImage(const QImage& image)
+{
+    if (image.isNull()) {
+        return false;
+    }
+
+    if (containsSprite(image)) {
+        return false;
+    }
+
+    sprites_loaded.append(image);
+    return true;
+}
+
+bool sprite_loader::containsSprite(const QImage& image) const
+{
+    if (image.isNull()) {
+        return false;
+    }
+
+    for (const QImage& existing : sprites_loaded) {
+        if (existing.size() != image.size() || existing.format() != image.format()) {
+            continue;
+        }
+
+        if (existing == image) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 // ============================================================================
 // Gestion de la sélection des sprites
 // ============================================================================

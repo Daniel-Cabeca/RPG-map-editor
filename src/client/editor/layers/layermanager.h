@@ -50,6 +50,7 @@ public:
     bool unlockLayer(int layerId, int userId, bool force = false);
 
     void removeLayer(int layerId);
+    void clearAllLayers();
 
 private:
     QVector<Layer*>  layers;

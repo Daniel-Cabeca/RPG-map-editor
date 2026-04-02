@@ -6,10 +6,16 @@
 #include "editor/layers/layermanager.h"
 #include "editor/layers/layer.h"
 #include "editor/layers/pixelLayer.h"
+#include "projects/rpgmap_archive.h"
 
 #include <QColorDialog>
 #include <QAction>
 #include <QActionGroup>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QImageWriter>
+#include <QMenuBar>
+#include <QMessageBox>
 #include <QVector>
 #include <QBuffer>
 #include <QKeyEvent>
@@ -26,6 +32,7 @@
 #include <QUuid>
 #include <QtGlobal>
 #include <QLabel>
+#include <QRegularExpression>
 #include <QStatusBar>
 #include <QVector2D>
 #include <numeric>
@@ -107,6 +114,47 @@ void appendLinePoints(QVector<QPoint>& points, QPoint start, QPoint end)
         }
     }
 }
+QString encodeImageToBase64Png(const QImage& image)
+{
+    if (image.isNull()) {
+        return QString();
+    }
+
+    QByteArray pngBytes;
+    QBuffer buffer(&pngBytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return QString::fromLatin1(pngBytes.toBase64());
+}
+
+QImage decodeImageFromBase64Png(const QString& base64)
+{
+    if (base64.isEmpty()) {
+        return QImage();
+    }
+
+    const QByteArray bytes = QByteArray::fromBase64(base64.toLatin1());
+    QImage image;
+    image.loadFromData(bytes, "PNG");
+    return image;
+}
+
+QString defaultProjectFileStem(const QString& name)
+{
+    QString stem = name.trimmed();
+    if (stem.isEmpty()) {
+        stem = QStringLiteral("project");
+    }
+
+    stem.replace(QRegularExpression(QStringLiteral(R"([^A-Za-z0-9_\-]+)")), QStringLiteral("_"));
+    stem.replace(QRegularExpression(QStringLiteral(R"(_+)")), QStringLiteral("_"));
+    stem.remove(QRegularExpression(QStringLiteral(R"(^_+|_+$)")));
+
+    if (stem.isEmpty()) {
+        stem = QStringLiteral("project");
+    }
+    return stem;
+}
 }
 
 // ============================================================================
@@ -134,6 +182,15 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     // de sprites par défaut utilisé par le gestionnaire de couches.
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
+
+    if (ui->menubar) {
+        QMenu* projectMenu = ui->menubar->addMenu(QStringLiteral("Projet"));
+        QAction* exportImageAction = projectMenu->addAction(QStringLiteral("Exporter l'image…"));
+        QAction* exportArchiveAction = projectMenu->addAction(QStringLiteral("Exporter le projet (.rpgmap)…"));
+
+        connect(exportImageAction, &QAction::triggered, this, &MainWindow::promptExportImage);
+        connect(exportArchiveAction, &QAction::triggered, this, &MainWindow::promptExportArchive);
+    }
 
     // Prépare les boutons de modes puis positionne la barre d'outils supérieure.
     setupModeButtons();
@@ -742,6 +799,243 @@ void MainWindow::update_curseur() {
 MainWindow::~MainWindow()
 {
     delete ui;
+}
+
+QImage MainWindow::renderVisibleBaseImage() const
+{
+    QImage composite(qMax(1, m_mapWidthPx), qMax(1, m_mapHeightPx), QImage::Format_ARGB32);
+    composite.fill(Qt::transparent);
+
+    QPainter painter(&composite);
+    for (Layer* layer : layer_manager.getLayers()) {
+        if (!layer || !layer->isVisible()) {
+            continue;
+        }
+
+        painter.drawImage(layer->getOffset(), layer->getImage());
+    }
+
+    return composite;
+}
+
+QJsonObject MainWindow::buildArchiveDocument() const
+{
+    QJsonObject project;
+    project[QStringLiteral("name")] = m_projectDisplayName.isEmpty() ? windowTitle() : m_projectDisplayName;
+    project[QStringLiteral("mapWidthPx")] = m_mapWidthPx;
+    project[QStringLiteral("mapHeightPx")] = m_mapHeightPx;
+    project[QStringLiteral("scaleMeters")] = m_scaleMeters;
+    project[QStringLiteral("scalePixels")] = m_scalePixels;
+    project[QStringLiteral("metersPerPixel")] = m_metersPerPixel;
+
+    QJsonArray spriteLibrary;
+    for (const QImage& spriteImage : sprites.getSprites()) {
+        const QString encoded = encodeImageToBase64Png(spriteImage);
+        if (!encoded.isEmpty()) {
+            spriteLibrary.append(encoded);
+        }
+    }
+
+    QJsonArray layersArray;
+    for (Layer* layer : layer_manager.getLayers()) {
+        if (!layer) {
+            continue;
+        }
+
+        QJsonObject layerObject;
+        layerObject[QStringLiteral("id")] = layer->getId();
+        layerObject[QStringLiteral("name")] = layer->getName();
+        layerObject[QStringLiteral("type")] = layerTypeToString(layer->getType());
+        layerObject[QStringLiteral("visible")] = layer->isVisible();
+        layerObject[QStringLiteral("offsetX")] = layer->getOffset().x();
+        layerObject[QStringLiteral("offsetY")] = layer->getOffset().y();
+
+        if (const auto* pixelLayer = dynamic_cast<PixelLayer*>(layer)) {
+            layerObject[QStringLiteral("imagePngBase64")] = encodeImageToBase64Png(pixelLayer->getImage());
+        } else if (const auto* objectLayer = dynamic_cast<ObjectLayer*>(layer)) {
+            QJsonArray objectsArray;
+            for (const ObjetPlace& object : objectLayer->getObjects()) {
+                QJsonObject objectJson;
+                objectJson[QStringLiteral("objectId")] = object.objectId;
+                objectJson[QStringLiteral("x")] = object.centre.x();
+                objectJson[QStringLiteral("y")] = object.centre.y();
+                objectJson[QStringLiteral("spritePngBase64")] = encodeImageToBase64Png(object.sprite);
+                objectsArray.append(objectJson);
+            }
+            layerObject[QStringLiteral("objects")] = objectsArray;
+        }
+
+        layersArray.append(layerObject);
+    }
+
+    QJsonObject root;
+    root[QStringLiteral("format")] = QStringLiteral("rpgmap");
+    root[QStringLiteral("version")] = 1;
+    root[QStringLiteral("project")] = project;
+    root[QStringLiteral("activeLayerId")] = layer_manager.getActiveLayer() ? layer_manager.getActiveLayer()->getId() : -1;
+    root[QStringLiteral("spriteLibrary")] = spriteLibrary;
+    root[QStringLiteral("layers")] = layersArray;
+    return root;
+}
+
+bool MainWindow::exportArchiveToFile(const QString& filePath, QString* errorMessage) const
+{
+    return rpgmap_archive::saveToFile(filePath, buildArchiveDocument(), errorMessage);
+}
+
+bool MainWindow::applyArchiveDocument(const QJsonObject& archive, QString* errorMessage)
+{
+    rpgmap_archive::Metadata metadata;
+    if (!rpgmap_archive::extractMetadata(archive, &metadata, errorMessage)) {
+        return false;
+    }
+
+    if (metadata.mapWidthPx != m_mapWidthPx || metadata.mapHeightPx != m_mapHeightPx
+        || metadata.scaleMeters != m_scaleMeters || metadata.scalePixels != m_scalePixels) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("La géométrie du projet importé ne correspond pas au projet actuellement ouvert.");
+        }
+        return false;
+    }
+
+    m_projectDisplayName = metadata.projectName;
+    clearObjectSelection();
+    layer_manager.clearAllLayers();
+    updateLayerDisplay();
+    update();
+
+    const QJsonArray spriteLibrary = archive.value(QStringLiteral("spriteLibrary")).toArray();
+    QVector<QImage> spritesToSync;
+    spritesToSync.reserve(spriteLibrary.size());
+    for (const QJsonValue& spriteValue : spriteLibrary) {
+        const QImage spriteImage = decodeImageFromBase64Png(spriteValue.toString());
+        if (spriteImage.isNull()) {
+            continue;
+        }
+        if (sprites.addSpriteImage(spriteImage)) {
+            spritesToSync.append(spriteImage);
+        }
+    }
+    reloadSpriteWindow();
+    if (!spritesToSync.isEmpty()) {
+        sendProjectSpritesSync(spritesToSync);
+    }
+
+    const QJsonArray layersArray = archive.value(QStringLiteral("layers")).toArray();
+    for (const QJsonValue& layerValue : layersArray) {
+        const QJsonObject layerObject = layerValue.toObject();
+        const int layerId = layerObject.value(QStringLiteral("id")).toInt(-1);
+        const QString layerName = layerObject.value(QStringLiteral("name")).toString();
+        const LayerType layerType = stringToLayerType(layerObject.value(QStringLiteral("type")).toString());
+        if (layerId < 0 || layerType == LayerType::unknown) {
+            continue;
+        }
+
+        Layer* createdLayer = layer_manager.createLayerWithId(layerType, layerId, layerName, m_mapWidthPx, m_mapHeightPx);
+        if (!createdLayer) {
+            continue;
+        }
+
+        sendMsgLayerCreationSuppr(QStringLiteral("create"), layerId, createdLayer->getName(), layerType);
+
+        const QPoint layerOffset(layerObject.value(QStringLiteral("offsetX")).toInt(),
+                                 layerObject.value(QStringLiteral("offsetY")).toInt());
+        createdLayer->setOffset(layerOffset);
+        if (!layerOffset.isNull()) {
+            sendMsgLayerOffset(layerId, layerOffset.x(), layerOffset.y());
+        }
+
+        const bool visible = layerObject.value(QStringLiteral("visible")).toBool(true);
+        if (createdLayer->isVisible() != visible) {
+            layer_manager.toggleLayerVisibility(layerId);
+        }
+        sendLayerVisibility(layerId, visible);
+
+        if (auto* pixelLayer = dynamic_cast<PixelLayer*>(createdLayer)) {
+            const QImage image = decodeImageFromBase64Png(layerObject.value(QStringLiteral("imagePngBase64")).toString());
+            if (!image.isNull()) {
+                pixelLayer->setImage(image.convertToFormat(QImage::Format_ARGB32));
+                sendLayerBitmapReplace(layerId, pixelLayer->getImage());
+            }
+        } else if (auto* objectLayer = dynamic_cast<ObjectLayer*>(createdLayer)) {
+            const QJsonArray objectsArray = layerObject.value(QStringLiteral("objects")).toArray();
+            for (const QJsonValue& objectValue : objectsArray) {
+                const QJsonObject objectJson = objectValue.toObject();
+                const QImage spriteImage = decodeImageFromBase64Png(objectJson.value(QStringLiteral("spritePngBase64")).toString());
+                if (spriteImage.isNull()) {
+                    continue;
+                }
+
+                const QPoint worldPos = clampWorldToMap(QPoint(objectJson.value(QStringLiteral("x")).toInt(),
+                                                               objectJson.value(QStringLiteral("y")).toInt()));
+                const QString objectId = objectJson.value(QStringLiteral("objectId")).toString();
+                objectLayer->placeSpriteImageAt(spriteImage, worldPos, 5, objectId);
+                sendSpritePlacementImage(layerId, spriteImage, worldPos, objectId);
+            }
+        }
+    }
+
+    if (layer_manager.getLayers().isEmpty()) {
+        Layer* defaultLayer = layer_manager.createPixelLayer(QStringLiteral("Pixel Layer 0"), m_mapWidthPx, m_mapHeightPx);
+        sendMsgLayerCreationSuppr(QStringLiteral("create"), defaultLayer->getId(), defaultLayer->getName(), defaultLayer->getType());
+    }
+
+    const int activeLayerId = archive.value(QStringLiteral("activeLayerId")).toInt(-1);
+    if (layer_manager.getLayer(activeLayerId)) {
+        layer_manager.setActiveLayer(activeLayerId);
+    }
+
+    updateLayerDisplay();
+    update();
+    refreshMinimap();
+    return true;
+}
+
+void MainWindow::promptExportImage()
+{
+    QString defaultName = defaultProjectFileStem(m_projectDisplayName.isEmpty() ? windowTitle() : m_projectDisplayName);
+    QString filePath = QFileDialog::getSaveFileName(
+        this,
+        QStringLiteral("Exporter l'image du projet"),
+        defaultName + QStringLiteral(".png"),
+        QStringLiteral("Images (*.png *.jpg *.jpeg *.bmp)"));
+
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    QFileInfo info(filePath);
+    if (info.suffix().isEmpty()) {
+        filePath += QStringLiteral(".png");
+    }
+
+    const QImage rendered = renderVisibleBaseImage();
+    if (rendered.save(filePath)) {
+        QMessageBox::information(this, QStringLiteral("Export"), QStringLiteral("Image exportée avec succès."));
+    } else {
+        QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("Impossible d'exporter l'image."));
+    }
+}
+
+void MainWindow::promptExportArchive()
+{
+    QString defaultName = defaultProjectFileStem(m_projectDisplayName.isEmpty() ? windowTitle() : m_projectDisplayName);
+    QString filePath = QFileDialog::getSaveFileName(
+        this,
+        QStringLiteral("Exporter le projet"),
+        defaultName + QStringLiteral(".rpgmap"),
+        QStringLiteral("Projet RPG Map (*.rpgmap)"));
+
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    QString errorMessage;
+    if (exportArchiveToFile(filePath, &errorMessage)) {
+        QMessageBox::information(this, QStringLiteral("Export"), QStringLiteral("Projet exporté au format .rpgmap."));
+    } else {
+        QMessageBox::warning(this, QStringLiteral("Export"), errorMessage.isEmpty() ? QStringLiteral("Impossible d'exporter le projet.") : errorMessage);
+    }
 }
 
 // ============================================================================
@@ -1528,6 +1822,127 @@ bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage
 
     m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
     return true;
+}
+
+void MainWindow::sendLayerBitmapReplace(int layerId, const QImage& image)
+{
+    if (!m_ws || !m_ws->isValid() || image.isNull()) {
+        return;
+    }
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["imagePngBase64"] = encodeImageToBase64Png(image);
+
+    QJsonObject message;
+    message["type"] = "req.layer.bitmap.replace";
+    message["payload"] = payload;
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::receiveLayerBitmapReplace(const QVariantMap& rawPayload)
+{
+    const QVariantMap payload = rawPayload.contains("bitmap") && rawPayload.value("bitmap").canConvert<QVariantMap>()
+        ? rawPayload.value("bitmap").toMap()
+        : rawPayload;
+
+    const int layerId = payload.value("layerId").toString().toInt();
+    auto* pixelLayer = dynamic_cast<PixelLayer*>(layer_manager.getLayer(layerId));
+    if (!pixelLayer) {
+        return;
+    }
+
+    const QImage image = decodeImageFromBase64Png(payload.value("imagePngBase64").toString());
+    if (image.isNull()) {
+        return;
+    }
+
+    pixelLayer->setImage(image.convertToFormat(QImage::Format_ARGB32));
+    update();
+    refreshMinimap();
+}
+
+void MainWindow::sendLayerVisibility(int layerId, bool visible)
+{
+    if (!m_ws || !m_ws->isValid()) {
+        return;
+    }
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["visible"] = visible;
+
+    QJsonObject message;
+    message["type"] = "req.layer.visibility";
+    message["payload"] = payload;
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::receiveLayerVisibility(const QVariantMap& rawPayload)
+{
+    const QVariantMap payload = rawPayload.contains("visibility") && rawPayload.value("visibility").canConvert<QVariantMap>()
+        ? rawPayload.value("visibility").toMap()
+        : rawPayload;
+
+    const int layerId = payload.value("layerId").toString().toInt();
+    Layer* layer = layer_manager.getLayer(layerId);
+    if (!layer) {
+        return;
+    }
+
+    const bool visible = payload.value("visible", true).toBool();
+    if (layer->isVisible() != visible) {
+        layer_manager.toggleLayerVisibility(layerId);
+        updateLayerDisplay();
+        update();
+    }
+}
+
+void MainWindow::sendProjectSpritesSync(const QVector<QImage>& spritesToSync)
+{
+    if (!m_ws || !m_ws->isValid() || spritesToSync.isEmpty()) {
+        return;
+    }
+
+    QJsonArray spritesArray;
+    for (const QImage& spriteImage : spritesToSync) {
+        const QString encoded = encodeImageToBase64Png(spriteImage);
+        if (!encoded.isEmpty()) {
+            spritesArray.append(encoded);
+        }
+    }
+
+    if (spritesArray.isEmpty()) {
+        return;
+    }
+
+    QJsonObject payload;
+    payload["sprites"] = spritesArray;
+
+    QJsonObject message;
+    message["type"] = "req.project.sprites.sync";
+    message["payload"] = payload;
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::receiveProjectSpritesSync(const QVariantMap& rawPayload)
+{
+    const QVariantMap payload = rawPayload.contains("library") && rawPayload.value("library").canConvert<QVariantMap>()
+        ? rawPayload.value("library").toMap()
+        : rawPayload;
+
+    const QVariantList spriteList = payload.value("sprites").toList();
+    bool addedAny = false;
+    for (const QVariant& spriteValue : spriteList) {
+        const QImage spriteImage = decodeImageFromBase64Png(spriteValue.toString());
+        if (!spriteImage.isNull()) {
+            addedAny = sprites.addSpriteImage(spriteImage) || addedAny;
+        }
+    }
+
+    if (addedAny) {
+        reloadSpriteWindow();
+    }
 }
 
 // ============================================================================
@@ -2457,6 +2872,7 @@ void MainWindow::updateLayerDisplay()
             Layer* l = layer_manager.getLayer(layerId);
             if (l && l->isVisible() != checked) {
                 layer_manager.toggleLayerVisibility(layerId);
+                sendLayerVisibility(layerId, checked);
                 updateLayerDisplay();
                 update();
             }
@@ -2545,6 +2961,7 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
     if (!item) return;
     int layerId = item->data(Qt::UserRole).toInt();
     layer_manager.toggleLayerVisibility(layerId);
+    sendLayerVisibility(layerId, layer_manager.getLayer(layerId) ? layer_manager.getLayer(layerId)->isVisible() : true);
     updateLayerDisplay();
     update();
 }
@@ -2738,6 +3155,9 @@ void MainWindow::onTextMessageReceived(const QString &message) {
     else if (type == "object.selection.delete" || type == "evt.object.selection.deleted") {
         receiveObjectDelete(payload);
     }
+    else if (type == "project.sprites.sync" || type == "evt.project.sprites.synced") {
+        receiveProjectSpritesSync(payload);
+    }
     // Les messages liés aux couches sont délégués à un handler dédié afin
     // de centraliser la logique create/delete/priority/offset/lock.
     else if (type.startsWith("layer.") || type.startsWith("evt.layer.")) {
@@ -2794,6 +3214,12 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
 
         layer_manager.setLayerOffset(layerId, QPoint(dx, dy));
         update();
+    }
+    else if (type == "layer.visibility" || type == "evt.layer.visibility") {
+        receiveLayerVisibility(payload);
+    }
+    else if (type == "layer.bitmap.replace" || type == "evt.layer.bitmap.replaced") {
+        receiveLayerBitmapReplace(payload);
     }
     // ---- Verrou ----
     else if (type == "layer.lock" || type == "evt.layer.locked") {

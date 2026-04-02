@@ -14,6 +14,7 @@ class sprite_loader
 public:
     sprite_loader();
     bool addSprite(QWidget* parent = nullptr);
+    bool addSpriteImage(const QImage& image);
 
     const QImage select_sprite(int new_sprite_id);
     bool toggle_sprite_selection(int sprite_id);
@@ -26,6 +27,7 @@ public:
     int getSelectedIndex() const;
     int getRandomSelectedIndex() const;
     bool isSelected(int sprite_id) const;
+    bool containsSprite(const QImage& image) const;
 
     float getEspacement() const;
     void setEspacement(int pourcentage);

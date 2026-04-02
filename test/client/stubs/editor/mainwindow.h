@@ -3,6 +3,7 @@
 
 #include <QMainWindow>
 #include <QString>
+#include <QJsonObject>
 #include <QWebSocket>
 
 class MainWindow : public QMainWindow {
@@ -26,6 +27,10 @@ public:
         m_username = username;
     }
 
+    void setProjectDisplayName(const QString& projectName) { m_projectName = projectName; }
+    QString projectDisplayName() const { return m_projectName; }
+    bool applyArchiveDocument(const QJsonObject&, QString* = nullptr) { return true; }
+
     int mapWidthPx() const { return m_mapWidthPx; }
     int mapHeightPx() const { return m_mapHeightPx; }
     int scaleMeters() const { return m_scaleMeters; }
@@ -40,6 +45,7 @@ private:
     int m_scalePixels;
     int m_userId = -1;
     QString m_username;
+    QString m_projectName;
     QWebSocket* m_ws = nullptr;
 };
 

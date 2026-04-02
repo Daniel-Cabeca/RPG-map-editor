@@ -87,6 +87,12 @@ public:
     void setWs(QWebSocket* ws);
 
     void setMyUserId(int userId, const QString& username) {m_myUserId = userId; m_myUsername = username;}
+    void setProjectDisplayName(const QString& projectName) { m_projectDisplayName = projectName; }
+    QString projectDisplayName() const { return m_projectDisplayName; }
+
+    QJsonObject buildArchiveDocument() const;
+    bool applyArchiveDocument(const QJsonObject& archive, QString* errorMessage = nullptr);
+    bool exportArchiveToFile(const QString& filePath, QString* errorMessage = nullptr) const;
 
 
 private:
@@ -147,6 +153,7 @@ private:
 
     int m_myUserId = -1;
     QString m_myUsername;
+    QString m_projectDisplayName;
 
     // === VERROU DE COUCHE ===
     bool isLayerEditableByMe(Layer* layer) const;
@@ -246,6 +253,16 @@ private:
     void pasteCopiedObjects();
     bool sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId);
     bool tryPlaceSelectedSpriteAt(const QPoint& screenPos);
+
+    QImage renderVisibleBaseImage() const;
+    void promptExportImage();
+    void promptExportArchive();
+    void sendLayerBitmapReplace(int layerId, const QImage& image);
+    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);
+    void sendLayerVisibility(int layerId, bool visible);
+    void receiveLayerVisibility(const QVariantMap& rawPayload);
+    void sendProjectSpritesSync(const QVector<QImage>& spritesToSync);
+    void receiveProjectSpritesSync(const QVariantMap& rawPayload);
 
     void refreshMinimap();
     Minimap* m_minimap = nullptr;

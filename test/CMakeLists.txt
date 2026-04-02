@@ -477,6 +477,54 @@ if(QT_FOUND)
         PROPERTIES LABELS "unit;client;editor;tools"
     )
 
+
+
+    add_executable(mainwindow_unit_tests
+        client/editor/mainwindow_tests.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow.h
+        ${PROJECT_ROOT}/src/client/editor/mainwindow.ui
+        ${PROJECT_ROOT}/src/client/editor/minimap.cpp
+        ${PROJECT_ROOT}/src/client/editor/minimap.h
+        ${PROJECT_ROOT}/src/client/editor/layers/layermanager.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/toolmanager.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/outil.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/outilbrosse.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.h
+    )
+
+    target_compile_features(mainwindow_unit_tests PRIVATE cxx_std_17)
+    target_include_directories(mainwindow_unit_tests PRIVATE
+        ${PROJECT_ROOT}/src/client
+        ${PROJECT_ROOT}/src/client/editor
+        ${PROJECT_ROOT}/src/client/editor/layers
+        ${PROJECT_ROOT}/src/client/editor/tools
+        ${PROJECT_ROOT}/src/client/editor/assets
+    )
+    target_compile_definitions(mainwindow_unit_tests PRIVATE
+        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
+    )
+    target_link_libraries(mainwindow_unit_tests PRIVATE
+        GTest::gtest
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::WebSockets
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+
+    gtest_discover_tests(mainwindow_unit_tests
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+        DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS "unit;client;editor;ui"
+    )
+
     add_executable(role_dialog_unit_tests
         client/projects/role_dialog_tests.cpp
         ${PROJECT_ROOT}/src/client/projects/role_dialog.cpp

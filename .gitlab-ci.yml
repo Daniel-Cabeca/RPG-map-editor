@@ -31,7 +31,7 @@ build:
     - ccache --show-stats || true
   artifacts:
     when: always
-    expire_in: 1 week
+    expire_in: 5 mins
     paths:
       - build/
 
@@ -44,7 +44,7 @@ unit_tests:
     - ctest --test-dir "$CI_PROJECT_DIR/build" --output-on-failure -L unit
   artifacts:
     when: always
-    expire_in: 1 week
+    expire_in: 5 mins
     paths:
       - build/Testing/
       - build/test/runtime/

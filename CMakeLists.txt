@@ -63,7 +63,6 @@ set_output_dir_if_target_exists(outil_unit_tests test)
 set_output_dir_if_target_exists(outilbrosse_unit_tests test)
 set_output_dir_if_target_exists(outilgomme_unit_tests test)
 set_output_dir_if_target_exists(toolmanager_unit_tests test)
-set_output_dir_if_target_exists(mainwindow_unit_tests test)
 
 if(TARGET main)
     add_custom_target(client DEPENDS main)
@@ -150,12 +149,6 @@ if(TARGET toolmanager_unit_tests)
     list(APPEND ALL_TEST_TARGETS toolmanager_unit_tests)
     list(APPEND UNIT_TEST_TARGETS toolmanager_unit_tests)
 endif()
-
-if(TARGET mainwindow_unit_tests)
-    list(APPEND ALL_TEST_TARGETS mainwindow_unit_tests)
-    list(APPEND UNIT_TEST_TARGETS mainwindow_unit_tests)
-endif()
-
 
 if(ALL_TEST_TARGETS)
     add_custom_target(tests DEPENDS ${ALL_TEST_TARGETS})

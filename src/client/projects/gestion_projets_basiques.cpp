@@ -7,6 +7,25 @@
 #include <QtGlobal>
 #include <QJsonParseError>
 
+namespace {
+
+int jsonValueToInt(const QJsonValue& value, int defaultValue = -1)
+{
+    if (value.isDouble()) {
+        return value.toInt(defaultValue);
+    }
+
+    if (value.isString()) {
+        bool ok = false;
+        const int parsed = value.toString().toInt(&ok);
+        return ok ? parsed : defaultValue;
+    }
+
+    return defaultValue;
+}
+
+} // namespace
+
 // ============================================================================
 // Envoi générique des requêtes au serveur
 // ============================================================================
@@ -218,7 +237,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // Cas 2 : création de projet réussie
     // ------------------------------------------------------------------------
     if (type == "res.project.create_ok") {
-        int projectId = payload.value("projectId").toInt(-1);
+        const int projectId = jsonValueToInt(payload.value("projectId"), -1);
         if (projectId < 0) {
             emit networkError("create_ok sans projectId");
             return;
@@ -253,7 +272,11 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             QJsonObject obj = data.toObject();
 
             ProjectMetaData meta;
-            meta.id = obj.value("id").toInt();
+            meta.id = jsonValueToInt(obj.value("id"), -1);
+            if (meta.id < 0) {
+                continue;
+            }
+
             meta.name = obj.value("name").toString().toStdString();
             meta.role = roleFromString(obj.value("role").toString("viewer"));
             meta.mapWidthPx = obj.value("mapWidthPx").toInt(1500);
@@ -289,8 +312,14 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // Cas 5 : ouverture de projet confirmée
     // ------------------------------------------------------------------------
     if (type == "res.project.joined") {
-        // Le serveur renvoie les informations nécessaires pour ouvrir l'éditeur
-        ProjectId id = payload.value("projectId").toInt();
+        // Le serveur renvoie parfois projectId sous forme de chaîne.
+        // On l'accepte pour éviter d'ouvrir le projet avec l'id 0.
+        const ProjectId id = jsonValueToInt(payload.value("projectId"), -1);
+        if (id < 0) {
+            emit networkError("joined sans projectId valide");
+            return;
+        }
+
         const int mapWidthPx = payload.value("mapWidthPx").toInt(1500);
         const int mapHeightPx = payload.value("mapHeightPx").toInt(1500);
         const int scaleMeters = payload.value("scaleMeters").toInt(1);
@@ -354,7 +383,11 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             QJsonObject obj = data.toObject();
 
             ProjectMember member;
-            member.userId = obj.value("userId").toInt();
+            member.userId = jsonValueToInt(obj.value("userId"), -1);
+            if (member.userId < 0) {
+                continue;
+            }
+
             member.username = obj.value("username").toString();
             member.role = roleFromString(obj.value("role").toString());
 
@@ -411,7 +444,11 @@ void ProjectRepository::onTextMessageReceived(QString message) {
             QJsonObject obj = value.toObject();
 
             ProjectMember member;
-            member.userId = obj["userId"].toInt();
+            member.userId = jsonValueToInt(obj["userId"], -1);
+            if (member.userId < 0) {
+                continue;
+            }
+
             member.username = obj["username"].toString();
             member.role = roleFromString(obj["role"].toString());
 

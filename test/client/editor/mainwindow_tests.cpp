@@ -183,6 +183,66 @@ TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWit
     EXPECT_EQ(layers->count(), 1);
 }
 
+TEST(MainWindowArchiveTest, ApplyArchiveDocumentRestoresArchiveStateWithoutClampingOrRenamingProject)
+{
+    MainWindow source(80, 60, 1, 1);
+    showReady(source);
+    source.setProjectDisplayName(QStringLiteral("Archive Source"));
+
+    auto* pixelLayer = dynamic_cast<PixelLayer*>(source.layer_manager.getActiveLayer());
+    ASSERT_NE(pixelLayer, nullptr);
+
+    QImage pixelImage(80, 60, QImage::Format_ARGB32);
+    pixelImage.fill(Qt::transparent);
+    const QColor markerColor(17, 34, 51, 255);
+    pixelImage.setPixelColor(12, 8, markerColor);
+    pixelLayer->setImage(pixelImage);
+    source.layer_manager.setLayerOffset(pixelLayer->getId(), QPoint(3, 4));
+
+    auto* objectLayer = source.layer_manager.createObjectLayer(&source.sprites, QStringLiteral("Objects"), 80, 60);
+    ASSERT_NE(objectLayer, nullptr);
+    source.layer_manager.setLayerOffset(objectLayer->getId(), QPoint(-6, 7));
+
+    QImage customSprite(6, 4, QImage::Format_ARGB32);
+    customSprite.fill(QColor(220, 40, 40, 255));
+    ASSERT_TRUE(source.sprites.addSpriteImage(customSprite));
+    ASSERT_TRUE(objectLayer->placeSpriteImageAt(customSprite, QPoint(-5, 12), 5, QStringLiteral("outside-left")));
+    ASSERT_TRUE(objectLayer->placeSpriteImageAt(customSprite, QPoint(30, 20), 5, QStringLiteral("inside")));
+
+    source.layer_manager.setActiveLayer(objectLayer->getId());
+
+    const QJsonObject archive = source.buildArchiveDocument();
+
+    MainWindow target(80, 60, 1, 1);
+    showReady(target);
+    target.setProjectDisplayName(QStringLiteral("Imported Copy"));
+
+    QString errorMessage;
+    ASSERT_TRUE(target.applyArchiveDocument(archive, &errorMessage)) << errorMessage.toStdString();
+
+    EXPECT_EQ(target.projectDisplayName(), QStringLiteral("Imported Copy"));
+    ASSERT_EQ(target.layer_manager.getLayers().size(), 2);
+
+    auto* importedPixelLayer = dynamic_cast<PixelLayer*>(target.layer_manager.getLayer(pixelLayer->getId()));
+    ASSERT_NE(importedPixelLayer, nullptr);
+    EXPECT_EQ(importedPixelLayer->getImage().pixelColor(12, 8), markerColor);
+    EXPECT_EQ(importedPixelLayer->getOffset(), QPoint(3, 4));
+
+    auto* importedObjectLayer = dynamic_cast<ObjectLayer*>(target.layer_manager.getLayer(objectLayer->getId()));
+    ASSERT_NE(importedObjectLayer, nullptr);
+    ASSERT_EQ(importedObjectLayer->getObjectCount(), 2);
+    EXPECT_EQ(importedObjectLayer->getOffset(), QPoint(-6, 7));
+    EXPECT_TRUE(target.sprites.containsSprite(customSprite));
+
+    EXPECT_EQ(importedObjectLayer->getObjects().at(0).objectId, QStringLiteral("outside-left"));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(0).centre, QPoint(-5, 12));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(1).objectId, QStringLiteral("inside"));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(1).centre, QPoint(30, 20));
+
+    ASSERT_NE(target.layer_manager.getActiveLayer(), nullptr);
+    EXPECT_EQ(target.layer_manager.getActiveLayer()->getId(), objectLayer->getId());
+}
+
 TEST(MainWindowNavigationTest, KeyboardNavigationAndWheelZoomUpdateViewportState)
 {
     MainWindow window(1200, 900, 1, 1);

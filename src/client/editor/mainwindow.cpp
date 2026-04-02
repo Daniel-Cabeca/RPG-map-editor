@@ -34,6 +34,7 @@
 #include <QLabel>
 #include <QRegularExpression>
 #include <QStatusBar>
+#include <algorithm>
 #include <QVector2D>
 #include <numeric>
 
@@ -801,6 +802,73 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
+QRect MainWindow::importedVisibleContentBounds() const
+{
+    QRect contentBounds;
+    bool hasContent = false;
+
+    const auto uniteBounds = [&](const QRect& bounds, const QPoint& offset) {
+        if (!bounds.isValid() || bounds.isNull()) {
+            return;
+        }
+
+        const QRect translated = bounds.translated(offset);
+        if (!hasContent) {
+            contentBounds = translated;
+            hasContent = true;
+        } else {
+            contentBounds = contentBounds.united(translated);
+        }
+    };
+
+    for (Layer* layer : layer_manager.getLayers()) {
+        if (!layer || !layer->isVisible()) {
+            continue;
+        }
+
+        if (const auto* objectLayer = dynamic_cast<const ObjectLayer*>(layer)) {
+            QStringList objectIds;
+            objectIds.reserve(objectLayer->getObjectCount());
+            for (const ObjetPlace& object : objectLayer->getObjects()) {
+                if (!object.objectId.isEmpty()) {
+                    objectIds.append(object.objectId);
+                }
+            }
+            uniteBounds(objectLayer->boundingRectForObjects(objectIds), layer->getOffset());
+            continue;
+        }
+
+        const QImage sourceImage = layer->getImage().format() == QImage::Format_ARGB32
+            ? layer->getImage()
+            : layer->getImage().convertToFormat(QImage::Format_ARGB32);
+
+        int minX = sourceImage.width();
+        int minY = sourceImage.height();
+        int maxX = -1;
+        int maxY = -1;
+
+        for (int y = 0; y < sourceImage.height(); ++y) {
+            const QRgb* scanLine = reinterpret_cast<const QRgb*>(sourceImage.constScanLine(y));
+            for (int x = 0; x < sourceImage.width(); ++x) {
+                if (qAlpha(scanLine[x]) == 0) {
+                    continue;
+                }
+
+                minX = qMin(minX, x);
+                minY = qMin(minY, y);
+                maxX = qMax(maxX, x);
+                maxY = qMax(maxY, y);
+            }
+        }
+
+        if (maxX >= minX && maxY >= minY) {
+            uniteBounds(QRect(QPoint(minX, minY), QPoint(maxX, maxY)), layer->getOffset());
+        }
+    }
+
+    return hasContent ? contentBounds.normalized() : QRect();
+}
+
 QImage MainWindow::renderVisibleBaseImage() const
 {
     QImage composite(qMax(1, m_mapWidthPx), qMax(1, m_mapHeightPx), QImage::Format_ARGB32);
@@ -849,6 +917,7 @@ QJsonObject MainWindow::buildArchiveDocument() const
         layerObject[QStringLiteral("visible")] = layer->isVisible();
         layerObject[QStringLiteral("offsetX")] = layer->getOffset().x();
         layerObject[QStringLiteral("offsetY")] = layer->getOffset().y();
+        layerObject[QStringLiteral("stackIndex")] = layer_manager.getIdxLayer(layer->getId());
 
         if (const auto* pixelLayer = dynamic_cast<PixelLayer*>(layer)) {
             layerObject[QStringLiteral("imagePngBase64")] = encodeImageToBase64Png(pixelLayer->getImage());
@@ -898,7 +967,9 @@ bool MainWindow::applyArchiveDocument(const QJsonObject& archive, QString* error
         return false;
     }
 
-    m_projectDisplayName = metadata.projectName;
+    if (m_projectDisplayName.trimmed().isEmpty()) {
+        m_projectDisplayName = metadata.projectName;
+    }
     clearObjectSelection();
     layer_manager.clearAllLayers();
     updateLayerDisplay();
@@ -921,9 +992,34 @@ bool MainWindow::applyArchiveDocument(const QJsonObject& archive, QString* error
         sendProjectSpritesSync(spritesToSync);
     }
 
+    struct ArchiveLayerRestoreEntry {
+        QJsonObject json;
+        int stackIndex = 0;
+        int originalIndex = 0;
+    };
+
+    QVector<ArchiveLayerRestoreEntry> layerEntries;
     const QJsonArray layersArray = archive.value(QStringLiteral("layers")).toArray();
-    for (const QJsonValue& layerValue : layersArray) {
-        const QJsonObject layerObject = layerValue.toObject();
+    layerEntries.reserve(layersArray.size());
+    for (int i = 0; i < layersArray.size(); ++i) {
+        const QJsonObject layerObject = layersArray.at(i).toObject();
+        ArchiveLayerRestoreEntry entry;
+        entry.json = layerObject;
+        entry.stackIndex = layerObject.value(QStringLiteral("stackIndex")).toInt(i);
+        entry.originalIndex = i;
+        layerEntries.append(entry);
+    }
+
+    std::sort(layerEntries.begin(), layerEntries.end(), [](const ArchiveLayerRestoreEntry& lhs,
+                                                           const ArchiveLayerRestoreEntry& rhs) {
+        if (lhs.stackIndex != rhs.stackIndex) {
+            return lhs.stackIndex < rhs.stackIndex;
+        }
+        return lhs.originalIndex < rhs.originalIndex;
+    });
+
+    for (const ArchiveLayerRestoreEntry& entry : std::as_const(layerEntries)) {
+        const QJsonObject layerObject = entry.json;
         const int layerId = layerObject.value(QStringLiteral("id")).toInt(-1);
         const QString layerName = layerObject.value(QStringLiteral("name")).toString();
         const LayerType layerType = stringToLayerType(layerObject.value(QStringLiteral("type")).toString());
@@ -966,8 +1062,8 @@ bool MainWindow::applyArchiveDocument(const QJsonObject& archive, QString* error
                     continue;
                 }
 
-                const QPoint worldPos = clampWorldToMap(QPoint(objectJson.value(QStringLiteral("x")).toInt(),
-                                                               objectJson.value(QStringLiteral("y")).toInt()));
+                const QPoint worldPos(objectJson.value(QStringLiteral("x")).toInt(),
+                                      objectJson.value(QStringLiteral("y")).toInt());
                 const QString objectId = objectJson.value(QStringLiteral("objectId")).toString();
                 objectLayer->placeSpriteImageAt(spriteImage, worldPos, 5, objectId);
                 sendSpritePlacementImage(layerId, spriteImage, worldPos, objectId);
@@ -980,14 +1076,35 @@ bool MainWindow::applyArchiveDocument(const QJsonObject& archive, QString* error
         sendMsgLayerCreationSuppr(QStringLiteral("create"), defaultLayer->getId(), defaultLayer->getName(), defaultLayer->getType());
     }
 
+    for (int expectedIndex = 0; expectedIndex < layerEntries.size(); ++expectedIndex) {
+        const QJsonObject layerObject = layerEntries.at(expectedIndex).json;
+        const int layerId = layerObject.value(QStringLiteral("id")).toInt(-1);
+        if (layerId < 0) {
+            continue;
+        }
+
+        const int currentIndex = layer_manager.getIdxLayer(layerId);
+        if (currentIndex >= 0 && currentIndex != expectedIndex) {
+            layer_manager.moveLayerToIdx(layerId, expectedIndex);
+        }
+        sendMsgLayerPriority(layerId, expectedIndex);
+    }
+
     const int activeLayerId = archive.value(QStringLiteral("activeLayerId")).toInt(-1);
     if (layer_manager.getLayer(activeLayerId)) {
         layer_manager.setActiveLayer(activeLayerId);
     }
 
     updateLayerDisplay();
-    update();
+
+    const QRect visibleBounds = importedVisibleContentBounds();
+    if (visibleBounds.isValid() && !visibleBounds.isNull()) {
+        centerOn(visibleBounds.center());
+    }
+
     refreshMinimap();
+    update();
+    repaint();
     return true;
 }
 

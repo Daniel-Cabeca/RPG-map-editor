@@ -96,6 +96,7 @@ public:
 
 
 private:
+    QRect importedVisibleContentBounds() const;
     Ui::MainWindow *ui;
     ToolManager toolManager;
     sprite_loader sprites;

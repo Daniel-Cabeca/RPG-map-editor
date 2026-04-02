@@ -26,6 +26,8 @@
 #include <QFrame>
 #include <QRegularExpression>
 #include <QDebug>
+#include <QPointer>
+#include <QTimer>
 #include <algorithm>
 #include <QtGlobal>
 
@@ -479,28 +481,42 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                     this->show();
                 });
 
-                if (m_importingArchive && projectId == m_pendingImportProjectId) {
-                    QString importError;
-                    if (!mainWindow->applyArchiveDocument(m_pendingImportedArchive, &importError)) {
-                        QMessageBox::warning(this, QStringLiteral("Import"),
-                                             importError.isEmpty() ? QStringLiteral("Impossible d'importer le projet .rpgmap.") : importError);
-                        m_importingArchive = false;
-                        m_pendingImportProjectId = -1;
-                        m_pendingImportedArchive = QJsonObject();
-                        m_pendingImportedProjectName.clear();
-                        mainWindow->deleteLater();
-                        this->show();
-                        return;
-                    }
-
-                    m_importingArchive = false;
-                    m_pendingImportProjectId = -1;
-                    m_pendingImportedArchive = QJsonObject();
-                    m_pendingImportedProjectName.clear();
-                }
-
                 this->hide();
                 mainWindow->show();
+                mainWindow->raise();
+                mainWindow->activateWindow();
+
+                if (m_importingArchive && projectId == m_pendingImportProjectId) {
+                    const QJsonObject archiveToApply = m_pendingImportedArchive;
+                    QPointer<MainWindow> guardedMainWindow(mainWindow);
+
+                    QTimer::singleShot(0, this, [this, guardedMainWindow, archiveToApply]() {
+                        auto clearPendingImportState = [this]() {
+                            m_importingArchive = false;
+                            m_pendingImportProjectId = -1;
+                            m_pendingImportedArchive = QJsonObject();
+                            m_pendingImportedProjectName.clear();
+                        };
+
+                        if (!guardedMainWindow) {
+                            clearPendingImportState();
+                            return;
+                        }
+
+                        QString importError;
+                        if (!guardedMainWindow->applyArchiveDocument(archiveToApply, &importError)) {
+                            QMessageBox::warning(this,
+                                                 QStringLiteral("Import"),
+                                                 importError.isEmpty() ? QStringLiteral("Impossible d'importer le projet .rpgmap.") : importError);
+                            clearPendingImportState();
+                            guardedMainWindow->close();
+                            this->show();
+                            return;
+                        }
+
+                        clearPendingImportState();
+                    });
+                }
             });
 
     // Après renommage, on recharge la liste et on notifie l'utilisateur.

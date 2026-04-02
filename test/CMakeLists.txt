@@ -33,22 +33,55 @@ if(NOT nlohmann_json_FOUND)
     find_package(nlohmann_json REQUIRED)
 endif()
 
-find_package(Boost REQUIRED COMPONENTS system)
+find_package(Boost REQUIRED COMPONENTS system random)
+
+function(register_unit_tests target labels)
+    gtest_discover_tests(${target}
+        DISCOVERY_MODE PRE_TEST
+        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+        DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS "${labels}"
+    )
+endfunction()
+
+add_executable(ws_server_unit_tests
+    server/ws_server_tests.cpp
+)
+
+target_compile_features(ws_server_unit_tests PRIVATE cxx_std_17)
+target_include_directories(ws_server_unit_tests PRIVATE
+    ${PROJECT_ROOT}/src
+    ${PROJECT_ROOT}/src/server
+)
+target_link_libraries(ws_server_unit_tests PRIVATE
+    GTest::gtest
+    GTest::gtest_main
+    Threads::Threads
+    nlohmann_json::nlohmann_json
+    Boost::system
+    Boost::random
+)
+
+find_package(unofficial-sqlite3 CONFIG QUIET)
+
+if(TARGET unofficial::sqlite3::sqlite3)
+    target_link_libraries(ws_server_unit_tests PRIVATE unofficial::sqlite3::sqlite3)
+else()
+    find_package(SQLite3 REQUIRED)
+    target_link_libraries(ws_server_unit_tests PRIVATE SQLite::SQLite3)
+endif()
+
+if(WIN32)
+    target_link_libraries(ws_server_unit_tests PRIVATE ws2_32 mswsock)
+endif()
+
+register_unit_tests(ws_server_unit_tests "unit;server")
 
 find_package(QT NAMES Qt6 Qt5 QUIET COMPONENTS Core Widgets WebSockets Test)
 if(QT_FOUND)
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets WebSockets Test)
 
     get_filename_component(TEST_ASSETS_DIR "${PROJECT_ROOT}/res/assets" ABSOLUTE)
-
-    function(register_unit_tests target labels)
-        gtest_discover_tests(${target}
-            DISCOVERY_MODE PRE_TEST
-            WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-            DISCOVERY_TIMEOUT 60
-            PROPERTIES LABELS "${labels}"
-        )
-    endfunction()
 
     add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp

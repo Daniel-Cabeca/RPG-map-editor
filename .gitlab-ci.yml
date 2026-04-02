@@ -27,7 +27,7 @@ build:
   script:
     - ccache --zero-stats || true
     - cmake -S "$CI_PROJECT_DIR" -B "$CI_PROJECT_DIR/build" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-    - cmake --build "$CI_PROJECT_DIR/build" --parallel
+    - cmake --build "$CI_PROJECT_DIR/build" --parallel 2
     - ccache --show-stats || true
   artifacts:
     when: always

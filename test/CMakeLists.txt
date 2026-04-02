@@ -39,6 +39,81 @@ find_package(QT NAMES Qt6 Qt5 QUIET COMPONENTS Core Widgets WebSockets Test)
 if(QT_FOUND)
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets WebSockets Test)
 
+    get_filename_component(TEST_ASSETS_DIR "${PROJECT_ROOT}/res/assets" ABSOLUTE)
+
+    function(register_unit_tests target labels)
+        gtest_discover_tests(${target}
+            DISCOVERY_MODE PRE_TEST
+            WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
+            DISCOVERY_TIMEOUT 60
+            PROPERTIES LABELS "${labels}"
+        )
+    endfunction()
+
+    add_library(editor_test_support STATIC
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.cpp
+        ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.h
+        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/layer.h
+        ${PROJECT_ROOT}/src/client/editor/layers/layermanager.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/layermanager.h
+        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.h
+        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
+        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.h
+        ${PROJECT_ROOT}/src/client/editor/tools/outil.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/outil.h
+        ${PROJECT_ROOT}/src/client/editor/tools/outilbrosse.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/outilbrosse.h
+        ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.h
+        ${PROJECT_ROOT}/src/client/editor/tools/toolmanager.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/toolmanager.h
+    )
+
+    target_compile_features(editor_test_support PUBLIC cxx_std_17)
+    target_include_directories(editor_test_support PUBLIC
+        ${PROJECT_ROOT}/src/client
+        ${PROJECT_ROOT}/src/client/editor
+        ${PROJECT_ROOT}/src/client/editor/assets
+        ${PROJECT_ROOT}/src/client/editor/layers
+        ${PROJECT_ROOT}/src/client/editor/tools
+    )
+    target_compile_definitions(editor_test_support PUBLIC
+        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
+    )
+    target_link_libraries(editor_test_support PUBLIC
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+
+    add_library(mainwindow_test_support STATIC
+        ${PROJECT_ROOT}/src/client/editor/mainwindow.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow.h
+        ${PROJECT_ROOT}/src/client/editor/mainwindow.ui
+        ${PROJECT_ROOT}/src/client/editor/minimap.cpp
+        ${PROJECT_ROOT}/src/client/editor/minimap.h
+    )
+
+    target_compile_features(mainwindow_test_support PUBLIC cxx_std_17)
+    target_include_directories(mainwindow_test_support PUBLIC
+        ${PROJECT_ROOT}/src/client
+        ${PROJECT_ROOT}/src/client/editor
+        ${PROJECT_ROOT}/src/client/editor/assets
+        ${PROJECT_ROOT}/src/client/editor/layers
+        ${PROJECT_ROOT}/src/client/editor/tools
+    )
+    target_link_libraries(mainwindow_test_support PUBLIC
+        editor_test_support
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::WebSockets
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+
     add_executable(client_unit_tests
         client/projects/project_member_tests.cpp
         client/projects/permission_management_tests.cpp
@@ -56,11 +131,7 @@ if(QT_FOUND)
         Qt${QT_VERSION_MAJOR}::Core
     )
 
-    gtest_discover_tests(client_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client"
-    )
+    register_unit_tests(client_unit_tests "unit;client")
 
 
     add_executable(auth_unit_tests
@@ -83,11 +154,7 @@ if(QT_FOUND)
         Qt${QT_VERSION_MAJOR}::WebSockets
     )
 
-    gtest_discover_tests(auth_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;auth"
-    )
+    register_unit_tests(auth_unit_tests "unit;client;auth")
 
 
     add_executable(project_repository_unit_tests
@@ -107,11 +174,7 @@ if(QT_FOUND)
         Qt${QT_VERSION_MAJOR}::Test
     )
 
-    gtest_discover_tests(project_repository_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;projects"
-    )
+    register_unit_tests(project_repository_unit_tests "unit;client;projects")
 
 
     add_executable(project_window_unit_tests
@@ -139,343 +202,147 @@ if(QT_FOUND)
         Qt${QT_VERSION_MAJOR}::Test
     )
 
-    gtest_discover_tests(project_window_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;projects;ui"
-    )
+    register_unit_tests(project_window_unit_tests "unit;client;projects;ui")
 
 
 
 
     add_executable(sprite_loader_unit_tests
         client/editor/assets/sprite_loader_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(sprite_loader_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(sprite_loader_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    get_filename_component(TEST_ASSETS_DIR "${PROJECT_ROOT}/res/assets" ABSOLUTE)
-    target_compile_definitions(sprite_loader_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(sprite_loader_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(sprite_loader_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;assets"
-    )
+    register_unit_tests(sprite_loader_unit_tests "unit;client;editor;assets")
 
 
     add_executable(sprite_window_unit_tests
         client/editor/assets/sprite_window_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.h
     )
 
     target_compile_features(sprite_window_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(sprite_window_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
     target_link_libraries(sprite_window_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(sprite_window_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;assets;ui"
-    )
+    register_unit_tests(sprite_window_unit_tests "unit;client;editor;assets;ui")
 
     add_executable(layer_unit_tests
         client/editor/layers/layer_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(layer_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(layer_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/layers
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    target_compile_definitions(layer_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(layer_unit_tests PRIVATE
         GTest::gtest
         GTest::gtest_main
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(layer_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;layers"
-    )
+    register_unit_tests(layer_unit_tests "unit;client;editor;layers")
 
     add_executable(layermanager_unit_tests
         client/editor/layers/layermanager_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layermanager.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(layermanager_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(layermanager_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/layers
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    target_compile_definitions(layermanager_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(layermanager_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(layermanager_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;layers"
-    )
+    register_unit_tests(layermanager_unit_tests "unit;client;editor;layers")
 
     add_executable(objectlayer_unit_tests
         client/editor/layers/objectlayer_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(objectlayer_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(objectlayer_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/layers
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    target_compile_definitions(objectlayer_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(objectlayer_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(objectlayer_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;layers"
-    )
+    register_unit_tests(objectlayer_unit_tests "unit;client;editor;layers")
 
 
     add_executable(pixellayer_unit_tests
         client/editor/layers/pixellayer_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(pixellayer_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(pixellayer_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/layers
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    target_compile_definitions(pixellayer_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(pixellayer_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(pixellayer_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;layers"
-    )
+    register_unit_tests(pixellayer_unit_tests "unit;client;editor;layers")
 
 
     add_executable(outil_unit_tests
         client/editor/tools/outil_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/outil.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(outil_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(outil_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/tools
-        ${PROJECT_ROOT}/src/client/editor/layers
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    target_compile_definitions(outil_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(outil_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(outil_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;tools"
-    )
+    register_unit_tests(outil_unit_tests "unit;client;editor;tools")
 
     add_executable(outilbrosse_unit_tests
         client/editor/tools/outilbrosse_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/outilbrosse.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/outil.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(outilbrosse_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(outilbrosse_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/tools
-        ${PROJECT_ROOT}/src/client/editor/layers
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    target_compile_definitions(outilbrosse_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(outilbrosse_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(outilbrosse_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;tools"
-    )
+    register_unit_tests(outilbrosse_unit_tests "unit;client;editor;tools")
 
     add_executable(outilgomme_unit_tests
         client/editor/tools/outilgomme_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/outil.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(outilgomme_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(outilgomme_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/tools
-        ${PROJECT_ROOT}/src/client/editor/layers
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    target_compile_definitions(outilgomme_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(outilgomme_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(outilgomme_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;tools"
-    )
+    register_unit_tests(outilgomme_unit_tests "unit;client;editor;tools")
 
 
     add_executable(toolmanager_unit_tests
         client/editor/tools/toolmanager_tests.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/toolmanager.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/outil.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/outilbrosse.cpp
-        ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/layer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/pixelLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/layers/objectLayer.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
-        ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
     )
 
     target_compile_features(toolmanager_unit_tests PRIVATE cxx_std_17)
-    target_include_directories(toolmanager_unit_tests PRIVATE
-        ${PROJECT_ROOT}/src/client
-        ${PROJECT_ROOT}/src/client/editor
-        ${PROJECT_ROOT}/src/client/editor/tools
-        ${PROJECT_ROOT}/src/client/editor/layers
-        ${PROJECT_ROOT}/src/client/editor/assets
-    )
-    target_compile_definitions(toolmanager_unit_tests PRIVATE
-        APP_ASSETS_DIR="${TEST_ASSETS_DIR}"
-    )
     target_link_libraries(toolmanager_unit_tests PRIVATE
         GTest::gtest
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Test
+        editor_test_support
     )
 
-    gtest_discover_tests(toolmanager_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;editor;tools"
+    register_unit_tests(toolmanager_unit_tests "unit;client;editor;tools")
+
+    add_executable(mainwindow_unit_tests
+        client/editor/mainwindow_tests.cpp
     )
+
+    target_compile_features(mainwindow_unit_tests PRIVATE cxx_std_17)
+    target_link_libraries(mainwindow_unit_tests PRIVATE
+        GTest::gtest
+        mainwindow_test_support
+    )
+
+    register_unit_tests(mainwindow_unit_tests "unit;client;editor;ui")
 
     add_executable(role_dialog_unit_tests
         client/projects/role_dialog_tests.cpp
@@ -494,11 +361,7 @@ if(QT_FOUND)
         Qt${QT_VERSION_MAJOR}::Test
     )
 
-    gtest_discover_tests(role_dialog_unit_tests
-        WORKING_DIRECTORY "${PROJECT_OUTPUT_DIR}/test"
-        DISCOVERY_TIMEOUT 60
-        PROPERTIES LABELS "unit;client;projects;ui"
-    )
+    register_unit_tests(role_dialog_unit_tests "unit;client;projects;ui")
 else()
     message(STATUS "Qt Core not found: skipping client_unit_tests")
 endif()

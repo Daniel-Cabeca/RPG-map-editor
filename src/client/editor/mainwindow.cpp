@@ -14,6 +14,7 @@
 #include <QBuffer>
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QWebSocket>
 #include <QPainter>
 #include <QToolButton>
 #include <QMenu>

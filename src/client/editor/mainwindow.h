@@ -15,10 +15,10 @@ class QMenu;
 class QPainter;
 class QLabel;
 class Minimap;
+class QWebSocket;
 #include <cmath>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <QWebSocket>
 #include <QCursor>
 #include <QEvent>
 #include <QEnterEvent>

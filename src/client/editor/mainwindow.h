@@ -28,6 +28,7 @@ class QWebSocket;
 #include <QStringList>
 #include <QResizeEvent>
 #include <QImage>
+#include <QVariantMap>
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -89,6 +90,7 @@ public:
     void setMyUserId(int userId, const QString& username) {m_myUserId = userId; m_myUsername = username;}
     void setProjectDisplayName(const QString& projectName) { m_projectDisplayName = projectName; }
     QString projectDisplayName() const { return m_projectDisplayName; }
+    void loadProjectHistory(const QJsonArray& history);
 
     QJsonObject buildArchiveDocument() const;
     bool applyArchiveDocument(const QJsonObject& archive, QString* errorMessage = nullptr);
@@ -155,6 +157,9 @@ private:
     int m_myUserId = -1;
     QString m_myUsername;
     QString m_projectDisplayName;
+    bool m_isReplayingHistory = false;
+    bool m_pendingCanvasRefresh = false;
+    bool m_pendingLayerPanelRefresh = false;
 
     // === VERROU DE COUCHE ===
     bool isLayerEditableByMe(Layer* layer) const;
@@ -264,6 +269,8 @@ private:
     void receiveLayerVisibility(const QVariantMap& rawPayload);
     void sendProjectSpritesSync(const QVector<QImage>& spritesToSync);
     void receiveProjectSpritesSync(const QVariantMap& rawPayload);
+    void applyIncomingEvent(const QVariantMap& data);
+    void markVisualStateDirty(bool layerPanelChanged = false);
 
     void refreshMinimap();
     Minimap* m_minimap = nullptr;

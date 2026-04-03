@@ -1740,8 +1740,7 @@ void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
     }
 
     if (placed) {
-        update();
-        refreshMinimap();
+        markVisualStateDirty(false);
     }
 }
 
@@ -1804,8 +1803,7 @@ void MainWindow::receiveObjectMove(const QVariantMap& rawPayload)
         if (layerId == m_selectedObjectLayerId) {
             refreshSelectionBoundsFromObjects();
         }
-        update();
-        refreshMinimap();
+        markVisualStateDirty(false);
     }
 }
 
@@ -1889,8 +1887,7 @@ void MainWindow::receiveObjectDelete(const QVariantMap& rawPayload)
         }
     }
 
-    update();
-    refreshMinimap();
+    markVisualStateDirty(false);
 }
 
 void MainWindow::deleteSelectedObjects()
@@ -3229,20 +3226,35 @@ void MainWindow::receivePoints(const QVariantMap &rawPayload) {
         hasPrev = true;
     }
 
-    update();
+    markVisualStateDirty(false);
 }
 
 // ============================================================================
 // Réception et dispatch des messages réseau
 // ============================================================================
 
-void MainWindow::onTextMessageReceived(const QString &message) {
-    QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
-    if (!doc.isObject()) return;
+void MainWindow::markVisualStateDirty(bool layerPanelChanged)
+{
+    if (m_isReplayingHistory) {
+        m_pendingCanvasRefresh = true;
+        if (layerPanelChanged) {
+            m_pendingLayerPanelRefresh = true;
+        }
+        return;
+    }
 
-    QVariantMap data    = doc.toVariant().toMap();
-    QString type        = data["type"].toString();
-    QVariantMap payload = data["payload"].toMap();
+    if (layerPanelChanged) {
+        updateLayerDisplay();
+    }
+
+    update();
+    refreshMinimap();
+}
+
+void MainWindow::applyIncomingEvent(const QVariantMap& data)
+{
+    QString type = data.value("type").toString();
+    QVariantMap payload = data.value("payload").toMap();
 
     // ---- Strokes en temps réel (depuis un autre client) ----
     if (type == "evt.pixel.stroke.applied") {
@@ -3282,6 +3294,47 @@ void MainWindow::onTextMessageReceived(const QString &message) {
     }
 }
 
+void MainWindow::loadProjectHistory(const QJsonArray& history)
+{
+    if (history.isEmpty()) {
+        return;
+    }
+
+    m_isReplayingHistory = true;
+    m_pendingCanvasRefresh = false;
+    m_pendingLayerPanelRefresh = false;
+
+    setUpdatesEnabled(false);
+
+    for (const QJsonValue& value : history) {
+        if (!value.isObject()) {
+            continue;
+        }
+
+        applyIncomingEvent(value.toObject().toVariantMap());
+    }
+
+    setUpdatesEnabled(true);
+
+    m_isReplayingHistory = false;
+
+    if (m_pendingLayerPanelRefresh) {
+        updateLayerDisplay();
+    }
+
+    if (m_pendingCanvasRefresh) {
+        update();
+        refreshMinimap();
+    }
+}
+
+void MainWindow::onTextMessageReceived(const QString &message) {
+    QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
+    if (!doc.isObject()) return;
+
+    applyIncomingEvent(doc.toVariant().toMap());
+}
+
 //====================================================
 // MESSAGE ENTRANT : Layer
 //====================================================
@@ -3296,8 +3349,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
         if (layer_manager.getLayer(layerId)) return;
 
         layer_manager.createLayerWithId(layerType, layerId, name);
-        updateLayerDisplay();
-        update();
+        markVisualStateDirty(true);
     }
     // ---- Suppression ----
     else if (type == "layer.delete" || type == "evt.layer.deleted") {
@@ -3307,8 +3359,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
 
         if (layerId == m_selectedObjectLayerId) clearObjectSelection();
         layer_manager.removeLayer(layerId);
-        updateLayerDisplay();
-        update();
+        markVisualStateDirty(true);
     }
     // ---- Priorité ----
     else if (type == "layer.priority" || type == "evt.layer.priority") {
@@ -3318,8 +3369,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
         if (!layer_manager.getLayer(layerId) || newIndex < 0) return;
 
         layer_manager.moveLayerToIdx(layerId, newIndex);
-        updateLayerDisplay();
-        update();
+        markVisualStateDirty(true);
     }
     // ---- Offset ----
     else if (type == "layer.offset" || type == "evt.layer.offset") {
@@ -3330,7 +3380,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
         if (!layer_manager.getLayer(layerId)) return;
 
         layer_manager.setLayerOffset(layerId, QPoint(dx, dy));
-        update();
+        markVisualStateDirty(false);
     }
     else if (type == "layer.visibility" || type == "evt.layer.visibility") {
         receiveLayerVisibility(payload);
@@ -3345,7 +3395,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
         QString lockerUsername = payload["username"].toString();
 
         if (layer_manager.lockLayer(layerId, lockerUserId, lockerUsername)) {
-            updateLayerDisplay();
+            markVisualStateDirty(true);
             // Si c'est moi qui viens de verrouiller, confirmer dans la statusbar
             if (lockerUserId == m_myUserId && ui->statusbar) {
                 ui->statusbar->showMessage(
@@ -3360,7 +3410,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
         bool force       = payload.value("forceUnlock", false).toBool();
 
         layer_manager.unlockLayer(layerId, unlockerUserId, force);
-        updateLayerDisplay();
+        markVisualStateDirty(true);
     }
 }
 

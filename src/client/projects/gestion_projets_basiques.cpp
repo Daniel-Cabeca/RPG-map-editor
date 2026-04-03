@@ -324,7 +324,8 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         const int mapHeightPx = payload.value("mapHeightPx").toInt(1500);
         const int scaleMeters = payload.value("scaleMeters").toInt(1);
         const int scalePixels = payload.value("scalePixels").toInt(1);
-        emit projectOpened(id, mapWidthPx, mapHeightPx, scaleMeters, scalePixels);
+        const QJsonArray history = payload.value("history").toArray();
+        emit projectOpened(id, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, history);
         return;
     }
 

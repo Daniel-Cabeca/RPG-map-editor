@@ -6,6 +6,7 @@
 #include <QString>
 #include <QObject>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QWebSocket>
 #include <QAbstractSocket>
 
@@ -35,7 +36,12 @@ class ProjectRepository : public QObject  {
         void projectCreated(ProjectId id);
         void projectListReceived(const std::vector<ProjectMetaData>& list);
         void projectDeleted(bool success);
-        void projectOpened(ProjectId id, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels);
+        void projectOpened(ProjectId id,
+                           int mapWidthPx,
+                           int mapHeightPx,
+                           int scaleMeters,
+                           int scalePixels,
+                           const QJsonArray& history);
         void projectRenamed(bool success);
         void membersListReceived(const std::vector<ProjectMember>& members);
         void memberRoleUpdated(bool success);

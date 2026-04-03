@@ -452,7 +452,12 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
     // Quand un projet est ouvert avec succès, on crée la fenêtre d'édition
     // correspondante et on lui transmet l'identité de l'utilisateur courant.
     connect(repo.get(), &ProjectRepository::projectOpened, this,
-            [this](int projectId, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels) {
+            [this](int projectId,
+                   int mapWidthPx,
+                   int mapHeightPx,
+                   int scaleMeters,
+                   int scalePixels,
+                   const QJsonArray& history) {
                 MainWindow* mainWindow = new MainWindow(mapWidthPx, mapHeightPx, scaleMeters, scalePixels, this);
                 mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
                 mainWindow->setWs(m_webSocket);
@@ -471,6 +476,7 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                     }
                 }
                 mainWindow->setProjectDisplayName(projectDisplayName);
+                mainWindow->loadProjectHistory(history);
 
                 m_openProjectId = projectId;
                 m_openEditorWindow = mainWindow;

@@ -1413,7 +1413,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     auto ps      = get_project_state(projectId);
                     auto history = g_db->load_events(projectId);
 
-                    send_to_session(session, make_message("res.project.joined",         
+                    send_to_session(session, make_message("res.project.joined",
                         json{ {"projectId",  projectId},
                               {"role",       role},
                               {"mapWidthPx", projectMeta.mapWidthPx},
@@ -1422,10 +1422,8 @@ static void session_thread(std::shared_ptr<Session> session) {
                               {"scalePixels", projectMeta.scalePixels},
                               {"metersPerPixel", projectMeta.metersPerPixel},
                               {"currentSeq", ps->serverSeq},
-                              {"eventCount", history.size()} }, reqId));
-
-                    for (const auto& evt : history)
-                        send_to_session(session, evt.dump());
+                              {"eventCount", history.size()},
+                              {"history",    history} }, reqId));
 
                     broadcast_to_room(projectId, make_message("evt.presence.join",
                         json{ {"projectId", projectId},

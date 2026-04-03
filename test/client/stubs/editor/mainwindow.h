@@ -9,8 +9,6 @@
 
 class MainWindow : public QMainWindow
 {
-    Q_OBJECT
-
 public:
     explicit MainWindow(int mapWidthPx = 1500,
                         int mapHeightPx = 1500,

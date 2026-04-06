@@ -10,4 +10,6 @@ public:
     static bool canDuplicate(ProjectRole role);
     static bool canManagePermissions(ProjectRole role);
     static bool canEditProject(ProjectRole role);
+    static bool canLeaveProject(ProjectRole role);
+    static bool canDuplicateProject(ProjectRole role);
 };

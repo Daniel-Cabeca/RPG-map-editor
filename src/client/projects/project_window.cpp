@@ -618,6 +618,9 @@ void GestionProjets::disableProjectActions()
     ui->btn_share->setEnabled(false);
     ui->btn_manageMembers->setEnabled(false);
 
+    ui->btn_duplicateProject->setEnabled(false);
+    ui->btn_leaveProject->setEnabled(false);
+
     ui->btn_share->hide();
     ui->btn_manageMembers->hide();
 }
@@ -634,6 +637,8 @@ void GestionProjets::updateButtonsFromRole(ProjectRole role)
     ui->btn_pdelete->setEnabled(Permissions::canDelete(role));
     ui->btn_share->setEnabled(Permissions::canShare(role));
     ui->btn_manageMembers->setEnabled(Permissions::canManagePermissions(role));
+    ui->btn_leaveProject->setEnabled(Permissions::canLeaveProject(role));
+    ui->btn_duplicateProject->setEnabled(Permissions::canDuplicateProject(role));
 }
 
 /* Retourne l'id du projet selectionne */

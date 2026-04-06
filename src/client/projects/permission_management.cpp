@@ -101,6 +101,30 @@ bool Permissions::canManagePermissions(ProjectRole role) {
     return false;
 }
 
+bool Permissions::canLeaveProject(ProjectRole role) {
+    switch (role) {
+        // Seul le propriétaire peut modifier les permissions des membres
+        case ProjectRole::Owner:
+        case ProjectRole::Editor:
+        case ProjectRole::Viewer:
+            return true;
+    }
+
+    return false;
+}
+
+bool Permissions::canDuplicateProject(ProjectRole role) {
+    switch (role) {
+        // Seul le propriétaire peut modifier les permissions des membres
+        case ProjectRole::Owner:
+        case ProjectRole::Editor:
+        case ProjectRole::Viewer:
+            return true;
+    }
+
+    return false;
+}
+
 // ============================================================================
 // Permissions de la page éditeur
 // ============================================================================

@@ -102,6 +102,32 @@
      <string>Join Project</string>
     </property>
    </widget>
+   <widget class="QPushButton" name="btn_leaveProject">
+    <property name="geometry">
+     <rect>
+      <x>610</x>
+      <y>400</y>
+      <width>105</width>
+      <height>26</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>Leave Project</string>
+    </property>
+   </widget>
+   <widget class="QPushButton" name="btn_duplicateProject">
+    <property name="geometry">
+     <rect>
+      <x>600</x>
+      <y>330</y>
+      <width>131</width>
+      <height>26</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>Duplicate Project</string>
+    </property>
+   </widget>
   </widget>
   <widget class="QMenuBar" name="menubar">
    <property name="geometry">

@@ -81,12 +81,14 @@ private slots:
     void on_btn_pjoin_clicked();
     void on_btn_manageMembers_clicked();
     void onImportProjectTriggered();
+    void on_btn_leaveProject_clicked();
+    void on_btn_duplicateProject_clicked();
 
     /* helper pour share_clicked */
     void showShareDialog();
     //void showJoinDialog();
 
     void onProjectSelectionChanged();
-};
+    };
 
 #endif

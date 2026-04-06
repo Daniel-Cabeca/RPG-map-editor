@@ -1615,6 +1615,79 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
 
+                // ----------------------------------------------------------------
+                // LEAVE PROJECT
+                // ----------------------------------------------------------------
+                if (type == "req.project.member.leave") {
+                    int projectId    = payload.value("projectId", 0);
+                    int targetUserId = payload.value("targetUserId", 0);
+
+                    if (projectId <= 0 || targetUserId <= 0) {
+                        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}, reqId));
+                        continue;
+                    }
+
+                    std::string requesterRole = g_db->get_user_role_in_project(projectId, session->userId);
+
+                    // std::string targetRole = g_db->get_user_role_in_project(projectId, targetUserId);        MAUVAIS, FAILLE DE SECURITE
+        
+
+                    if (requesterRole == "owner" && g_db->count_project_owners(projectId) <= 1) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message"," Le dernier propriétaire ne peut pas quitter le projet"}}, reqId));
+                        continue;
+                    }
+
+                    if (requesterRole.empty()) {
+                        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable"}}, reqId));
+                        continue;
+                    }
+
+                    bool ok = g_db->remove_project_member(projectId, targetUserId);
+                    if (!ok) {
+                        send_to_session(session, make_message("err.project", json{{"message","Impossible de quitter le projet"}}, reqId));
+                        continue;
+                    }
+
+                    auto members = g_db->get_project_members(projectId);
+
+                    send_to_session(session, make_message("res.project.member.left",
+                        json{
+                            {"success_state", true},
+                            // {"projectId", projectId},                                               //NO NEED TO SEND PROJECTID AND TARGETUSERID
+                            // {"targetUserId", targetUserId}
+                        }, reqId));
+
+
+                
+                    send_to_user(targetUserId,                                                // prévenir directement l'utilisateur retiré  (lui enlever le projet de sa liste)
+                        make_message("evt.project.list.changed",
+                        json{
+                        // {"projectId", projectId}
+                        })
+                    );
+
+                    //
+                    broadcast_to_project_members(                                               // prévenir les membres restants du meme projet
+                        projectId,
+                        make_message("evt.project.members.updated",
+                            json{
+                                // {"projectId", projectId},
+                                {"members", members}
+                            })
+                    );
+
+                    //update project list chez tout le monde
+                    broadcast_to_project_members(
+                        projectId,
+                        make_message("evt.project.list.changed",
+                            json{
+                                {"projectId", projectId}    
+                            })
+                    );
+
+                    continue;
+                }
+
 
                 // ----------------------------------------------------------------
                 // SHARE PROJECT

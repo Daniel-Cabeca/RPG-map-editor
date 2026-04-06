@@ -1100,3 +1100,21 @@ void GestionProjets::onImportProjectTriggered()
         metadata.scaleMeters,
         metadata.scalePixels);
 }
+
+void GestionProjets::on_btn_leaveProject_clicked()
+{
+    int projectId = selectedProjectId();
+    if (projectId == -1) {
+        QMessageBox::information(this, "Quitter", "Sélectionne un projet d'abord.");
+        return;
+    }
+
+    repo->sendRequest_leaveProject(projectId, m_userId);
+}
+
+
+void GestionProjets::on_btn_duplicateProject_clicked()
+{
+
+}
+

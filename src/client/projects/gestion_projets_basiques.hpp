@@ -90,7 +90,10 @@ class ProjectRepository : public QObject  {
 
         void sendRequest_projectMemberslist(ProjectId projectId);
         void sendRequest_updateMemberRole(ProjectId projectId, UserId targetUserId, ProjectRole newRole);
+
+        // Envoie la requete de suppression d'un membre
         void sendRequest_removeMember(ProjectId projectIdm , UserId targetUserId);
+        void sendRequest_leaveProject(ProjectId projectId, UserId targetUserId);
 
         void sendRequest_shareCode(UserId userId, ProjectId projectId, ProjectRole role);
         void sendRequest_joinMembers(UserId userId, QString code);

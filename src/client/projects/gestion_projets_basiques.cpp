@@ -177,6 +177,20 @@ void ProjectRepository::sendRequest_removeMember(ProjectId projectId, UserId tar
     sendRequest("req.project.member.remove", payload);
 }
 
+void ProjectRepository::sendRequest_leaveProject(ProjectId projectId, UserId targetUserId){
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+
+    // Demande le retrait d'un membre du projet
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    payload["targetUserId"] = targetUserId;
+    sendRequest("req.project.member.leave", payload);
+}
+
 void ProjectRepository::sendRequest_shareCode(UserId userId, ProjectId projectId, ProjectRole role){
     // Refuse l'envoi si le client n'est pas connecté au serveur
     if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
@@ -225,7 +239,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     QJsonObject payload = root["payload"].toObject();
 
     // ------------------------------------------------------------------------
-    // Cas 1 : erreur générique sur une opération de projet
+    // Erreur générique sur une opération de projet
     // ------------------------------------------------------------------------
     if (type == "err.project") {
         const QString msg = payload.value("message").toString(root.value("message").toString("Erreur projet"));
@@ -233,8 +247,21 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         return;
     }
 
+    if (type == "err.operation_failed") {
+        const QString msg = payload.value("message").toString(root.value("message").toString("Opération impossible"));
+
+
+
+        emit networkError(msg);             //newtork Error???? peut etre mettre un signal special
+
+
+
+        return;
+        
+    }
+
     // ------------------------------------------------------------------------
-    // Cas 2 : création de projet réussie
+    // Création de projet réussie
     // ------------------------------------------------------------------------
     if (type == "res.project.create_ok") {
         const int projectId = jsonValueToInt(payload.value("projectId"), -1);
@@ -249,7 +276,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     }
 
     // ------------------------------------------------------------------------
-    // Cas 3 : réception de la liste des projets
+    // Réception de la liste des projets
     // ------------------------------------------------------------------------
     if (type == "res.project.list_ok") {
         if (!payload.contains("projectList") || !payload.value("projectList").isArray()) {
@@ -299,7 +326,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     }
 
     // ------------------------------------------------------------------------
-    // Cas 4 : suppression de projet confirmée
+    // Suppression de projet confirmée
     // ------------------------------------------------------------------------
     if (type == "res.project.deleted") {
         bool success = payload.value("success_state").toBool(false);
@@ -309,7 +336,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     }
 
     // ------------------------------------------------------------------------
-    // Cas 5 : ouverture de projet confirmée
+    // Ouverture de projet confirmée
     // ------------------------------------------------------------------------
     if (type == "res.project.joined") {
         // Le serveur renvoie parfois projectId sous forme de chaîne.
@@ -330,7 +357,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     }
 
     // ------------------------------------------------------------------------
-    // Cas 6 : renommage confirmé
+    // Renommage confirmé
     // ------------------------------------------------------------------------
     if (type == "res.project.renamed"){
         bool success = payload.value("success_state").toBool(false);
@@ -339,7 +366,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     }
 
     // ------------------------------------------------------------------------
-    // Cas 7 : génération d'un code de partage réussie
+    // Génération d'un code de partage réussie
     // ------------------------------------------------------------------------
     if (type == "res.project.shared"){
         QString code = payload.value("code").toString();
@@ -348,7 +375,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     }
 
     // ------------------------------------------------------------------------
-    // Cas 8 : un utilisateur a rejoint un projet via un code
+    // Un utilisateur a rejoint un projet via un code
     // ------------------------------------------------------------------------
     if (type == "member.joined"){
         // On recharge la liste des projets pour refléter immédiatement le changement
@@ -361,7 +388,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // ========================================================================
 
     // ------------------------------------------------------------------------
-    // Cas 9 : liste des membres d'un projet reçue
+    // Liste des membres d'un projet reçue
     // ------------------------------------------------------------------------
     if(type == "res.project.members.list_ok"){
         if (!payload.contains("membersList") || !payload.value("membersList").isArray()) {
@@ -402,7 +429,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     }
 
     // ------------------------------------------------------------------------
-    // Cas 10 : changement de rôle d'un membre confirmé
+    // Changement de rôle d'un membre confirmé
     // ------------------------------------------------------------------------
     if(type == "res.project.member.role_updated"){
         bool success = payload.value("success_state").toBool(false);
@@ -412,7 +439,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     }
 
     // ------------------------------------------------------------------------
-    // Cas 11 : suppression d'un membre confirmée
+    // Suppression d'un membre confirmée
     // ------------------------------------------------------------------------
     if(type == "res.project.member.removed"){
         bool success = payload.value("success_state").toBool(false);
@@ -421,6 +448,18 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         return;
     }
 
+    // ------------------------------------------------------------------------
+    // Suppression d'un membre confirmée (quitter le projet)
+    // ------------------------------------------------------------------------
+    if(type == "res.project.member.left"){
+        bool success = payload.value("success_state").toBool(false);
+        qDebug() << "Parsed remove role member success =" << success;
+        emit memberRemoved(success);                                                //CUSTOM SIGNAL FOR LEAVING TODO
+        return;
+    }
+
+
+
 
     // ========================================================================
     // evenements pour synchroniser tous les membres des projets
@@ -428,7 +467,7 @@ void ProjectRepository::onTextMessageReceived(QString message) {
 
 
     // ------------------------------------------------------------------------
-    // Cas 12 : mets a jour la liste des projets
+    // Mets a jour la liste des projets
     // ------------------------------------------------------------------------
 
     if (type == "evt.project.list.changed") {

@@ -32,8 +32,9 @@ private:
 
     QString pseudo;
     QString password;
-    QString condition_member = "doit comprendre entre 3 et 15 caractères (insensible à la casse)";
-    QString condition_member2 = "doit comprendre au moins 4 caractères";
+    const QString condition_member = "doit comprendre entre 3 et 15 caractères (insensible à la casse)";
+    const QString condition_member2 = "doit comprendre au moins 4 caractères";
+    const QString serv_error = "Pas de connexion au serveur";
     int condition = 0;
 
     void onConnected();

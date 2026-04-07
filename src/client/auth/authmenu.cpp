@@ -1,13 +1,15 @@
 #include "authmenu.h"
 #include "projects/project_window.h"
-
 #include "./ui_authmenu.h"
+
+#include <iostream>
 
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMessageBox>
 #include <QScreen>
-#include <iostream>
+
 
 // ============================================================================
 // Construction / destruction de la fenêtre d'authentification
@@ -110,6 +112,7 @@ void AuthMenu::sendSignUpRequest()
 {   
     // N'envoie rien si la connexion WebSocket n'est pas valide
     if (!m_webSocket.isValid()) {
+        QMessageBox::warning(this, "Erreur", serv_error);
         return;
     }
 
@@ -120,6 +123,7 @@ void AuthMenu::sendLoginRequest()
 {   
     // N'envoie rien si la connexion WebSocket n'est pas valide
     if (!m_webSocket.isValid()) {
+        QMessageBox::warning(this, "Erreur", serv_error);
         return;
     }
 

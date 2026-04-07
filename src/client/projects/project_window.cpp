@@ -545,6 +545,20 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
 
                 if (!m_manageMembersDialog) return;
 
+                bool amIStillOwner = false;
+
+                for (const auto& member : members) {
+                    if (member.userId == m_userId) {
+                        amIStillOwner = (member.role == ProjectRole::Owner);
+                        break;
+                    }
+                }
+
+                if (!amIStillOwner) {
+                    m_manageMembersDialog->close();
+                    return;
+                }
+
                 m_manageMembersDialog->setMembers(members);
                 m_manageMembersDialog->show();
                 m_manageMembersDialog->raise();

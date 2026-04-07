@@ -994,6 +994,7 @@ struct Session : std::enable_shared_from_this<Session> {
     explicit Session(tcp::socket&& socket) : wss(std::move(socket)) {}
 };
 
+// Broadcast un message a une seule session actuelle du client (different de send_to_user)
 static void send_to_session(const std::shared_ptr<Session>& s, const std::string& msg) {
     if (!s) return;
     std::lock_guard<std::mutex> lk(s->writeMutex);
@@ -1061,6 +1062,7 @@ static void broadcast_to_project_members(int projectId, const std::string& msg, 
 }
 
 // Envoie un message au client connecté ayant le userId spécifié (utile lors de la suppression de cet utilisateur d'un projet)
+// si cet user ouvre une 2e session avec le meme userId, il sera notifier
 static void send_to_user(int userId, const std::string& msg, ConnId exceptId = 0){
     std::vector<std::shared_ptr<Session>> targets;
 
@@ -1507,6 +1509,7 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     auto members = g_db->get_project_members(projectId);
 
+                    //1) Reponse a la requête
                     send_to_session(session, make_message("res.project.member.role_updated",
                         json{
                             {"success_state", true},
@@ -1515,22 +1518,25 @@ static void session_thread(std::shared_ptr<Session> session) {
                             {"role", newRole}
                         }, reqId));
 
-                    broadcast_to_project_members(
-                        projectId,
-                        make_message("evt.project.members.updated",
-                            json{
-                                {"projectId", projectId},
-                                {"members", members}
-                            })
-                    );
+                    //2) Broadcast / evenements construits une seule fois
+                    auto evtMembers = make_message("evt.project.members.updated",
+                        json{
+                            {"projectId", projectId},
+                            {"members", members}
+                        });
 
-                    broadcast_to_project_members(
-                        projectId,
-                        make_message("evt.project.list.changed",
-                            json{
-                                {"projectId", projectId}
-                            })
-                    );
+                    auto evtListChanged = make_message("evt.project.list.changed",
+                        json{
+                            {"projectId", projectId}
+                        });
+
+                    // 3) notifier le demandeur
+                    send_to_session(session, evtMembers);
+                    send_to_session(session, evtListChanged);
+
+                    // 4) notifier les autres membres
+                    broadcast_to_project_members(projectId, evtMembers, session->id);
+                    broadcast_to_project_members(projectId, evtListChanged, session->id);
 
                     continue;
                 }

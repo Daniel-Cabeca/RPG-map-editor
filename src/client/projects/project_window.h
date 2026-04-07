@@ -79,7 +79,9 @@ private slots:
     void on_btn_renameProject_clicked();
     void on_btn_share_clicked();
     void on_btn_pjoin_clicked();
+
     void on_btn_manageMembers_clicked();
+
     void onImportProjectTriggered();
     void on_btn_leaveProject_clicked();
     void on_btn_duplicateProject_clicked();

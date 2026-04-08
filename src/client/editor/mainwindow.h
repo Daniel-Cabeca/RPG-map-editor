@@ -17,6 +17,7 @@ class QLabel;
 class Minimap;
 class QWebSocket;
 #include <cmath>
+#include <limits>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QCursor>
@@ -98,6 +99,20 @@ public:
 
 
 private:
+    QString makeTxnId() const;
+    void beginUndoTransaction();
+    void endUndoTransaction();
+    void sendUndoRequest();
+    void beginPixelStrokeUndo(PixelLayer* layer);
+    void clearPendingPixelUndo();
+    QJsonObject makeUndoCommand(const QString& type, const QJsonObject& payload) const;
+    void attachUndoMetadata(QJsonObject& payload, const QJsonArray& undoCommands = QJsonArray()) const;
+    QVector<ObjetPlace> snapshotObjectsByIds(const QVector<ObjetPlace>& objects, const QStringList& objectIds) const;
+    QVector<ObjetPlace> snapshotObjectsByIds(const ObjectLayer* layer, const QStringList& objectIds) const;
+    QJsonArray buildRestoreCommandsForObjects(int layerId, const QVector<ObjetPlace>& objects) const;
+    QJsonObject serializeLayerSnapshot(const Layer* layer) const;
+    QJsonArray buildRestoreCommandsForLayerSnapshot(const QJsonObject& layerSnapshot) const;
+
     QRect importedVisibleContentBounds() const;
     Ui::MainWindow *ui;
     ToolManager toolManager;
@@ -131,6 +146,9 @@ private:
     QVector<QPoint> m_pointsTraitCourant;
     QTimer* m_timerReseau;
     bool m_hasSentChunkDuringCurrentStroke = false;
+    QString m_currentUndoTxnId;
+    QImage m_pendingPixelUndoBeforeImage;
+    int m_pendingPixelUndoLayerId = -1;
     int m_selectedSpritePlacementIndex = -1;
     bool m_isObjectBrushStroke = false;
     bool m_isObjectEraserStroke = false;
@@ -149,6 +167,7 @@ private:
     // Drag de couche (mode LayerOffset)
     bool   m_isDraggingLayer = false;
     QPoint m_layerDragLastScreen;
+    QPoint m_layerDragInitialOffset;
 
     // Lock de couche
     bool   m_isLockingLayer = false;
@@ -252,7 +271,7 @@ private:
     void receiveSpritePlacement(const QVariantMap& rawPayload);
     void sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta);
     void receiveObjectMove(const QVariantMap& rawPayload);
-    void sendObjectDelete(int layerId, const QStringList& objectIds);
+    void sendObjectDelete(int layerId, const QStringList& objectIds, const QJsonArray& deletedObjects = QJsonArray());
     void receiveObjectDelete(const QVariantMap& rawPayload);
     void deleteSelectedObjects();
     void copySelectedObjects();
@@ -263,9 +282,9 @@ private:
     QImage renderVisibleBaseImage() const;
     void promptExportImage();
     void promptExportArchive();
-    void sendLayerBitmapReplace(int layerId, const QImage& image);
+    void sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage = QImage());
     void receiveLayerBitmapReplace(const QVariantMap& rawPayload);
-    void sendLayerVisibility(int layerId, bool visible);
+    void sendLayerVisibility(int layerId, bool visible, int oldVisible = -1);
     void receiveLayerVisibility(const QVariantMap& rawPayload);
     void sendProjectSpritesSync(const QVector<QImage>& spritesToSync);
     void receiveProjectSpritesSync(const QVariantMap& rawPayload);
@@ -311,9 +330,9 @@ private slots:
     void onLayerOffsetReset();
 
     // ===== CALQUES SYNC =====
-    void sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown);
-    void sendMsgLayerPriority(int layerId, int newIndex);
-    void sendMsgLayerOffset(int layerId, int offsetX, int offsetY);
+    void sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName = "", LayerType layerType = LayerType::unknown, const QJsonObject& deletedLayerSnapshot = QJsonObject());
+    void sendMsgLayerPriority(int layerId, int newIndex, int oldIndex = -1);
+    void sendMsgLayerOffset(int layerId, int offsetX, int offsetY, int oldOffsetX = std::numeric_limits<int>::min(), int oldOffsetY = std::numeric_limits<int>::min());
     void sendMsgLayerLock(int layerId);
     void sendMsgLayerUnlock(int layerId);
 

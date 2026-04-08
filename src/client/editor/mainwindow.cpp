@@ -34,6 +34,7 @@
 #include <QLabel>
 #include <QRegularExpression>
 #include <QStatusBar>
+#include <QShortcut>
 #include <algorithm>
 #include <QVector2D>
 #include <numeric>
@@ -295,6 +296,25 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     addMoveShortcut(Qt::Key_S,     QPointF(0, +1));
     addMoveShortcut(Qt::Key_Q,     QPointF(-1, 0));
     addMoveShortcut(Qt::Key_D,     QPointF(+1, 0));
+
+    // Raccourcis Ctrl+... robustes même quand le focus est sur un widget enfant.
+    auto* undoShortcut = new QShortcut(QKeySequence::Undo, this);
+    undoShortcut->setContext(Qt::WindowShortcut);
+    connect(undoShortcut, &QShortcut::activated, this, [this] {
+        sendUndoRequest();
+    });
+
+    auto* copyShortcut = new QShortcut(QKeySequence::Copy, this);
+    copyShortcut->setContext(Qt::WindowShortcut);
+    connect(copyShortcut, &QShortcut::activated, this, [this] {
+        copySelectedObjects();
+    });
+
+    auto* pasteShortcut = new QShortcut(QKeySequence::Paste, this);
+    pasteShortcut->setContext(Qt::WindowShortcut);
+    connect(pasteShortcut, &QShortcut::activated, this, [this] {
+        pasteCopiedObjects();
+    });
 
     // Action rapide pour revenir à la fenêtre des projets.
     auto* backAction = new QAction(QStringLiteral("\u2190 Projets"), this);
@@ -800,6 +820,218 @@ void MainWindow::update_curseur() {
 MainWindow::~MainWindow()
 {
     delete ui;
+}
+
+QString MainWindow::makeTxnId() const
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+void MainWindow::beginUndoTransaction()
+{
+    if (m_currentUndoTxnId.isEmpty()) {
+        m_currentUndoTxnId = makeTxnId();
+    }
+}
+
+void MainWindow::endUndoTransaction()
+{
+    m_currentUndoTxnId.clear();
+    clearPendingPixelUndo();
+}
+
+void MainWindow::sendUndoRequest()
+{
+    if (!m_ws || !m_ws->isValid()) {
+        return;
+    }
+
+    QJsonObject message;
+    message["type"] = "req.project.undo";
+    message["payload"] = QJsonObject{};
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::beginPixelStrokeUndo(PixelLayer* layer)
+{
+    if (!layer) {
+        return;
+    }
+
+    beginUndoTransaction();
+    m_pendingPixelUndoBeforeImage = layer->getImage().copy();
+    m_pendingPixelUndoLayerId = layer->getId();
+}
+
+void MainWindow::clearPendingPixelUndo()
+{
+    m_pendingPixelUndoBeforeImage = QImage();
+    m_pendingPixelUndoLayerId = -1;
+}
+
+QJsonObject MainWindow::makeUndoCommand(const QString& type, const QJsonObject& payload) const
+{
+    QJsonObject command;
+    command["type"] = type;
+    command["payload"] = payload;
+    return command;
+}
+
+void MainWindow::attachUndoMetadata(QJsonObject& payload, const QJsonArray& undoCommands) const
+{
+    payload["_txnId"] = m_currentUndoTxnId.isEmpty() ? makeTxnId() : m_currentUndoTxnId;
+    if (!undoCommands.isEmpty()) {
+        payload["_undo"] = undoCommands;
+    }
+}
+
+QVector<ObjetPlace> MainWindow::snapshotObjectsByIds(const QVector<ObjetPlace>& objects, const QStringList& objectIds) const
+{
+    QVector<ObjetPlace> snapshots;
+    if (objectIds.isEmpty()) {
+        return snapshots;
+    }
+
+    const QSet<QString> idsSet(objectIds.begin(), objectIds.end());
+    for (const ObjetPlace& object : objects) {
+        if (idsSet.contains(object.objectId)) {
+            snapshots.append(object);
+        }
+    }
+
+    return snapshots;
+}
+
+QVector<ObjetPlace> MainWindow::snapshotObjectsByIds(const ObjectLayer* layer, const QStringList& objectIds) const
+{
+    if (!layer) {
+        return {};
+    }
+
+    return snapshotObjectsByIds(layer->getObjects(), objectIds);
+}
+
+QJsonArray MainWindow::buildRestoreCommandsForObjects(int layerId, const QVector<ObjetPlace>& objects) const
+{
+    QJsonArray commands;
+    for (const ObjetPlace& object : objects) {
+        QJsonObject payload;
+        payload["layerId"] = QString::number(layerId);
+        payload["spriteIndex"] = -1;
+        payload["objectId"] = object.objectId;
+        payload["x"] = object.centre.x();
+        payload["y"] = object.centre.y();
+        payload["size"] = 5;
+        payload["imagePngBase64"] = encodeImageToBase64Png(object.sprite);
+        commands.append(makeUndoCommand(QStringLiteral("object.sprite.place"), payload));
+    }
+    return commands;
+}
+
+QJsonObject MainWindow::serializeLayerSnapshot(const Layer* layer) const
+{
+    QJsonObject snapshot;
+    if (!layer) {
+        return snapshot;
+    }
+
+    snapshot["id"] = layer->getId();
+    snapshot["name"] = layer->getName();
+    snapshot["type"] = layerTypeToString(layer->getType());
+    snapshot["visible"] = layer->isVisible();
+    snapshot["offsetX"] = layer->getOffset().x();
+    snapshot["offsetY"] = layer->getOffset().y();
+    snapshot["stackIndex"] = layer_manager.getIdxLayer(layer->getId());
+
+    if (const auto* pixelLayer = dynamic_cast<const PixelLayer*>(layer)) {
+        snapshot["imagePngBase64"] = encodeImageToBase64Png(pixelLayer->getImage());
+    } else if (const auto* objectLayer = dynamic_cast<const ObjectLayer*>(layer)) {
+        QJsonArray objectsArray;
+        for (const ObjetPlace& object : objectLayer->getObjects()) {
+            QJsonObject objectJson;
+            objectJson["objectId"] = object.objectId;
+            objectJson["x"] = object.centre.x();
+            objectJson["y"] = object.centre.y();
+            objectJson["spritePngBase64"] = encodeImageToBase64Png(object.sprite);
+            objectsArray.append(objectJson);
+        }
+        snapshot["objects"] = objectsArray;
+    }
+
+    return snapshot;
+}
+
+QJsonArray MainWindow::buildRestoreCommandsForLayerSnapshot(const QJsonObject& layerSnapshot) const
+{
+    QJsonArray commands;
+    if (layerSnapshot.isEmpty()) {
+        return commands;
+    }
+
+    const int layerId = layerSnapshot.value("id").toInt(-1);
+    const QString layerName = layerSnapshot.value("name").toString();
+    const QString layerType = layerSnapshot.value("type").toString();
+    if (layerId < 0 || layerType.isEmpty()) {
+        return commands;
+    }
+
+    QJsonObject createPayload;
+    createPayload["layerId"] = QString::number(layerId);
+    createPayload["name"] = layerName;
+    createPayload["layerType"] = layerType;
+    commands.append(makeUndoCommand(QStringLiteral("layer.create"), createPayload));
+
+    const int offsetX = layerSnapshot.value("offsetX").toInt();
+    const int offsetY = layerSnapshot.value("offsetY").toInt();
+    if (offsetX != 0 || offsetY != 0) {
+        QJsonObject offsetPayload;
+        offsetPayload["layerId"] = QString::number(layerId);
+        offsetPayload["dx"] = offsetX;
+        offsetPayload["dy"] = offsetY;
+        commands.append(makeUndoCommand(QStringLiteral("layer.offset"), offsetPayload));
+    }
+
+    const bool visible = layerSnapshot.contains("visible") ? layerSnapshot.value("visible").toBool() : true;
+    if (!visible) {
+        QJsonObject visibilityPayload;
+        visibilityPayload["layerId"] = QString::number(layerId);
+        visibilityPayload["visible"] = visible;
+        commands.append(makeUndoCommand(QStringLiteral("layer.visibility"), visibilityPayload));
+    }
+
+    if (layerType == QStringLiteral("pixel")) {
+        const QString imageBase64 = layerSnapshot.value("imagePngBase64").toString();
+        if (!imageBase64.isEmpty()) {
+            QJsonObject bitmapPayload;
+            bitmapPayload["layerId"] = QString::number(layerId);
+            bitmapPayload["imagePngBase64"] = imageBase64;
+            commands.append(makeUndoCommand(QStringLiteral("layer.bitmap.replace"), bitmapPayload));
+        }
+    } else if (layerType == QStringLiteral("object")) {
+        const QJsonArray objectsArray = layerSnapshot.value("objects").toArray();
+        for (const QJsonValue& value : objectsArray) {
+            const QJsonObject objectJson = value.toObject();
+            QJsonObject payload;
+            payload["layerId"] = QString::number(layerId);
+            payload["spriteIndex"] = -1;
+            payload["objectId"] = objectJson.value("objectId").toString();
+            payload["x"] = objectJson.value("x").toInt();
+            payload["y"] = objectJson.value("y").toInt();
+            payload["size"] = 5;
+            payload["imagePngBase64"] = objectJson.value("spritePngBase64").toString();
+            commands.append(makeUndoCommand(QStringLiteral("object.sprite.place"), payload));
+        }
+    }
+
+    const int stackIndex = layerSnapshot.value("stackIndex").toInt(-1);
+    if (stackIndex >= 0) {
+        QJsonObject priorityPayload;
+        priorityPayload["layerId"] = QString::number(layerId);
+        priorityPayload["newIndex"] = stackIndex;
+        commands.append(makeUndoCommand(QStringLiteral("layer.priority"), priorityPayload));
+    }
+
+    return commands;
 }
 
 QRect MainWindow::importedVisibleContentBounds() const
@@ -1585,6 +1817,7 @@ bool MainWindow::startSelectedObjectsMove(const QPoint& screenPos)
         return false;
     }
 
+    beginUndoTransaction();
     m_isMovingSelectedObjects = true;
     m_lastMoveWorld = worldPos;
     m_accumulatedMoveDelta = QPoint();
@@ -1637,6 +1870,7 @@ void MainWindow::finishSelectedObjectsMove()
     m_accumulatedMoveDelta = QPoint();
     refreshSelectionBoundsFromObjects();
     update();
+    endUndoTransaction();
 }
 
 // ============================================================================
@@ -1688,6 +1922,13 @@ void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint&
         spriteImage.save(&buffer, "PNG");
         payload["imagePngBase64"] = QString::fromLatin1(pngBytes.toBase64());
     }
+
+    QJsonArray undoCommands;
+    QJsonObject undoPayload;
+    undoPayload["layerId"] = QString::number(layerId);
+    undoPayload["objectIds"] = QJsonArray{objectId};
+    undoCommands.append(makeUndoCommand(QStringLiteral("object.selection.delete"), undoPayload));
+    attachUndoMetadata(payload, undoCommands);
 
     QJsonObject message;
     message["type"] = "req.object.sprite.place";
@@ -1761,6 +2002,15 @@ void MainWindow::sendObjectMove(int layerId, const QStringList& objectIds, const
     payload["dx"] = delta.x();
     payload["dy"] = delta.y();
 
+    QJsonArray undoCommands;
+    QJsonObject undoPayload;
+    undoPayload["layerId"] = QString::number(layerId);
+    undoPayload["objectIds"] = idsArray;
+    undoPayload["dx"] = -delta.x();
+    undoPayload["dy"] = -delta.y();
+    undoCommands.append(makeUndoCommand(QStringLiteral("object.selection.move"), undoPayload));
+    attachUndoMetadata(payload, undoCommands);
+
     QJsonObject message;
     message["type"] = "req.object.selection.move";
     message["payload"] = payload;
@@ -1807,7 +2057,7 @@ void MainWindow::receiveObjectMove(const QVariantMap& rawPayload)
     }
 }
 
-void MainWindow::sendObjectDelete(int layerId, const QStringList& objectIds)
+void MainWindow::sendObjectDelete(int layerId, const QStringList& objectIds, const QJsonArray& deletedObjects)
 {
     if (!m_ws || !m_ws->isValid() || objectIds.isEmpty()) {
         return;
@@ -1827,6 +2077,7 @@ void MainWindow::sendObjectDelete(int layerId, const QStringList& objectIds)
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
     payload["objectIds"] = idsArray;
+    attachUndoMetadata(payload, deletedObjects);
 
     QJsonObject message;
     message["type"] = "req.object.selection.delete";
@@ -1898,6 +2149,7 @@ void MainWindow::deleteSelectedObjects()
     }
 
     const QStringList objectIdsToDelete = m_selectedObjectIds;
+    const QVector<ObjetPlace> deletedObjects = snapshotObjectsByIds(objectLayer, objectIdsToDelete);
     if (!objectLayer->removeObjectsByIds(objectIdsToDelete)) {
         return;
     }
@@ -1907,7 +2159,7 @@ void MainWindow::deleteSelectedObjects()
     updateLayerDisplay();
     update();
     refreshMinimap();
-    sendObjectDelete(layerId, objectIdsToDelete);
+    sendObjectDelete(layerId, objectIdsToDelete, buildRestoreCommandsForObjects(layerId, deletedObjects));
 }
 
 bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId)
@@ -1930,6 +2182,13 @@ bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage
     spriteImage.save(&buffer, "PNG");
     payload["imagePngBase64"] = QString::fromLatin1(pngBytes.toBase64());
 
+    QJsonArray undoCommands;
+    QJsonObject undoPayload;
+    undoPayload["layerId"] = QString::number(layerId);
+    undoPayload["objectIds"] = QJsonArray{objectId};
+    undoCommands.append(makeUndoCommand(QStringLiteral("object.selection.delete"), undoPayload));
+    attachUndoMetadata(payload, undoCommands);
+
     QJsonObject message;
     message["type"] = "req.object.sprite.place";
     message["payload"] = payload;
@@ -1938,7 +2197,7 @@ bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage
     return true;
 }
 
-void MainWindow::sendLayerBitmapReplace(int layerId, const QImage& image)
+void MainWindow::sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage)
 {
     if (!m_ws || !m_ws->isValid() || image.isNull()) {
         return;
@@ -1947,6 +2206,15 @@ void MainWindow::sendLayerBitmapReplace(int layerId, const QImage& image)
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
     payload["imagePngBase64"] = encodeImageToBase64Png(image);
+
+    QJsonArray undoCommands;
+    if (!previousImage.isNull()) {
+        QJsonObject undoPayload;
+        undoPayload["layerId"] = QString::number(layerId);
+        undoPayload["imagePngBase64"] = encodeImageToBase64Png(previousImage);
+        undoCommands.append(makeUndoCommand(QStringLiteral("layer.bitmap.replace"), undoPayload));
+    }
+    attachUndoMetadata(payload, undoCommands);
 
     QJsonObject message;
     message["type"] = "req.layer.bitmap.replace";
@@ -1976,7 +2244,7 @@ void MainWindow::receiveLayerBitmapReplace(const QVariantMap& rawPayload)
     refreshMinimap();
 }
 
-void MainWindow::sendLayerVisibility(int layerId, bool visible)
+void MainWindow::sendLayerVisibility(int layerId, bool visible, int oldVisible)
 {
     if (!m_ws || !m_ws->isValid()) {
         return;
@@ -1985,6 +2253,15 @@ void MainWindow::sendLayerVisibility(int layerId, bool visible)
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
     payload["visible"] = visible;
+
+    QJsonArray undoCommands;
+    if (oldVisible != -1) {
+        QJsonObject undoPayload;
+        undoPayload["layerId"] = QString::number(layerId);
+        undoPayload["visible"] = (oldVisible != 0);
+        undoCommands.append(makeUndoCommand(QStringLiteral("layer.visibility"), undoPayload));
+    }
+    attachUndoMetadata(payload, undoCommands);
 
     QJsonObject message;
     message["type"] = "req.layer.visibility";
@@ -2100,8 +2377,11 @@ void MainWindow::pasteCopiedObjects()
         return;
     }
 
+    beginUndoTransaction();
+
     ObjectLayer* objectLayer = ensureActiveObjectLayer();
     if (!objectLayer) {
+        endUndoTransaction();
         return;
     }
 
@@ -2143,6 +2423,8 @@ void MainWindow::pasteCopiedObjects()
         refreshMinimap();
         ++m_pasteCount;
     }
+
+    endUndoTransaction();
 }
 
 
@@ -2157,6 +2439,7 @@ void MainWindow::eraseObjectsOnObjectLayer(ObjectLayer* objectLayer, const QPoin
         return;
     }
 
+    const QVector<ObjetPlace> beforeObjects = objectLayer->getObjects();
     const QStringList erasedIds = objectLayer->removeObjectsAlongStroke(
         fromWorld,
         toWorld,
@@ -2190,7 +2473,8 @@ void MainWindow::eraseObjectsOnObjectLayer(ObjectLayer* objectLayer, const QPoin
     updateLayerDisplay();
     update();
     refreshMinimap();
-    sendObjectDelete(objectLayer->getId(), erasedIds);
+    const QVector<ObjetPlace> erasedObjects = snapshotObjectsByIds(beforeObjects, erasedIds);
+    sendObjectDelete(objectLayer->getId(), erasedIds, buildRestoreCommandsForObjects(objectLayer->getId(), erasedObjects));
 }
 
 bool MainWindow::startObjectBrushStroke(const QPoint& screenPos)
@@ -2206,11 +2490,13 @@ bool MainWindow::startObjectBrushStroke(const QPoint& screenPos)
 
     const QPoint worldPos = screenToClampedWorldInMap(screenPos);
 
+    beginUndoTransaction();
     m_timerReseau->stop();
     m_pointsTraitCourant.clear();
     m_hasSentChunkDuringCurrentStroke = false;
 
     if (!placeSpriteOnMap(spriteIndex, worldPos)) {
+        endUndoTransaction();
         return false;
     }
 
@@ -2271,6 +2557,7 @@ void MainWindow::finishObjectBrushStroke()
     m_isObjectBrushStroke = false;
     m_distanceSinceLastObjectPlacement = 0.0;
     m_nextObjectPlacementSpacing = 1.0;
+    endUndoTransaction();
 }
 
 bool MainWindow::startObjectEraserStroke(const QPoint& screenPos)
@@ -2286,6 +2573,7 @@ bool MainWindow::startObjectEraserStroke(const QPoint& screenPos)
 
     const QPoint worldPos = screenToClampedWorldInMap(screenPos);
 
+    beginUndoTransaction();
     m_timerReseau->stop();
     m_pointsTraitCourant.clear();
     m_hasSentChunkDuringCurrentStroke = false;
@@ -2319,6 +2607,7 @@ void MainWindow::updateObjectEraserStroke(const QPoint& screenPos)
 void MainWindow::finishObjectEraserStroke()
 {
     m_isObjectEraserStroke = false;
+    endUndoTransaction();
 }
 
 // ============================================================================
@@ -2361,8 +2650,10 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
 
     if (m_interactionMode == InteractionMode::LayerOffset) {
         if (isInMapViewport(event->pos()) && layer_manager.getActiveLayer()) {
-            m_isDraggingLayer     = true;
+            beginUndoTransaction();
+            m_isDraggingLayer = true;
             m_layerDragLastScreen = event->pos();
+            m_layerDragInitialOffset = layer_manager.getActiveLayer()->getOffset();
             refreshCursorForPosition(event->pos());
         }
         return;
@@ -2398,13 +2689,15 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     }
 
     if (isShapeDrawingActive()) {
-        if (!isInMapViewport(event->pos()) || !toolManager.getActiveTool()) {
+        auto* activePixelLayer = dynamic_cast<PixelLayer*>(layer_manager.getActiveLayer());
+        if (!isInMapViewport(event->pos()) || !toolManager.getActiveTool() || !activePixelLayer) {
             return;
         }
 
         m_timerReseau->stop();
         m_pointsTraitCourant.clear();
         m_hasSentChunkDuringCurrentStroke = false;
+        beginPixelStrokeUndo(activePixelLayer);
         m_isDraggingShape = true;
         m_shapeAnchorWorld = screenToClampedWorldInMap(event->pos());
         m_shapeCurrentWorld = m_shapeAnchorWorld;
@@ -2430,6 +2723,7 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
 
                 m_pointsTraitCourant.clear();
                 m_hasSentChunkDuringCurrentStroke = false;
+                beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
 
                 m_timerReseau->start();
 
@@ -2549,8 +2843,9 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         Layer* active = layer_manager.getActiveLayer();
         if (active) {
             const QPoint off = active->getOffset();
-            sendMsgLayerOffset(active->getId(), off.x(), off.y());
+            sendMsgLayerOffset(active->getId(), off.x(), off.y(), m_layerDragInitialOffset.x(), m_layerDragInitialOffset.y());
         }
+        endUndoTransaction();
         refreshCursorForPosition(event->pos());
         return;
     }
@@ -2593,6 +2888,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         }
 
         m_isDraggingShape = false;
+        endUndoTransaction();
         update();
         refreshCursorForPosition(event->pos());
         return;
@@ -2610,6 +2906,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 
     m_pointsTraitCourant.clear();
     m_hasSentChunkDuringCurrentStroke = false;
+    endUndoTransaction();
 
     refreshCursorForPosition(event->pos());
 }
@@ -2985,8 +3282,9 @@ void MainWindow::updateLayerDisplay()
         connect(chkVisible, &QCheckBox::toggled, this, [this, layerId](bool checked) {
             Layer* l = layer_manager.getLayer(layerId);
             if (l && l->isVisible() != checked) {
+                const bool oldVisible = l->isVisible();
                 layer_manager.toggleLayerVisibility(layerId);
-                sendLayerVisibility(layerId, checked);
+                sendLayerVisibility(layerId, checked, oldVisible ? 1 : 0);
                 updateLayerDisplay();
                 update();
             }
@@ -3007,14 +3305,16 @@ void MainWindow::updateLayerDisplay()
         });
 
         connect(btnUp, &QPushButton::clicked, this, [this, layerId]() {
+            const int oldIndex = layer_manager.getIdxLayer(layerId);
             layer_manager.priorityLayerUp(layerId);
-            sendMsgLayerPriority(layerId, layer_manager.getIdxLayer(layerId));
+            sendMsgLayerPriority(layerId, layer_manager.getIdxLayer(layerId), oldIndex);
             updateLayerDisplay();
             update();
         });
         connect(btnDown, &QPushButton::clicked, this, [this, layerId]() {
+            const int oldIndex = layer_manager.getIdxLayer(layerId);
             layer_manager.priorityLayerDown(layerId);
-            sendMsgLayerPriority(layerId, layer_manager.getIdxLayer(layerId));
+            sendMsgLayerPriority(layerId, layer_manager.getIdxLayer(layerId), oldIndex);
             updateLayerDisplay();
             update();
         });
@@ -3046,12 +3346,13 @@ void MainWindow::onRemoveLayer()
         QListWidgetItem* item = ui->layerList->item(row);
         int layerId = item->data(Qt::UserRole).toInt();
 
+        const QJsonObject deletedLayerSnapshot = serializeLayerSnapshot(layer_manager.getLayer(layerId));
         if (layerId == m_selectedObjectLayerId) {
             clearObjectSelection();
         }
 
         layer_manager.removeLayer(layerId);
-        sendMsgLayerCreationSuppr("delete", layerId, "", LayerType::unknown);
+        sendMsgLayerCreationSuppr("delete", layerId, "", LayerType::unknown, deletedLayerSnapshot);
 
         updateLayerDisplay();
         update();
@@ -3074,8 +3375,10 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 {
     if (!item) return;
     int layerId = item->data(Qt::UserRole).toInt();
+    Layer* layer = layer_manager.getLayer(layerId);
+    const bool oldVisible = layer ? layer->isVisible() : true;
     layer_manager.toggleLayerVisibility(layerId);
-    sendLayerVisibility(layerId, layer_manager.getLayer(layerId) ? layer_manager.getLayer(layerId)->isVisible() : true);
+    sendLayerVisibility(layerId, layer_manager.getLayer(layerId) ? layer_manager.getLayer(layerId)->isVisible() : true, oldVisible ? 1 : 0);
     updateLayerDisplay();
     update();
 }
@@ -3104,8 +3407,11 @@ void MainWindow::onLayerOffsetReset()
 {
     Layer* active = layer_manager.getActiveLayer();
     if (!active) return;
+    const QPoint oldOffset = active->getOffset();
+    beginUndoTransaction();
     layer_manager.resetLayerOffset(active->getId());
-    sendMsgLayerOffset(active->getId(), 0, 0);
+    sendMsgLayerOffset(active->getId(), 0, 0, oldOffset.x(), oldOffset.y());
+    endUndoTransaction();
     update();
 }
 
@@ -3157,6 +3463,15 @@ void MainWindow::sendPoints(const QVector<QPoint>& points) {
     strokePayload["points"]  = pointsArray;
     strokePayload["color"]   = colorObj;
     strokePayload["brush"]   = brushObj;
+
+    QJsonArray undoCommands;
+    if (m_pendingPixelUndoLayerId == activeLayer->getId() && !m_pendingPixelUndoBeforeImage.isNull()) {
+        QJsonObject undoPayload;
+        undoPayload["layerId"] = QString::number(activeLayer->getId());
+        undoPayload["imagePngBase64"] = encodeImageToBase64Png(m_pendingPixelUndoBeforeImage);
+        undoCommands.append(makeUndoCommand(QStringLiteral("layer.bitmap.replace"), undoPayload));
+    }
+    attachUndoMetadata(strokePayload, undoCommands);
 
     QJsonObject fullMessage;
     fullMessage["type"]    = "req.pixel.brush.stroke";
@@ -3418,7 +3733,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
 // Envoi des actions - création ou suppression - liées aux couches vers le serveur
 // ============================================================================
 
-void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName, LayerType layerType)
+void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName, LayerType layerType, const QJsonObject& deletedLayerSnapshot)
 {
     if (!m_ws || !m_ws->isValid()) {
         return;
@@ -3429,6 +3744,12 @@ void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, c
         layerPayload["layerId"]   = QString::number(layerId);
         layerPayload["name"]      = layerName;
         layerPayload["layerType"] = layerTypeToString(layerType);
+
+        QJsonArray undoCommands;
+        QJsonObject undoPayload;
+        undoPayload["layerId"] = QString::number(layerId);
+        undoCommands.append(makeUndoCommand(QStringLiteral("layer.delete"), undoPayload));
+        attachUndoMetadata(layerPayload, undoCommands);
 
         QJsonObject fullMessage;
         fullMessage["type"]    = "req.layer.create";
@@ -3443,6 +3764,7 @@ void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, c
     } else if (action == "delete") {
         QJsonObject layerPayload;
         layerPayload["layerId"] = QString::number(layerId);
+        attachUndoMetadata(layerPayload, buildRestoreCommandsForLayerSnapshot(deletedLayerSnapshot));
 
         QJsonObject fullMessage;
         fullMessage["type"]    = "req.layer.delete";
@@ -3457,13 +3779,22 @@ void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, c
 //====================================================
 // ENVOI AU SERVEUR : Changement de priorité d'un layer
 //====================================================
-void MainWindow::sendMsgLayerPriority(int layerId, int newIndex)
+void MainWindow::sendMsgLayerPriority(int layerId, int newIndex, int oldIndex)
 {
     if (!m_ws || !m_ws->isValid()) return;
 
     QJsonObject layerPayload;
     layerPayload["layerId"]  = QString::number(layerId);
     layerPayload["newIndex"] = newIndex;
+
+    QJsonArray undoCommands;
+    if (oldIndex >= 0) {
+        QJsonObject undoPayload;
+        undoPayload["layerId"] = QString::number(layerId);
+        undoPayload["newIndex"] = oldIndex;
+        undoCommands.append(makeUndoCommand(QStringLiteral("layer.priority"), undoPayload));
+    }
+    attachUndoMetadata(layerPayload, undoCommands);
 
     QJsonObject fullMessage;
     fullMessage["type"]    = "req.layer.priority";
@@ -3478,7 +3809,7 @@ void MainWindow::sendMsgLayerPriority(int layerId, int newIndex)
 //====================================================
 // ENVOI AU SERVEUR : décalage d'un layer
 //====================================================
-void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY)
+void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY, int oldOffsetX, int oldOffsetY)
 {
     if (!m_ws || !m_ws->isValid()) return;
 
@@ -3486,6 +3817,16 @@ void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY)
     layerPayload["layerId"] = QString::number(layerId);
     layerPayload["dx"]      = offsetX;
     layerPayload["dy"]      = offsetY;
+
+    QJsonArray undoCommands;
+    if (oldOffsetX != std::numeric_limits<int>::min() && oldOffsetY != std::numeric_limits<int>::min()) {
+        QJsonObject undoPayload;
+        undoPayload["layerId"] = QString::number(layerId);
+        undoPayload["dx"] = oldOffsetX;
+        undoPayload["dy"] = oldOffsetY;
+        undoCommands.append(makeUndoCommand(QStringLiteral("layer.offset"), undoPayload));
+    }
+    attachUndoMetadata(layerPayload, undoCommands);
 
     QJsonObject fullMessage;
     fullMessage["type"]    = "req.layer.offset";
@@ -3634,6 +3975,12 @@ void MainWindow::setWs(QWebSocket *ws) {
 void MainWindow::keyPressEvent(QKeyEvent *event)
 {
     if (event->modifiers() & Qt::ControlModifier) {
+        if (event->key() == Qt::Key_Z) {
+            sendUndoRequest();
+            event->accept();
+            return;
+        }
+
         if (event->key() == Qt::Key_C) {
             copySelectedObjects();
             event->accept();
@@ -3645,6 +3992,10 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
             event->accept();
             return;
         }
+
+        // Ne jamais interpréter Ctrl+... comme un déplacement caméra.
+        QMainWindow::keyPressEvent(event);
+        return;
     }
 
     if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)

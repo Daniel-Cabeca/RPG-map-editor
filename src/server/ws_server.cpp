@@ -263,9 +263,17 @@ public:
         exec_sql(
             "CREATE TABLE IF NOT EXISTS share_code ("
             " code TEXT PRIMARY KEY UNIQUE NOT NULL,"
-            " projectId INTEGER NOT NULL,"
+            " project_id INTEGER NOT NULL,"
             " role TEXT NOT NULL,"
             " used BOOLEAN DEFAULT 0"
+            ");"
+        );
+        exec_sql(
+            "CREATE TABLE IF NOT EXISTS chat_message ("
+            " user_id INTEGER,"
+            " project_id INTEGER NOT NULL,"
+            " message TEXT NOT NULL,"
+            " time TEXT NOT NULL"
             ");"
         );
         exec_sql("CREATE INDEX IF NOT EXISTS idx_project ON events(project_id);");
@@ -613,7 +621,7 @@ public:
         std::lock_guard<std::mutex> lock(db_mutex);
         int rc;
         if (!db) return "";
-        const char* sql = "INSERT INTO share_code(code,projectId,role) VALUES (?,?,?);";
+        const char* sql = "INSERT INTO share_code(code,project_id,role) VALUES (?,?,?);";
         sqlite3_stmt* stmt = nullptr;
 
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -651,7 +659,7 @@ public:
     int check_used_code(const std::string& code){
         std::lock_guard<std::mutex> lock(db_mutex);
         if (!db) return -1;
-        const char* sql = "SELECT used,projectId FROM share_code WHERE code = ?;";
+        const char* sql = "SELECT used,project_id FROM share_code WHERE code = ?;";
 
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -707,7 +715,7 @@ public:
         //
         //  Get the role and projectId associated with the inputted code
         //
-        const char* sql1 = "SELECT role,projectId FROM share_code WHERE code = ?;";
+        const char* sql1 = "SELECT role,project_id FROM share_code WHERE code = ?;";
         
         sqlite3_stmt* stmt1 = nullptr;
         if (sqlite3_prepare_v2(db, sql1, -1, &stmt1, nullptr) != SQLITE_OK){
@@ -971,6 +979,21 @@ public:
 
         exec_sql("COMMIT;");
         return true;
+    }
+    bool add_message(int userId, int projectId, const std::string& textmessage, const std::string& time){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        const char* sql = "INSERT INTO chat_message(user_id, project_id, message, time) VALUES (?, ?, ?, ?);";
+        sqlite3_stmt* stmt = nullptr;
+
+        if (sqlite3_prepare_v2(db,sql,-1,&stmt,nullptr) != SQLITE_OK) return false;
+        
+        sqlite3_bind_int(stmt,1,userId);
+        sqlite3_bind_int(stmt,2,projectId);
+        sqlite3_bind_text(stmt,3,textmessage.c_str(),-1,SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt,4,time.c_str(),-1,SQLITE_TRANSIENT);
+        
+        sqlite3_finalize(stmt);
+        return sqlite3_step(stmt) == SQLITE_DONE;
     }
 };
 
@@ -1883,7 +1906,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 }
 
                 // ----------------------------------------------------------------
-                // JOIN PROJECT MEMBERS
+                // JOIN PROJECT MEMBER LIST
                 // ----------------------------------------------------------------
 
                 if (type == "req.member.join"){
@@ -2775,7 +2798,46 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 // SEND MESSAGE
                 // ----------------------------------------------------------------
-                if (type == "req.message.send"){
+                if (type == "req.chat.message.send"){
+                    /*needs message content,
+                        date of sending,
+                        user id,
+                        project id.*/
+                    std::string textmessage = payload.value("message","");
+                    std::string time = payload.value("time","");
+                    int userId = payload["userId"].get<int>();
+                    int projectId = payload["projectId"].get<int>();
+                    if (textmessage.size() <= 0){
+                        /*erreur msg invalide*/
+                        send_to_session(session,make_message("err.invalid.message",
+                            json{{"message","invalid message length"}}, reqId));
+                        continue;
+                    }
+                    //modif verif_role pour l'utiliser ici
+                    if (!g_db->valid_user(userId,projectId)){
+                        /*erreur utilisateur invalide*/
+                        send_to_session(session,make_message("err.invalid.user",
+                            json{{"message","invalid user, you cannot send messages in this project"}},
+                                 reqId));
+                        continue;
+                    }
+                    // Add new message to the chat_message table
+                    if (g_db->add_message(userId,projectId,textmessage,time)){
+                        send_to_session(session,make_message("chat.message.sent",
+                            json{{"message","message successfuly sent"}}, reqId));
+
+                    } else {
+                        send_to_session(session,make_message("err.chat.message.send",
+                            json{{"message","message failed to send"}}, reqId));
+                    }
+                    continue;
+                }
+                
+
+                // ----------------------------------------------------------------
+                // SHOW MESSAGES
+                // ----------------------------------------------------------------
+                if (type == "req.chat.message.show"){
                     //
                 }
                 

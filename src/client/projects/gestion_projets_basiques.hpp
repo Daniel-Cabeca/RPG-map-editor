@@ -47,6 +47,7 @@ class ProjectRepository : public QObject  {
         void memberRoleUpdated(bool success);
         void memberRemoved(bool success);
         void shareCodeGenerated(const QString& code);
+        void projectDuplicated(bool success);
 
     private:
         UserId userId;
@@ -81,8 +82,11 @@ class ProjectRepository : public QObject  {
         */
         void sendRequest_projectlist();
 
-        // Envoie la requete de modification de nom d'un projet
+        /* Envoie la requete de modification de nom d'un projet */
         void sendRequest_rename(const ProjectId projectId, const std::string& new_name);
+
+        /* Envoie la requete de duplication d'un projet */
+        void sendRequest_duplicate(const ProjectId projectId);
 
         /* Traitement des messages recus */
         void onTextMessageReceived(QString message);

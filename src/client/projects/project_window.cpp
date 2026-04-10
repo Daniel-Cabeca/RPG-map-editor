@@ -536,6 +536,18 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 repo->sendRequest_projectlist();
                 QMessageBox::information(this, "Renommage", "Projet renommé !");
             });
+    
+    //capter le signal de duplication de projet
+    connect(repo.get(), &ProjectRepository::projectDuplicated, this,
+            [this](bool success) {
+                if (!success) {
+                    QMessageBox::warning(this, "Duplication", "Duplication échoué.");
+                    return;
+                }
+                repo->sendRequest_projectlist();
+                QMessageBox::information(this, "Duplication", "Projet dupliqué !");
+        });
+
 
     // Réception de la liste des membres d'un projet pour alimenter la boîte
     // de gestion des permissions.
@@ -1134,6 +1146,12 @@ void GestionProjets::on_btn_leaveProject_clicked()
 
 void GestionProjets::on_btn_duplicateProject_clicked()
 {
+    int projectId = selectedProjectId();
+    if (projectId == -1) {
+        QMessageBox::information(this, "Dupliquer", "Sélectionne un projet d'abord.");
+        return;
+    }
 
+    repo->sendRequest_duplicate(projectId);
 }
 

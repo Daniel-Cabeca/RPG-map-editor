@@ -462,6 +462,130 @@ public:
         return projectId;
     }
 
+    int duplicate_project(int sourceProjectId, int newOwnerUserId) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db || sourceProjectId <= 0 || newOwnerUserId <= 0) return -1;
+
+        exec_sql("BEGIN TRANSACTION;");
+
+        // 1) Lire les métadonnées du projet source
+        const char* sqlSelectProject =
+            "SELECT name, meters_per_pixel, base_width_px, base_height_px, scale_meters, scale_pixels "
+            "FROM projects WHERE id = ?;";
+
+        sqlite3_stmt* stmtSelectProject = nullptr;
+        if (sqlite3_prepare_v2(db, sqlSelectProject, -1, &stmtSelectProject, nullptr) != SQLITE_OK) {
+            exec_sql("ROLLBACK;");
+            return -1;
+        }
+
+        sqlite3_bind_int(stmtSelectProject, 1, sourceProjectId);
+
+        std::string sourceName;
+        double metersPerPixel = 1.0;
+        int mapWidthPx = 1500;
+        int mapHeightPx = 1500;
+        int scaleMeters = 1;
+        int scalePixels = 1;
+
+        if (sqlite3_step(stmtSelectProject) == SQLITE_ROW) {
+            const unsigned char* nameText = sqlite3_column_text(stmtSelectProject, 0);
+            if (nameText) sourceName = reinterpret_cast<const char*>(nameText);
+
+            metersPerPixel = sqlite3_column_double(stmtSelectProject, 1);
+            mapWidthPx     = sqlite3_column_int(stmtSelectProject, 2);
+            mapHeightPx    = sqlite3_column_int(stmtSelectProject, 3);
+            scaleMeters    = sqlite3_column_int(stmtSelectProject, 4);
+            scalePixels    = sqlite3_column_int(stmtSelectProject, 5);
+        } else {
+            sqlite3_finalize(stmtSelectProject);
+            exec_sql("ROLLBACK;");
+            return -1;
+        }
+        sqlite3_finalize(stmtSelectProject);
+
+        // 2) Créer le nouveau projet
+        std::string duplicatedName = sourceName + " (copie)";
+
+        const char* sqlInsertProject =
+            "INSERT INTO projects(name, meters_per_pixel, base_width_px, base_height_px, scale_meters, scale_pixels) "
+            "VALUES (?, ?, ?, ?, ?, ?);";
+
+        sqlite3_stmt* stmtInsertProject = nullptr;
+        if (sqlite3_prepare_v2(db, sqlInsertProject, -1, &stmtInsertProject, nullptr) != SQLITE_OK) {
+            exec_sql("ROLLBACK;");
+            return -1;
+        }
+
+        sqlite3_bind_text(stmtInsertProject, 1, duplicatedName.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_double(stmtInsertProject, 2, metersPerPixel);
+        sqlite3_bind_int(stmtInsertProject, 3, mapWidthPx);
+        sqlite3_bind_int(stmtInsertProject, 4, mapHeightPx);
+        sqlite3_bind_int(stmtInsertProject, 5, scaleMeters);
+        sqlite3_bind_int(stmtInsertProject, 6, scalePixels);
+
+        if (sqlite3_step(stmtInsertProject) != SQLITE_DONE) {
+            sqlite3_finalize(stmtInsertProject);
+            exec_sql("ROLLBACK;");
+            return -1;
+        }
+
+        int newProjectId = static_cast<int>(sqlite3_last_insert_rowid(db));
+        sqlite3_finalize(stmtInsertProject);
+
+        // 3) Ajouter uniquement le demandeur comme owner
+        const char* sqlInsertOwner =
+            "INSERT INTO project_members(project_id, user_id, role) VALUES (?, ?, 'owner');";
+
+        sqlite3_stmt* stmtInsertOwner = nullptr;
+        if (sqlite3_prepare_v2(db, sqlInsertOwner, -1, &stmtInsertOwner, nullptr) != SQLITE_OK) {
+            exec_sql("ROLLBACK;");
+            return -1;
+        }
+
+        sqlite3_bind_int(stmtInsertOwner, 1, newProjectId);
+        sqlite3_bind_int(stmtInsertOwner, 2, newOwnerUserId);
+
+        if (sqlite3_step(stmtInsertOwner) != SQLITE_DONE) {
+            sqlite3_finalize(stmtInsertOwner);
+            exec_sql("ROLLBACK;");
+            return -1;
+        }
+        sqlite3_finalize(stmtInsertOwner);
+
+        // 4) Copier l'historique/events
+        const char* sqlCopyEvents =
+            "INSERT INTO events(project_id, layer_id, event_type, payload, server_seq, timestamp) "
+            "SELECT ?, layer_id, event_type, payload, server_seq, timestamp "
+            "FROM events WHERE project_id = ? "
+            "ORDER BY server_seq ASC;";
+
+        sqlite3_stmt* stmtCopyEvents = nullptr;
+        if (sqlite3_prepare_v2(db, sqlCopyEvents, -1, &stmtCopyEvents, nullptr) != SQLITE_OK) {
+            exec_sql("ROLLBACK;");
+            return -1;
+        }
+
+        std::string newProjectIdStr = std::to_string(newProjectId);
+        std::string sourceProjectIdStr = std::to_string(sourceProjectId);
+
+        sqlite3_bind_text(stmtCopyEvents, 1, newProjectIdStr.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmtCopyEvents, 2, sourceProjectIdStr.c_str(), -1, SQLITE_TRANSIENT);
+
+        if (sqlite3_step(stmtCopyEvents) != SQLITE_DONE) {
+            sqlite3_finalize(stmtCopyEvents);
+            exec_sql("ROLLBACK;");
+            return -1;
+        }
+        sqlite3_finalize(stmtCopyEvents);
+
+        exec_sql("COMMIT;");
+        return newProjectId;
+    }
+
+        
+    
+
     std::vector<ProjectMetaData> get_project_list() {
         std::lock_guard<std::mutex> lock(db_mutex);
         std::vector<ProjectMetaData> projectList;
@@ -1876,6 +2000,73 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     continue;
                 }
+
+                // ----------------------------------------------------------------
+                // DUPLICATE PROJECT
+                // ----------------------------------------------------------------
+                if (type == "req.project.duplicate") {
+                    int projectId = payload.value("projectId", 0);
+
+                    if (projectId <= 0) {
+                        send_to_session(session, make_message(
+                            "err.invalid_payload",
+                            json{
+                                {"code", "ERR_INVALID_PAYLOAD"},
+                                {"message", "projectId invalide"}
+                            },
+                            reqId
+                        ));
+                        continue;
+                    }
+
+                    std::string role = g_db->get_user_role_in_project(projectId, session->userId);
+                    if (role.empty()) {                                                                    //CAS OU L'UTILISATEUR N'EST PAS DANS LE PROJET ////A MODIFIER////
+                        send_to_session(session, make_message(
+                            "err.operation_failed",
+                            json{
+                                {"code", "ERR_UNAUTHORIZED"},
+                                {"message", "Vous n'avez pas accès à ce projet"}
+                            },
+                            reqId
+                        ));
+                        continue;
+                    }
+
+                    int newProjectId = g_db->duplicate_project(projectId, session->userId);
+
+                    if (newProjectId < 0) {
+                        send_to_session(session, make_message(
+                            "err.project",
+                            json{
+                                {"success_state", false},
+                                {"message", "Impossible de dupliquer le projet"}                        //potentiellement modifier la structure du message erreur !!!!
+                            },
+                            reqId
+                        ));
+                        continue;
+                    }
+
+                    else{
+                        send_to_session(session, make_message(
+                        "res.project.duplicated",
+                        json{
+                            {"success_state", true},
+                            {"projectId", newProjectId}
+                        },
+                        reqId
+                        ));
+
+                    send_to_session(session, make_message(
+                        "evt.project.list.changed",
+                        json{
+                            {"projectId", newProjectId},
+                            {"action", "duplicated"}
+                        }
+                        ));
+                    }
+                    continue;
+                }
+
 
 
                 // ----------------------------------------------------------------

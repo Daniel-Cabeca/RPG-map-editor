@@ -131,6 +131,17 @@ void ProjectRepository::sendRequest_rename(const ProjectId projectId, const std:
     sendRequest("req.project.rename", payload);
 }
 
+void ProjectRepository::sendRequest_duplicate(const ProjectId projectId){
+    if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
+        emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
+        return;
+    }
+
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    sendRequest("req.project.duplicate", payload);
+    
+}
 // ============================================================================
 // Requêtes liées aux permissions et au partage
 // ============================================================================
@@ -364,6 +375,17 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         emit projectRenamed(success);
         return;
     }
+
+    // ------------------------------------------------------------------------
+    // duplication confirmé
+    // ------------------------------------------------------------------------
+    if(type == "res.project.duplicated"){
+        bool success = payload.value("success_state").toBool(false);
+        emit projectDuplicated(success);
+        return;
+    }
+
+
 
     // ------------------------------------------------------------------------
     // Génération d'un code de partage réussie

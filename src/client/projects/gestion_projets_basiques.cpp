@@ -352,8 +352,8 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     if (type == "res.project.joined") {
         // Le serveur renvoie parfois projectId sous forme de chaîne.
         // On l'accepte pour éviter d'ouvrir le projet avec l'id 0.
-        const ProjectId id = jsonValueToInt(payload.value("projectId"), -1);
-        if (id < 0) {
+        const ProjectId projectId = jsonValueToInt(payload.value("projectId"), -1);
+        if (projectId < 0) {
             emit networkError("joined sans projectId valide");
             return;
         }
@@ -363,7 +363,8 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         const int scaleMeters = payload.value("scaleMeters").toInt(1);
         const int scalePixels = payload.value("scalePixels").toInt(1);
         const QJsonArray history = payload.value("history").toArray();
-        emit projectOpened(id, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, history);
+        const ProjectRole role = roleFromString(payload.value("role").toString("viewer"));
+        emit projectOpened(projectId, role, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, history);
         return;
     }
 

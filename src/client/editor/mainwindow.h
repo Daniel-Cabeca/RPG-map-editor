@@ -36,6 +36,7 @@ class QWebSocket;
 #include "editor/assets/sprite_window.h"
 #include "editor/layers/layerType.h"
 #include "sprite_loader.h"
+#include "../projects/permission_management.hpp"
 
 
 QT_BEGIN_NAMESPACE
@@ -59,13 +60,19 @@ enum class ShapeDrawMode {
     Diamond
 };
 
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
 
 public:
-    MainWindow(int mapWidthPx = 1500, int mapHeightPx = 1500, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
+    MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx = 1500, int mapHeightPx = 1500, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
     ~MainWindow();
+
+    bool canEditCurrentProject() const;
+    bool canUseEditingTools(Layer* layer) const;
+    void disableEditingTools();
+
 
     void update_curseur();
     void updateLayerDisplay();
@@ -99,6 +106,9 @@ public:
 
 
 private:
+    int m_myUserId = -1;
+    ProjectRole m_myProjectRole = ProjectRole::Viewer;
+
     QString makeTxnId() const;
     void beginUndoTransaction();
     void endUndoTransaction();
@@ -173,7 +183,6 @@ private:
     bool   m_isLockingLayer = false;
     QPoint m_layerLockLastScreen;
 
-    int m_myUserId = -1;
     QString m_myUsername;
     QString m_projectDisplayName;
     bool m_isReplayingHistory = false;

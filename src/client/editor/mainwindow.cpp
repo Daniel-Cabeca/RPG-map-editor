@@ -170,9 +170,11 @@ float BRUSH_SIZE_INCREMENT = 10; // incrément interne en pixels équivalents
 // Construction de la fenêtre principale et initialisation de l'éditeur
 // ============================================================================
 
-MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
+MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
+    , m_myUserId(myUserId)
+    , m_myProjectRole(myProjectRole)
     , layer_manager(qMax(1, mapWidthPx), qMax(1, mapHeightPx))
     , m_mapWidthPx(qMax(1, mapWidthPx))
     , m_mapHeightPx(qMax(1, mapHeightPx))
@@ -184,6 +186,8 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     // de sprites par défaut utilisé par le gestionnaire de couches.
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
+
+    disableEditingTools();      //si spectateur, desactiver les outils d'edition
 
     if (ui->menubar) {
         QMenu* projectMenu = ui->menubar->addMenu(QStringLiteral("Projet"));
@@ -4191,3 +4195,47 @@ void MainWindow::toggle_sprite_window() {
         m_spriteSelector->raise();
     }
 }
+
+
+// ============================================================================
+// PERMISSIONS DE LA PAGE ÉDITEUR
+// ============================================================================
+
+bool MainWindow::canEditCurrentProject() const {
+    return Permissions::canEditProject(m_myProjectRole);
+}
+
+bool MainWindow::canUseEditingTools(Layer* layer) const {
+    if (!canEditCurrentProject()) {
+        return false;
+    }
+
+    if (!layer) {
+        return false;
+    }
+
+    return isLayerEditableByMe(layer);
+}
+
+void  MainWindow::disableEditingTools(){
+    bool editable = canEditCurrentProject();
+
+    // outils pixel
+    ui->btn_brosse->setEnabled(editable);
+    ui->btn_gomme->setEnabled(editable);
+
+    // outils créés dynamiquement
+    if (m_btnObjectSelection)
+        m_btnObjectSelection->setEnabled(editable);
+
+    if (m_btnLayerOffset)
+        m_btnLayerOffset->setEnabled(editable);
+
+    // gestion des couches
+    if (ui->btn_addLayer)
+        ui->btn_addLayer->setEnabled(editable);
+
+    if (ui->btn_removeLayer)
+        ui->btn_removeLayer->setEnabled(editable);
+}
+

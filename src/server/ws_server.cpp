@@ -116,6 +116,14 @@ void to_json(nlohmann::json& j, const ProjectMetaData& p) {
     };
 }
 
+void to_json(nlohmann::json& j, const ChatMessage& c) {
+    j = nlohmann::json{
+        {"userId", c.userId},
+        {"content", c.content},
+        {"time", c.time}
+    };
+}
+
 struct ProjectMemberInfo {
     int userId;
     std::string username;
@@ -1124,9 +1132,9 @@ public:
         sqlite3_bind_int(stmt,2,projectId);
         sqlite3_bind_text(stmt,3,textmessage.c_str(),-1,SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt,4,time.c_str(),-1,SQLITE_TRANSIENT);
-        
+        int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
-        return sqlite3_step(stmt) == SQLITE_DONE;
+        return rc == SQLITE_DONE;
     }
 
     std::vector<ChatMessage> show_messages(int projectId){
@@ -3074,10 +3082,12 @@ static void session_thread(std::shared_ptr<Session> session) {
                         send_to_session(session,make_message("err.invalid.user", 
                             json{{"message","invalid user, you cannot access the chat in this project"}},
                             reqId));
+                        continue;
                     }
                     std::vector<ChatMessage> messageList =  g_db->show_messages(projectId);
                     send_to_session(session,make_message("message.shown",
                         json{{"contents",messageList}},reqId));
+                    continue;
                 }
                 
                 // ----------------------------------------------------------------

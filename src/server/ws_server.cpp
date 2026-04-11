@@ -103,6 +103,12 @@ struct ProjectMetaData {
     double metersPerPixel = 1.0;
 };
 
+struct ChatMessage {
+    int userId;
+    std::string content;
+    std::string time;
+};
+
 void to_json(nlohmann::json& j, const ProjectMetaData& p) {
     j = nlohmann::json{ 
         {"id", p.id}, 
@@ -116,11 +122,21 @@ void to_json(nlohmann::json& j, const ProjectMetaData& p) {
     };
 }
 
+void to_json(nlohmann::json& j, const ChatMessage& c) {
+    j = nlohmann::json{
+        {"userId", c.userId},
+        {"content", c.content},
+        {"time", c.time}
+    };
+}
+
 struct ProjectMemberInfo {
     int userId;
     std::string username;
     std::string role;
 };
+
+
 
 void to_json(nlohmann::json& j, const ProjectMemberInfo& m) {
     j = nlohmann::json{
@@ -1104,6 +1120,9 @@ public:
         exec_sql("COMMIT;");
         return true;
     }
+
+    // Chat message methods
+
     bool add_message(int userId, int projectId, const std::string& textmessage, const std::string& time){
         std::lock_guard<std::mutex> lock(db_mutex);
         const char* sql = "INSERT INTO chat_message(user_id, project_id, message, time) VALUES (?, ?, ?, ?);";
@@ -1115,11 +1134,41 @@ public:
         sqlite3_bind_int(stmt,2,projectId);
         sqlite3_bind_text(stmt,3,textmessage.c_str(),-1,SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt,4,time.c_str(),-1,SQLITE_TRANSIENT);
-        
+        int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
-        return sqlite3_step(stmt) == SQLITE_DONE;
+        return (rc == SQLITE_DONE);
     }
+
+    std::vector<ChatMessage> show_messages(int projectId){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        std::vector<ChatMessage> chatMessage;
+        if (!db) return chatMessage;
+
+        const char* sql = "SELECT user_id, message, time FROM chat_message WHERE project_id = ?;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return chatMessage;
+
+        sqlite3_bind_int(stmt, 1, projectId);
+
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            ChatMessage message;
+            message.userId = sqlite3_column_int(stmt,0);
+
+            const unsigned char* textContent = sqlite3_column_text(stmt,1);
+            if(textContent) message.content = reinterpret_cast<const char*>(textContent);
+
+            const unsigned char* textTime = sqlite3_column_text(stmt,2);
+            if(textContent) message.time = reinterpret_cast<const char*>(textTime);
+
+            chatMessage.push_back(message);
+        }
+        sqlite3_finalize(stmt);
+        return chatMessage;
+    }
+
 };
+
 
 // Global database instance
 static std::unique_ptr<DatabaseManager> g_db;
@@ -3029,7 +3078,18 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // SHOW MESSAGES
                 // ----------------------------------------------------------------
                 if (type == "req.chat.message.show"){
-                    //
+                    int userId = payload["userId"].get<int>();
+                    int projectId = payload["projectId"].get<int>();
+                    if (!g_db->valid_user(userId,projectId)){
+                        send_to_session(session,make_message("err.invalid.user", 
+                            json{{"message","invalid user, you cannot access the chat in this project"}},
+                            reqId));
+                        continue;
+                    }
+                    std::vector<ChatMessage> messageList =  g_db->show_messages(projectId);
+                    send_to_session(session,make_message("message.shown",
+                        json{{"contents",messageList}},reqId));
+                    continue;
                 }
                 
                 // ----------------------------------------------------------------

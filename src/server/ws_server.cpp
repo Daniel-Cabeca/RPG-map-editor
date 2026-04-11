@@ -1137,7 +1137,7 @@ public:
         const char* sql = "SELECT user_id, message, time FROM chat_message WHERE project_id = ?;";
 
         sqlite3_stmt* stmt = nullptr;
-        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return projectList;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return chatMessage;
 
         sqlite3_bind_int(stmt, 1, projectId);
 
@@ -1155,8 +1155,10 @@ public:
         }
         sqlite3_finalize(stmt);
         return chatMessage;
+    }
 
 };
+
 
 // Global database instance
 static std::unique_ptr<DatabaseManager> g_db;
@@ -3066,13 +3068,14 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // SHOW MESSAGES
                 // ----------------------------------------------------------------
                 if (type == "req.chat.message.show"){
+                    int userId = payload["userId"].get<int>();
                     int projectId = payload["projectId"].get<int>();
                     if (!g_db->valid_user(userId,projectId)){
                         send_to_session(session,make_message("err.invalid.user", 
                             json{{"message","invalid user, you cannot access the chat in this project"}},
                             reqId));
                     }
-                    auto messageList =  g_db->show_messages(projectId);
+                    std::vector<ChatMessage> messageList =  g_db->show_messages(projectId);
                     send_to_session(session,make_message("message.shown",
                         json{{"contents",messageList}},reqId));
                 }

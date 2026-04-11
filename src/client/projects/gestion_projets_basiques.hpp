@@ -37,6 +37,7 @@ class ProjectRepository : public QObject  {
         void projectListReceived(const std::vector<ProjectMetaData>& list);
         void projectDeleted(bool success);
         void projectOpened(ProjectId id,
+                           ProjectRole role,
                            int mapWidthPx,
                            int mapHeightPx,
                            int scaleMeters,

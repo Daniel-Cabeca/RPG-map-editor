@@ -103,6 +103,12 @@ struct ProjectMetaData {
     double metersPerPixel = 1.0;
 };
 
+struct ChatMessage {
+    int userId;
+    std::string content;
+    std::string time;
+};
+
 void to_json(nlohmann::json& j, const ProjectMetaData& p) {
     j = nlohmann::json{ 
         {"id", p.id}, 
@@ -130,11 +136,7 @@ struct ProjectMemberInfo {
     std::string role;
 };
 
-struct ChatMessage {
-    int userId;
-    std::string content;
-    std::string time;
-};
+
 
 void to_json(nlohmann::json& j, const ProjectMemberInfo& m) {
     j = nlohmann::json{
@@ -1134,7 +1136,7 @@ public:
         sqlite3_bind_text(stmt,4,time.c_str(),-1,SQLITE_TRANSIENT);
         int rc = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
-        return rc == SQLITE_DONE;
+        return (rc == SQLITE_DONE);
     }
 
     std::vector<ChatMessage> show_messages(int projectId){

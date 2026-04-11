@@ -129,6 +129,8 @@ if(QT_FOUND)
         ${PROJECT_ROOT}/src/client/editor/mainwindow.ui
         ${PROJECT_ROOT}/src/client/editor/minimap.cpp
         ${PROJECT_ROOT}/src/client/editor/minimap.h
+        ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
+        ${PROJECT_ROOT}/src/client/projects/permission_management.hpp
     )
 
     target_compile_features(mainwindow_test_support PUBLIC cxx_std_17)

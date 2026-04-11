@@ -170,6 +170,11 @@ float BRUSH_SIZE_INCREMENT = 10; // incrément interne en pixels équivalents
 // Construction de la fenêtre principale et initialisation de l'éditeur
 // ============================================================================
 
+MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
+    : MainWindow(-1, ProjectRole::Owner, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, parent)
+{
+}
+
 MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)

@@ -7,6 +7,8 @@
 #include <QString>
 #include <QWebSocket>
 
+#include "projects/project_member.hpp"
+
 class MainWindow : public QMainWindow
 {
 public:
@@ -21,6 +23,18 @@ public:
         , m_scaleMeters(scaleMeters)
         , m_scalePixels(scalePixels)
     {
+    }
+
+    MainWindow(int myUserId,
+               ProjectRole /*role*/,
+               int mapWidthPx,
+               int mapHeightPx,
+               int scaleMeters,
+               int scalePixels,
+               QWidget *parent = nullptr)
+        : MainWindow(mapWidthPx, mapHeightPx, scaleMeters, scalePixels, parent)
+    {
+        m_userId = myUserId;
     }
 
     ~MainWindow() override = default;

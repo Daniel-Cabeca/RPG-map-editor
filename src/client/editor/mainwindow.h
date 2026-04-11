@@ -67,6 +67,7 @@ class MainWindow : public QMainWindow
 
 public:
     MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx = 1500, int mapHeightPx = 1500, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
+    MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
     ~MainWindow();
 
     bool canEditCurrentProject() const;

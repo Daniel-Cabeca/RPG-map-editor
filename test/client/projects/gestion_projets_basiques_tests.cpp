@@ -218,7 +218,7 @@ TEST(ProjectRepositoryResponseTest, EmitsProjectOpenedWhenJoinSucceeds) {
     int scalePixels = 0;
 
     QObject::connect(&repository, &ProjectRepository::projectOpened,
-                     [&](ProjectId id, int mapWidthPx, int mapHeightPx, int meters, int pixels) {
+                     [&](ProjectId id, ProjectRole /*role*/, int mapWidthPx, int mapHeightPx, int meters, int pixels, const QJsonArray& /*history*/) {
                          opened = true;
                          openedId = id;
                          width = mapWidthPx;

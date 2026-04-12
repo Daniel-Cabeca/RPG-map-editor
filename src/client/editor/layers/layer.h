@@ -57,6 +57,7 @@ class Layer {
 
         virtual void dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen, StrokeShape shape = StrokeShape::Round);
         virtual void supprimer(const QPoint &point, const QPoint &arrivee, float taille, StrokeShape shape = StrokeShape::Round);
+        virtual void fill(QPoint startPoint, QColor newColor);
 
     protected:
         int id = 0;

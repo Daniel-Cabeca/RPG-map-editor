@@ -70,6 +70,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(main
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
+        editor/tools/outilremplissage.h editor/tools/outilremplissage.cpp
     )
 else()
     add_executable(main ${PROJECT_SOURCES})

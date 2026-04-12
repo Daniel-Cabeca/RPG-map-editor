@@ -1492,9 +1492,9 @@ static std::string make_undo_txn_id(ConnId connId) {
 
 //permission check Viewer
 
-static bool can_edit_project_content(std::shared_ptr<Session> session, const std::string& projectId, const std::string& reqId)
+static bool can_edit_project_content(std::shared_ptr<Session> session, int projectId, const json& reqId)
 {
-    std::string role = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+    std::string role = g_db->get_user_role_in_project(projectId, session->userId);
 
     if (role == "owner" || role == "editor") {
         return true;
@@ -2231,7 +2231,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2291,7 +2291,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2356,7 +2356,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2415,7 +2415,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2567,7 +2567,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     // Vérification du rôle : les viewers ne peuvent pas verrouiller
                     std::string role = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2633,7 +2633,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
                     
@@ -2743,7 +2743,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2792,7 +2792,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2865,7 +2865,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2924,7 +2924,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 
@@ -2972,7 +2972,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
-                    if (!can_edit_project_content(session, projectId, reqId)) {
+                    if (!can_edit_project_content(session, std::stoi(projectId), reqId)) {
                         continue;
                     }
 

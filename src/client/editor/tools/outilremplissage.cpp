@@ -1,6 +1,8 @@
 #include "outilremplissage.h"
 
-outilremplissage::outilremplissage() {}
+outilremplissage::outilremplissage() : outil() {
+    couleur = Qt::white;
+}
 
 void outilremplissage::appliquer(const QPoint &point, Layer &currentLayer)
 {

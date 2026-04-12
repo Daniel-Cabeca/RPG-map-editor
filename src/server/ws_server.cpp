@@ -151,9 +151,6 @@ static bool is_valid_project_role(const std::string& role) {
     return role == "owner" || role == "editor" || role == "viewer";
 }
 
-static bool can_edit_project_content(const std::string& role) {
-    return role == "owner" || role == "editor";
-}
 
 static bool can_manage_permissions(const std::string& role) {
     return role == "owner";
@@ -1488,6 +1485,34 @@ static std::string make_undo_txn_id(ConnId connId) {
     return "undo-" + std::to_string(connId) + "-" + std::to_string(micros);
 }
 
+
+
+
+
+
+//permission check Viewer
+
+static bool can_edit_project_content(std::shared_ptr<Session> session, const std::string& projectId, const std::string& reqId)
+{
+    std::string role = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
+
+    if (role == "owner" || role == "editor") {
+        return true;
+    }
+
+    send_to_session(session, make_message(
+        "err.operation_failed",
+        json{
+            {"code", "ERR_UNAUTHORIZED"},
+            {"message", "Vous n'avez pas le droit de modifier ce projet"}
+        },
+        reqId
+    ));
+    return false;
+}
+
+
+
 // ============================================================================
 // SESSION THREAD
 // ============================================================================
@@ -2182,11 +2207,6 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.layer.create") {
                     std::string projectId;
-                    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    // if (!can_edit_project_content(projectRole)) {
-                    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-                    //     continue;
-                    // }
 
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -2208,6 +2228,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         send_to_session(session, make_message("err.layer",
                             json{ {"code","ERR_INVALID_PAYLOAD"},
                                   {"message","layerId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    if (!can_edit_project_content(session, projectId, reqId)) {
                         continue;
                     }
 
@@ -2264,6 +2288,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         send_to_session(session, make_message("err.layer",
                             json{ {"code","ERR_INVALID_PAYLOAD"},
                                   {"message","layerId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    if (!can_edit_project_content(session, projectId, reqId)) {
                         continue;
                     }
 
@@ -2328,6 +2356,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
+                    if (!can_edit_project_content(session, projectId, reqId)) {
+                        continue;
+                    }
+
                     auto ps = get_project_state(projectId);
                     std::uint64_t seq = 0;
                     std::string   timestamp = current_timestamp_iso8601();
@@ -2380,6 +2412,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         send_to_session(session, make_message("err.layer",
                             json{ {"code","ERR_INVALID_PAYLOAD"},
                                   {"message","layerId manquant"} }, reqId));
+                        continue;
+                    }
+
+                    if (!can_edit_project_content(session, projectId, reqId)) {
                         continue;
                     }
 
@@ -2530,9 +2566,8 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                     // Vérification du rôle : les viewers ne peuvent pas verrouiller
                     std::string role = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    if (role == "viewer" || role.empty()) {
-                        send_to_session(session, make_message("err.operation_failed",
-                            json{{"code","ERR_UNAUTHORIZED"},{"message","Les spectateurs ne peuvent pas verrouiller de couche"}}, reqId));
+
+                    if (!can_edit_project_content(session, projectId, reqId)) {
                         continue;
                     }
 
@@ -2598,6 +2633,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
+                    if (!can_edit_project_content(session, projectId, reqId)) {
+                        continue;
+                    }
+                    
                     // Les owners peuvent forcer le déverrou, les editors/autres seulement leur propre verrou
                     std::string role = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
                     bool forceUnlock = (role == "owner");
@@ -2691,11 +2730,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 if (type == "req.pixel.brush.stroke") {
                     std::string projectId;
-                    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-                    // if (!can_edit_project_content(projectRole)) {
-                    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-                    //     continue;
-                    // }
+
                     {
                         std::lock_guard<std::mutex> lk(g_stateMutex);
                         projectId = session->currentProjectId;
@@ -2705,6 +2740,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         send_to_session(session, make_message("err.operation_failed",
                             json{ {"code","ERR_NO_PROJECT"},
                                   {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    if (!can_edit_project_content(session, projectId, reqId)) {
                         continue;
                     }
 
@@ -2750,6 +2789,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         send_to_session(session, make_message("err.operation_failed",
                             json{ {"code","ERR_NO_PROJECT"},
                                   {"message","Rejoignez un projet d'abord"} }, reqId));
+                        continue;
+                    }
+
+                    if (!can_edit_project_content(session, projectId, reqId)) {
                         continue;
                     }
 
@@ -2822,6 +2865,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
+                    if (!can_edit_project_content(session, projectId, reqId)) {
+                        continue;
+                    }
+
                     auto ps = get_project_state(projectId);
                     std::uint64_t seq = 0;
                     std::string   timestamp = current_timestamp_iso8601();
@@ -2877,6 +2924,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         continue;
                     }
 
+                    if (!can_edit_project_content(session, projectId, reqId)) {
+                        continue;
+                    }
+
                     auto ps = get_project_state(projectId);
                     std::uint64_t seq = 0;
                     std::string   timestamp = current_timestamp_iso8601();
@@ -2918,6 +2969,10 @@ static void session_thread(std::shared_ptr<Session> session) {
                         send_to_session(session, make_message("err.operation_failed",
                             json{{"code","ERR_NO_PROJECT"},
                                  {"message","Rejoignez un projet d'abord"}}, reqId));
+                        continue;
+                    }
+
+                    if (!can_edit_project_content(session, projectId, reqId)) {
                         continue;
                     }
 

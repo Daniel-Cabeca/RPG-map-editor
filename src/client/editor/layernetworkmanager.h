@@ -21,6 +21,8 @@ private:
     void attachUndoMetadata(QJsonObject &payload, const QJsonArray &undoCommands) const;
 
     QJsonArray buildRestoreCommandsForLayerSnapshot(const QJsonObject& layerSnapshot) const;
+
+
 private slots:
     void sendMsgLayerPriority(int layerId, int newIndex, int oldIndex);
     void sendMsgLayerCreationSuppr(const QString &action, int layerId, const QString &layerName, LayerType layerType, const QJsonObject &deletedLayerSnapshot);
@@ -32,6 +34,9 @@ private slots:
 
 signals:
     void markVisualStateDirty(bool layerPanelChanged);
+    void clearObjectSelection(bool clearRectangle);
+    void receiveLayerVisibility(const QVariantMap& rawPayload);
+    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);
 };
 
 #endif

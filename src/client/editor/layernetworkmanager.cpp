@@ -270,10 +270,10 @@ void LayerNetworkManager::receivedMsgLayer(const QString& type, const QVariantMa
         emit markVisualStateDirty(false);
     }
     else if (type == "layer.visibility" || type == "evt.layer.visibility") {
-        receiveLayerVisibility(payload);
+        emit receiveLayerVisibility(payload);
     }
     else if (type == "layer.bitmap.replace" || type == "evt.layer.bitmap.replaced") {
-        receiveLayerBitmapReplace(payload);
+        emit receiveLayerBitmapReplace(payload);
     }
     // ---- Verrou ----
     else if (type == "layer.lock" || type == "evt.layer.locked") {
@@ -300,3 +300,4 @@ void LayerNetworkManager::receivedMsgLayer(const QString& type, const QVariantMa
         emit markVisualStateDirty(true);
     }
 }
+

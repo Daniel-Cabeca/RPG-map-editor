@@ -187,8 +187,10 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     layer_manager.setDefaultSpriteLoader(&sprites);
     m_LayerNetworkManager = new LayerNetworkManager(this);
 
-    connect(m_LayerNetworkManager, &LayerNetworkManager::markVisualStateDirty,
-            this, &MainWindow::markVisualStateDirty); //link slots
+    connect(m_LayerNetworkManager, &LayerNetworkManager::markVisualStateDirty, this, &MainWindow::markVisualStateDirty); //link slots
+    connect(m_LayerNetworkManager, &LayerNetworkManager::clearObjectSelection, this, &MainWindow::clearObjectSelection);
+    connect(m_LayerNetworkManager, &LayerNetworkManager::receiveLayerVisibility, this, &MainWindow::receiveLayerVisibility);
+    connect(m_LayerNetworkManager, &LayerNetworkManager::receiveLayerBitmapReplace, this, &MainWindow::receiveLayerBitmapReplace);
 
     if (ui->menubar) {
         QMenu* projectMenu = ui->menubar->addMenu(QStringLiteral("Projet"));
@@ -2274,25 +2276,6 @@ void MainWindow::sendLayerVisibility(int layerId, bool visible, int oldVisible)
     m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
 }
 
-void MainWindow::receiveLayerVisibility(const QVariantMap& rawPayload)
-{
-    const QVariantMap payload = rawPayload.contains("visibility") && rawPayload.value("visibility").canConvert<QVariantMap>()
-        ? rawPayload.value("visibility").toMap()
-        : rawPayload;
-
-    const int layerId = payload.value("layerId").toString().toInt();
-    Layer* layer = layer_manager.getLayer(layerId);
-    if (!layer) {
-        return;
-    }
-
-    const bool visible = payload.value("visible", true).toBool();
-    if (layer->isVisible() != visible) {
-        layer_manager.toggleLayerVisibility(layerId);
-        updateLayerDisplay();
-        update();
-    }
-}
 
 void MainWindow::sendProjectSpritesSync(const QVector<QImage>& spritesToSync)
 {

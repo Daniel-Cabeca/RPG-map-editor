@@ -8,7 +8,7 @@ public:
     outilremplissage();
 
     void appliquer(const QPoint &point, Layer& currentLayer) override;
-
+    virtual ~outilremplissage() = default;
     float getTailleCurseur() const override {return -1;}
     void setTailleCurseur(float newTailleCurseur) override {}
 

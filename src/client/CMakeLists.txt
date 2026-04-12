@@ -70,6 +70,10 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(main
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
+        editor/networkmanager.h editor/networkmanager.cpp
+        editor/layernetworkmanager.h editor/layernetworkmanager.cpp
+
+
     )
 else()
     add_executable(main ${PROJECT_SOURCES})

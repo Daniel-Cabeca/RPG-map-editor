@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "editor/tools/outilbrosse.h"
 #include "editor/tools/outilgomme.h"
+#include "layernetworkmanager.h"
 #include "minimap.h"
 #include "./ui_mainwindow.h"
 #include "editor/layers/layermanager.h"
@@ -184,6 +185,10 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
     // de sprites par défaut utilisé par le gestionnaire de couches.
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
+    m_LayerNetworkManager = new LayerNetworkManager(this);
+
+    connect(m_LayerNetworkManager, &LayerNetworkManager::markVisualStateDirty,
+            this, &MainWindow::markVisualStateDirty); //link slots
 
     if (ui->menubar) {
         QMenu* projectMenu = ui->menubar->addMenu(QStringLiteral("Projet"));
@@ -3727,147 +3732,6 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
         layer_manager.unlockLayer(layerId, unlockerUserId, force);
         markVisualStateDirty(true);
     }
-}
-
-// ============================================================================
-// Envoi des actions - création ou suppression - liées aux couches vers le serveur
-// ============================================================================
-
-void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName, LayerType layerType, const QJsonObject& deletedLayerSnapshot)
-{
-    if (!m_ws || !m_ws->isValid()) {
-        return;
-    }
-
-    if (action == "create") {
-        QJsonObject layerPayload;
-        layerPayload["layerId"]   = QString::number(layerId);
-        layerPayload["name"]      = layerName;
-        layerPayload["layerType"] = layerTypeToString(layerType);
-
-        QJsonArray undoCommands;
-        QJsonObject undoPayload;
-        undoPayload["layerId"] = QString::number(layerId);
-        undoCommands.append(makeUndoCommand(QStringLiteral("layer.delete"), undoPayload));
-        attachUndoMetadata(layerPayload, undoCommands);
-
-        QJsonObject fullMessage;
-        fullMessage["type"]    = "req.layer.create";
-        fullMessage["payload"] = layerPayload;
-
-        QJsonDocument doc(fullMessage);
-        m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
-
-        qDebug() << "Layer create message sent: layerId=" << layerId
-                 << "layerType=" << layerTypeToString(layerType);
-
-    } else if (action == "delete") {
-        QJsonObject layerPayload;
-        layerPayload["layerId"] = QString::number(layerId);
-        attachUndoMetadata(layerPayload, buildRestoreCommandsForLayerSnapshot(deletedLayerSnapshot));
-
-        QJsonObject fullMessage;
-        fullMessage["type"]    = "req.layer.delete";
-        fullMessage["payload"] = layerPayload;
-
-        QJsonDocument doc(fullMessage);
-        m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
-
-        qDebug() << "Layer delete message sent: layerId=" << layerId;
-    }
-}
-//====================================================
-// ENVOI AU SERVEUR : Changement de priorité d'un layer
-//====================================================
-void MainWindow::sendMsgLayerPriority(int layerId, int newIndex, int oldIndex)
-{
-    if (!m_ws || !m_ws->isValid()) return;
-
-    QJsonObject layerPayload;
-    layerPayload["layerId"]  = QString::number(layerId);
-    layerPayload["newIndex"] = newIndex;
-
-    QJsonArray undoCommands;
-    if (oldIndex >= 0) {
-        QJsonObject undoPayload;
-        undoPayload["layerId"] = QString::number(layerId);
-        undoPayload["newIndex"] = oldIndex;
-        undoCommands.append(makeUndoCommand(QStringLiteral("layer.priority"), undoPayload));
-    }
-    attachUndoMetadata(layerPayload, undoCommands);
-
-    QJsonObject fullMessage;
-    fullMessage["type"]    = "req.layer.priority";
-    fullMessage["payload"] = layerPayload;
-
-    QJsonDocument doc(fullMessage);
-    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
-
-    qDebug() << "Layer move message sent: layerId=" << layerId << "newIndex=" << newIndex;
-}
-
-//====================================================
-// ENVOI AU SERVEUR : décalage d'un layer
-//====================================================
-void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY, int oldOffsetX, int oldOffsetY)
-{
-    if (!m_ws || !m_ws->isValid()) return;
-
-    QJsonObject layerPayload;
-    layerPayload["layerId"] = QString::number(layerId);
-    layerPayload["dx"]      = offsetX;
-    layerPayload["dy"]      = offsetY;
-
-    QJsonArray undoCommands;
-    if (oldOffsetX != std::numeric_limits<int>::min() && oldOffsetY != std::numeric_limits<int>::min()) {
-        QJsonObject undoPayload;
-        undoPayload["layerId"] = QString::number(layerId);
-        undoPayload["dx"] = oldOffsetX;
-        undoPayload["dy"] = oldOffsetY;
-        undoCommands.append(makeUndoCommand(QStringLiteral("layer.offset"), undoPayload));
-    }
-    attachUndoMetadata(layerPayload, undoCommands);
-
-    QJsonObject fullMessage;
-    fullMessage["type"]    = "req.layer.offset";
-    fullMessage["payload"] = layerPayload;
-
-    QJsonDocument doc(fullMessage);
-    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
-
-    qDebug() << "Layer offset message sent: layerId=" << layerId
-             << "dx=" << offsetX << "dy=" << offsetY;
-}
-
-//====================================================
-// ENVOI AU SERVEUR : verrouillage d'un layer
-//====================================================
-void MainWindow::sendMsgLayerLock(int layerId)
-{
-    if (!m_ws || !m_ws->isValid()) return;
-
-    QJsonObject payload;
-    payload["layerId"] = QString::number(layerId);
-
-    QJsonObject msg;
-    msg["type"]    = "req.layer.lock";
-    msg["payload"] = payload;
-
-    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact)));
-}
-
-void MainWindow::sendMsgLayerUnlock(int layerId)
-{
-    if (!m_ws || !m_ws->isValid()) return;
-
-    QJsonObject payload;
-    payload["layerId"] = QString::number(layerId);
-
-    QJsonObject msg;
-    msg["type"]    = "req.layer.unlock";
-    msg["payload"] = payload;
-
-    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact)));
 }
 
 // ============================================================================

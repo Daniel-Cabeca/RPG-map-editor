@@ -1,6 +1,8 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include "layernetworkmanager.h"
+#include "networkmanager.h"
 #include <QMainWindow>
 #include <QMouseEvent>
 #include <QListWidget>
@@ -294,6 +296,7 @@ private:
     void refreshMinimap();
     Minimap* m_minimap = nullptr;
 
+    LayerNetworkManager *m_LayerNetworkManager;
 protected:
     // ===== Event ======
     void mouseMoveEvent(QMouseEvent *event) override;

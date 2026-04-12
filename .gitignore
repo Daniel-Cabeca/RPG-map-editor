@@ -5,7 +5,7 @@
 /build/CMakeCache.txt
 /build/CMakeFiles/
 /build/.cmake/
-
+/src/client/build/
 # cmake anywhere
 **/CMakeCache.txt
 **/CMakeFiles/

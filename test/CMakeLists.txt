@@ -14,27 +14,24 @@ endif()
 file(MAKE_DIRECTORY "${PROJECT_OUTPUT_DIR}/test")
 file(MAKE_DIRECTORY "${PROJECT_OUTPUT_DIR}/test/runtime")
 
-find_package(GTest CONFIG QUIET)
-if(NOT TARGET GTest::gtest)
-    find_package(GTest MODULE QUIET)
+set(GTEST_VENDORED_DIR "${PROJECT_ROOT}/lib/googletest-1.17.0")
+
+if(NOT EXISTS "${GTEST_VENDORED_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR
+        "Vendored GoogleTest not found. Expected directory: ${GTEST_VENDORED_DIR}. "
+        "Please vendor a pinned GoogleTest release there (for example v1.17.0), without its .git directory."
+    )
 endif()
 
-if(NOT TARGET GTest::gtest)
-    foreach(GTEST_SOURCE_DIR IN ITEMS /usr/src/googletest /usr/src/gtest)
-        if(EXISTS "${GTEST_SOURCE_DIR}/CMakeLists.txt")
-            message(STATUS "GTest not found as a package; using system sources from ${GTEST_SOURCE_DIR}")
-            set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
-            set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-            set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-            add_subdirectory(
-                "${GTEST_SOURCE_DIR}"
-                "${CMAKE_BINARY_DIR}/_deps/system_gtest"
-                EXCLUDE_FROM_ALL
-            )
-            break()
-        endif()
-    endforeach()
-endif()
+message(STATUS "Using vendored GoogleTest from ${GTEST_VENDORED_DIR}")
+set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+add_subdirectory(
+    "${GTEST_VENDORED_DIR}"
+    "${CMAKE_BINARY_DIR}/_deps/vendored_gtest"
+    EXCLUDE_FROM_ALL
+)
 
 if(TARGET gtest AND NOT TARGET GTest::gtest)
     add_library(GTest::gtest ALIAS gtest)
@@ -42,18 +39,6 @@ endif()
 
 if(TARGET gtest_main AND NOT TARGET GTest::gtest_main)
     add_library(GTest::gtest_main ALIAS gtest_main)
-endif()
-
-if(NOT TARGET GTest::gtest)
-    include(FetchContent)
-    message(STATUS "GTest not found locally; downloading GoogleTest with FetchContent")
-    FetchContent_Declare(
-        googletest
-        URL https://github.com/google/googletest/archive/03597a01ee50ed33e9dfd640b249b4be3799d395.zip
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    )
-    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(googletest)
 endif()
 
 find_package(Threads REQUIRED)

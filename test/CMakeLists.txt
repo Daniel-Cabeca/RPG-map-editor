@@ -14,13 +14,43 @@ endif()
 file(MAKE_DIRECTORY "${PROJECT_OUTPUT_DIR}/test")
 file(MAKE_DIRECTORY "${PROJECT_OUTPUT_DIR}/test/runtime")
 
-find_package(GTest QUIET)
-if(NOT GTest_FOUND)
+find_package(GTest CONFIG QUIET)
+if(NOT TARGET GTest::gtest)
+    find_package(GTest MODULE QUIET)
+endif()
+
+if(NOT TARGET GTest::gtest)
+    foreach(GTEST_SOURCE_DIR IN ITEMS /usr/src/googletest /usr/src/gtest)
+        if(EXISTS "${GTEST_SOURCE_DIR}/CMakeLists.txt")
+            message(STATUS "GTest not found as a package; using system sources from ${GTEST_SOURCE_DIR}")
+            set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+            set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+            set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+            add_subdirectory(
+                "${GTEST_SOURCE_DIR}"
+                "${CMAKE_BINARY_DIR}/_deps/system_gtest"
+                EXCLUDE_FROM_ALL
+            )
+            break()
+        endif()
+    endforeach()
+endif()
+
+if(TARGET gtest AND NOT TARGET GTest::gtest)
+    add_library(GTest::gtest ALIAS gtest)
+endif()
+
+if(TARGET gtest_main AND NOT TARGET GTest::gtest_main)
+    add_library(GTest::gtest_main ALIAS gtest_main)
+endif()
+
+if(NOT TARGET GTest::gtest)
     include(FetchContent)
     message(STATUS "GTest not found locally; downloading GoogleTest with FetchContent")
     FetchContent_Declare(
         googletest
         URL https://github.com/google/googletest/archive/03597a01ee50ed33e9dfd640b249b4be3799d395.zip
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googletest)

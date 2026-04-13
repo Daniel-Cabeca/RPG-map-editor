@@ -74,6 +74,42 @@ function(register_unit_tests target labels)
     )
 endfunction()
 
+add_library(server_test_support STATIC
+    ${PROJECT_ROOT}/src/server/server_context.cpp
+    ${PROJECT_ROOT}/src/server/server_utils.cpp
+    ${PROJECT_ROOT}/src/server/database_manager.cpp
+    ${PROJECT_ROOT}/src/server/session_manager.cpp
+    ${PROJECT_ROOT}/src/server/project_state.cpp
+    ${PROJECT_ROOT}/src/server/auth_handlers.cpp
+    ${PROJECT_ROOT}/src/server/project_handlers.cpp
+    ${PROJECT_ROOT}/src/server/drawing_handlers.cpp
+    ${PROJECT_ROOT}/src/server/chat_handlers.cpp
+)
+
+target_compile_features(server_test_support PUBLIC cxx_std_17)
+target_include_directories(server_test_support PUBLIC
+    ${PROJECT_ROOT}/src
+    ${PROJECT_ROOT}/src/server
+)
+target_link_libraries(server_test_support PUBLIC
+    Threads::Threads
+    nlohmann_json::nlohmann_json
+    Boost::system
+    Boost::random
+)
+
+find_package(unofficial-sqlite3 CONFIG QUIET)
+if(TARGET unofficial::sqlite3::sqlite3)
+    target_link_libraries(server_test_support PUBLIC unofficial::sqlite3::sqlite3)
+else()
+    find_package(SQLite3 REQUIRED)
+    target_link_libraries(server_test_support PUBLIC SQLite::SQLite3)
+endif()
+
+if(WIN32)
+    target_link_libraries(server_test_support PUBLIC ws2_32 mswsock)
+endif()
+
 add_executable(ws_server_unit_tests
     server/ws_server_tests.cpp
 )
@@ -84,26 +120,10 @@ target_include_directories(ws_server_unit_tests PRIVATE
     ${PROJECT_ROOT}/src/server
 )
 target_link_libraries(ws_server_unit_tests PRIVATE
+    server_test_support
     GTest::gtest
     GTest::gtest_main
-    Threads::Threads
-    nlohmann_json::nlohmann_json
-    Boost::system
-    Boost::random
 )
-
-find_package(unofficial-sqlite3 CONFIG QUIET)
-
-if(TARGET unofficial::sqlite3::sqlite3)
-    target_link_libraries(ws_server_unit_tests PRIVATE unofficial::sqlite3::sqlite3)
-else()
-    find_package(SQLite3 REQUIRED)
-    target_link_libraries(ws_server_unit_tests PRIVATE SQLite::SQLite3)
-endif()
-
-if(WIN32)
-    target_link_libraries(ws_server_unit_tests PRIVATE ws2_32 mswsock)
-endif()
 
 register_unit_tests(ws_server_unit_tests "unit;server")
 

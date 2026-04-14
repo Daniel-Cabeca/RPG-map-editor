@@ -515,7 +515,60 @@ if (type == "req.project.sprites.sync") {
         json{ {"ok", true}, {"serverSeq", seq} }, reqId));
     continue;
 }
+// ----------------------------------------------------------------
+// LAYER RENAME
+// ----------------------------------------------------------------
+if (type == "req.layer.rename") {
+    std::string projectId;
+    {
+        std::lock_guard<std::mutex> lk(g_stateMutex);
+        projectId = session->currentProjectId;
+    }
 
+    if (projectId.empty()) {
+        send_to_session(session, make_message("err.operation_failed",
+            json{ {"code","ERR_NO_PROJECT"},
+                    {"message","Rejoignez un projet d'abord"} }, reqId));
+        continue;
+    }
+
+    std::string layerId = payload.value("layerId", "");
+    std::string newName = payload.value("name", "");
+
+    if (layerId.empty() || newName.empty()) {
+        send_to_session(session, make_message("err.layer",
+            json{ {"code","ERR_INVALID_PAYLOAD"},
+                    {"message","layerId ou name manquant"} }, reqId));
+        continue;
+    }
+
+    auto ps = get_project_state(projectId);
+    std::uint64_t seq = 0;
+    std::string   timestamp = current_timestamp_iso8601();
+    {
+        std::lock_guard<std::mutex> lk(ps->mtx);
+        ps->serverSeq += 1;
+        seq = ps->serverSeq;
+    }
+
+    g_db->save_event(projectId, layerId, "layer.rename", payload.dump(), seq, timestamp);
+
+    broadcast_to_room(projectId, make_message("evt.layer.renamed",
+        json{ {"projectId", projectId},
+                {"layerId",   layerId},
+                {"name",      newName},
+                {"userId",    session->userId},
+                {"username",  session->username} }
+    ), session->id);
+
+    send_to_session(session, make_message("res.layer.renamed",
+        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+
+    std::cout << "Layer renamed (layerId=" << layerId
+                << ", name=" << newName
+                << ") project=" << projectId << "\n";
+    continue;
+}
 // ----------------------------------------------------------------
 // PIXEL BRUSH STROKE
 // ----------------------------------------------------------------

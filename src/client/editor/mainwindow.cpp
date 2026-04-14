@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <QVector2D>
 #include <numeric>
+#include <QInputDialog>
 
 // ============================================================================
 // Fonctions utilitaires locales au fichier
@@ -163,7 +164,7 @@ QString defaultProjectFileStem(const QString& name)
 // Configuration globale de l'éditeur
 // ============================================================================
 
-int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
+int REFRESH_RATE = 5; //in ms, refresh rate of sending to the server
 float BRUSH_SIZE_INCREMENT = 10; // incrément interne en pixels équivalents
 
 // ============================================================================
@@ -374,6 +375,7 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
     connect(ui->btn_addLayer,    &QPushButton::clicked, this, &MainWindow::onAddLayer);
     connect(ui->btn_removeLayer, &QPushButton::clicked, this, &MainWindow::onRemoveLayer);
     connect(ui->layerList, &QListWidget::itemClicked, this, &MainWindow::onLayerClicked);
+    //connect(ui->layerList, &QListWidget::itemDoubleClicked, this, &MainWindow::onLayerDoubleClicked);
     connect(ui->layerList, &QListWidget::itemChanged, this, &MainWindow::onLayerVisibilityChanged);
 
     // Timer utilisé pour envoyer les traits pixel par paquets pendant le dessin.
@@ -3096,11 +3098,10 @@ void MainWindow::changer_opacite(int valeur) {
 // ============================================================================
 // Panneau des couches et interactions associées
 // ============================================================================
-
 void MainWindow::updateLayerDisplay()
+// La liste est reconstruite entièrement pour refléter l'état courant
+// des couches (ordre, visibilité, couche active et verrouillage).
 {
-    // La liste est reconstruite entièrement pour refléter l'état courant
-    // des couches (ordre, visibilité, couche active et verrouillage).
     ui->layerList->blockSignals(true);
     ui->layerList->clear();
 
@@ -3193,7 +3194,7 @@ void MainWindow::updateLayerDisplay()
         QWidget* row = new QWidget();
         row->setObjectName("layerRow");
         row->setAttribute(Qt::WA_StyledBackground, true);
-
+        
         // Couleur de fond selon l'état
         if (isLockedByOther)
             row->setStyleSheet(rowStyleLocked);
@@ -3208,7 +3209,7 @@ void MainWindow::updateLayerDisplay()
         hbox->setContentsMargins(6, 3, 4, 3);
         hbox->setSpacing(6);
 
-        // Checkbox visibilité
+        // ========== CHECKBOX VISIBILITÉ ==========
         QCheckBox* chkVisible = new QCheckBox(row);
         chkVisible->setChecked(layer->isVisible());
         chkVisible->setStyleSheet(checkStyle);
@@ -3216,9 +3217,8 @@ void MainWindow::updateLayerDisplay()
         chkVisible->setToolTip("Visibilité");
         chkVisible->setFixedSize(15, 15);
 
-        // Nom de la couche (+ indication du verrou dans le texte)
-        QString displayName = layer->getName();
-        QLabel* nameLabel = new QLabel(displayName, row);
+        // ========== LABEL NOM (CLICKABLE) =========
+        ClickableLayerLabel* nameLabel = new ClickableLayerLabel(layer->getName(), row);
         if (isLockedByOther) {
             nameLabel->setStyleSheet(nameLabelLockedStyle);
             nameLabel->setToolTip(QStringLiteral("Verrouillée par %1").arg(layer->lockedByUsername()));
@@ -3230,7 +3230,7 @@ void MainWindow::updateLayerDisplay()
         nameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         nameLabel->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
 
-        // === BOUTON VERROU ===
+        // ========== BOUTON VERROU ==========
         QPushButton* btnLock = new QPushButton(row);
         btnLock->setFixedSize(20, 20);
         btnLock->setCursor(Qt::ArrowCursor);
@@ -3246,14 +3246,13 @@ void MainWindow::updateLayerDisplay()
             btnLock->setToolTip(QStringLiteral("Déverrouiller (verrouillée par vous)"));
             btnLock->setEnabled(true);
         } else {
-            // Verrouillée par quelqu'un d'autre
             btnLock->setText(QStringLiteral("🔒"));
             btnLock->setStyleSheet(btnLockLockedByOtherStyle);
             btnLock->setToolTip(QStringLiteral("Verrouillée par %1").arg(layer->lockedByUsername()));
-            btnLock->setEnabled(false); // les non-owners ne peuvent pas déverrouiller
+            btnLock->setEnabled(false);
         }
 
-        // Flèches de priorité
+        // ========== FLÈCHES DE PRIORITÉ ==========
         QWidget* arrowContainer = new QWidget(row);
         arrowContainer->setObjectName("arrowContainer");
         arrowContainer->setAttribute(Qt::WA_StyledBackground, true);
@@ -3277,9 +3276,10 @@ void MainWindow::updateLayerDisplay()
         vbox->addWidget(btnUp);
         vbox->addWidget(btnDown);
 
+        // ========== AJOUT AU LAYOUT ==========
         hbox->addWidget(chkVisible);
         hbox->addWidget(nameLabel);
-        hbox->addWidget(btnLock);       // ← nouveau
+        hbox->addWidget(btnLock);
         hbox->addWidget(arrowContainer);
 
         item->setSizeHint(QSize(0, 34));
@@ -3287,7 +3287,9 @@ void MainWindow::updateLayerDisplay()
 
         if (isActive) ui->layerList->setCurrentItem(item);
 
-        // === CONNEXIONS ===
+        // ========== CONNEXIONS ==========
+        
+        // Checkbox visibilité
         connect(chkVisible, &QCheckBox::toggled, this, [this, layerId](bool checked) {
             Layer* l = layer_manager.getLayer(layerId);
             if (l && l->isVisible() != checked) {
@@ -3299,20 +3301,43 @@ void MainWindow::updateLayerDisplay()
             }
         });
 
+        connect(nameLabel, &ClickableLayerLabel::doubleClicked, this, [this, layerId]() {
+        Layer* l = layer_manager.getLayer(layerId);
+        if (!l) return;
+
+        QString currentName = l->getName();
+        bool ok = false;
+        QString newName = QInputDialog::getText(
+            this,
+            QStringLiteral("Renommer le calque"),
+            QStringLiteral("Nouveau nom :"),
+            QLineEdit::Normal,
+            currentName,
+            &ok
+        );
+
+        if (ok && !newName.trimmed().isEmpty() && newName.trimmed() != currentName) {
+            newName = newName.trimmed();
+            l->setName(newName);
+            sendMsgLayerRename(layerId, newName);
+            updateLayerDisplay();
+            update();
+        }
+        });
+
+        // Bouton verrou
         connect(btnLock, &QPushButton::clicked, this, [this, layerId]() {
             Layer* l = layer_manager.getLayer(layerId);
             if (!l) return;
 
             if (!l->isLocked()) {
-                // Verrouiller
                 sendMsgLayerLock(layerId);
             } else if (l->lockedByUserId() == m_myUserId) {
-                // Déverrouiller (c'est mon verrou)
                 sendMsgLayerUnlock(layerId);
             }
-            // Si verrouillé par quelqu'un d'autre : bouton désactivé, rien ne se passe
         });
 
+        // Flèches priorité
         connect(btnUp, &QPushButton::clicked, this, [this, layerId]() {
             const int oldIndex = layer_manager.getIdxLayer(layerId);
             layer_manager.priorityLayerUp(layerId);
@@ -3320,6 +3345,7 @@ void MainWindow::updateLayerDisplay()
             updateLayerDisplay();
             update();
         });
+
         connect(btnDown, &QPushButton::clicked, this, [this, layerId]() {
             const int oldIndex = layer_manager.getIdxLayer(layerId);
             layer_manager.priorityLayerDown(layerId);
@@ -3380,6 +3406,42 @@ void MainWindow::onLayerClicked(QListWidgetItem* item)
     update();
 }
 
+// void MainWindow::onLayerDoubleClicked(QListWidgetItem* item)
+// {
+//     if (!item) {
+//         qDebug() << "ERROR: item is null in onLayerDoubleClicked";
+//         return;
+//     }
+
+//     int layerId = item->data(Qt::UserRole).toInt();
+//     Layer* layer = layer_manager.getLayer(layerId);
+
+//     if (!layer) {
+//         qDebug() << "ERROR: layer is null in onLayerDoubleClicked";
+//         return;
+//     }
+//     QString currentName = layer->getName();
+ 
+//     bool ok = false;
+//     QString newName = QInputDialog::getText(
+//         this,
+//         QStringLiteral("Renommer le calque"),
+//         QStringLiteral("Nouveau nom :"),
+//         QLineEdit::Normal,
+//         currentName,
+//         &ok
+//     );
+ 
+//     if (!ok || newName.trimmed().isEmpty() || newName.trimmed() == currentName) return;
+ 
+//     newName = newName.trimmed();
+//     layer->setName(newName);
+//     sendMsgLayerRename(layerId, newName);
+//     updateLayerDisplay();
+//     update();
+// }
+
+ 
 void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 {
     if (!item) return;
@@ -3736,6 +3798,14 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
         layer_manager.unlockLayer(layerId, unlockerUserId, force);
         markVisualStateDirty(true);
     }
+    // ---- Rename ----
+    else if (type == "layer.rename" || type == "evt.layer.renamed") {
+        int layerId = payload["layerId"].toString().toInt();
+        QString newName = payload.value("name").toString();
+        layer_manager.renameLayer(layerId, newName);
+
+        markVisualStateDirty(true);
+    }
 }
 
 // ============================================================================
@@ -3858,11 +3928,11 @@ void MainWindow::sendMsgLayerLock(int layerId)
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
 
-    QJsonObject msg;
-    msg["type"]    = "req.layer.lock";
-    msg["payload"] = payload;
+    QJsonObject fullMessage;
+    fullMessage["type"]    = "req.layer.lock";
+    fullMessage["payload"] = payload;
 
-    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact)));
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(fullMessage).toJson(QJsonDocument::Compact)));
 }
 
 void MainWindow::sendMsgLayerUnlock(int layerId)
@@ -3872,11 +3942,32 @@ void MainWindow::sendMsgLayerUnlock(int layerId)
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
 
-    QJsonObject msg;
-    msg["type"]    = "req.layer.unlock";
-    msg["payload"] = payload;
+    QJsonObject fullMessage;
+    fullMessage["type"]    = "req.layer.unlock";
+    fullMessage["payload"] = payload;
 
-    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact)));
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(fullMessage).toJson(QJsonDocument::Compact)));
+}
+
+//====================================================
+// ENVOI AU SERVEUR : renommage d'un layer
+//====================================================
+void MainWindow::sendMsgLayerRename(int layerId, const QString& newName)
+{
+    if (!m_ws || !m_ws->isValid()) return;
+ 
+    QJsonObject layerPayload;
+    layerPayload["layerId"] = QString::number(layerId);
+    layerPayload["name"]    = newName;
+ 
+    QJsonObject fullMessage;
+    fullMessage["type"]    = "req.layer.rename";
+    fullMessage["payload"] = layerPayload;
+ 
+    QJsonDocument doc(fullMessage);
+    m_ws->sendTextMessage(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
+ 
+    qDebug() << "Layer rename message sent: layerId=" << layerId << "name=" << newName;
 }
 
 // ============================================================================
@@ -3897,6 +3988,8 @@ void MainWindow::showLayerLockedWarning(const QString& lockedByUsername)
             QStringLiteral("Couche verrouillée par %1").arg(lockedByUsername), 3000);
     }
 }
+
+
 
 
 // ===== UTILITAIRES =====

@@ -203,6 +203,17 @@ ObjectLayer* LayerManager::createObjectLayerWithId(int id, sprite_loader* loader
 }
 
 // ============================================================================
+// Rename Layer
+// ============================================================================
+
+void LayerManager::renameLayer(int layerId, const QString& newName)
+{
+    if (layerMap.contains(layerId)) {
+        layerMap[layerId]->setName(newName);
+    }
+}
+
+// ============================================================================
 // Gestion de l'ordre d'affichage des couches
 // ============================================================================
 

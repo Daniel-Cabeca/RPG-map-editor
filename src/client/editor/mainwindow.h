@@ -10,12 +10,9 @@
 #include <QWheelEvent>
 #include <QPushButton>
 #include <QApplication>
-class QToolButton;
-class QMenu;
-class QPainter;
-class QLabel;
-class Minimap;
-class QWebSocket;
+#include <QLabel>
+#include <QToolButton>
+#include <QMenu>
 #include <cmath>
 #include <limits>
 #include <QTimer>
@@ -30,6 +27,9 @@ class QWebSocket;
 #include <QResizeEvent>
 #include <QImage>
 #include <QVariantMap>
+
+class Minimap;
+class QWebSocket;
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -58,6 +58,25 @@ enum class ShapeDrawMode {
     Circle,
     Rectangle,
     Diamond
+};
+
+// ========== CLASSE CLICKABLE LABEL ==========
+class ClickableLayerLabel : public QLabel {
+    Q_OBJECT
+public:
+    ClickableLayerLabel(const QString& text, QWidget* parent = nullptr)
+        : QLabel(text, parent) {
+        setCursor(Qt::IBeamCursor);
+    }
+    
+signals:
+    void doubleClicked();
+    
+protected:
+    void mouseDoubleClickEvent(QMouseEvent* event) override {
+        Q_UNUSED(event);
+        emit doubleClicked();
+    }
 };
 
 
@@ -333,6 +352,7 @@ private slots:
     void onAddLayer();
     void onRemoveLayer();
     void onLayerClicked(QListWidgetItem* item);
+    //void onLayerDoubleClicked(QListWidgetItem* item);
     void onLayerVisibilityChanged(QListWidgetItem* item);
 
     // ===== CALQUES OFFSET =====
@@ -345,6 +365,7 @@ private slots:
     void sendMsgLayerOffset(int layerId, int offsetX, int offsetY, int oldOffsetX = std::numeric_limits<int>::min(), int oldOffsetY = std::numeric_limits<int>::min());
     void sendMsgLayerLock(int layerId);
     void sendMsgLayerUnlock(int layerId);
+    void sendMsgLayerRename(int layerId, const QString& newName);
 
     void receivedMsgLayer(const QString& type, const QVariantMap& payload); //recoit tt les types de msg lier aux layers
 

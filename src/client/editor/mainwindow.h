@@ -33,6 +33,7 @@ class QWebSocket;
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
+#include "editor/tools/objectselectiontool.h"
 #include "editor/assets/sprite_window.h"
 #include "editor/layers/layerType.h"
 #include "sprite_loader.h"
@@ -223,14 +224,7 @@ private:
     bool            m_isDraggingShape = false;
     QPoint          m_shapeAnchorWorld;
     QPoint          m_shapeCurrentWorld;
-    bool            m_isSelectingObjects = false;
-    bool            m_isMovingSelectedObjects = false;
-    QPoint          m_selectionAnchorWorld;
-    QPoint          m_selectionAnchorScreen;
-    QPoint          m_selectionCurrentScreen;
-    QRect           m_objectSelectionRectWorld;
-    QStringList     m_selectedObjectIds;
-    int             m_selectedObjectLayerId = -1;
+    ObjectSelectionTool m_objectSelectionTool;
     struct CopiedObjectData {
         QImage sprite;
         QPoint relativeCenter;
@@ -239,8 +233,6 @@ private:
     QVector<CopiedObjectData> m_copiedObjects;
     QPoint m_copyAnchorWorld;
     int m_pasteCount = 0;
-    QPoint m_lastMoveWorld;
-    QPoint m_accumulatedMoveDelta;
 
     bool isInMapViewport(const QPoint& pos) const;
     void refreshCursorForPosition(const QPoint& pos);
@@ -270,15 +262,6 @@ private:
     QPoint screenToClampedWorldInMap(const QPoint& screenPos) const;
     ObjectLayer* selectedObjectLayer();
     ObjectLayer* currentEditableObjectLayer(bool preferSelectedLayer = true);
-    void refreshSelectionBoundsFromObjects();
-    void clearObjectSelection(bool clearRectangle = true);
-    bool startObjectSelection(const QPoint& screenPos);
-    void updateObjectSelection(const QPoint& screenPos);
-    void finishObjectSelection();
-    bool toggleObjectSelectionAt(const QPoint& screenPos);
-    bool startSelectedObjectsMove(const QPoint& screenPos);
-    void updateSelectedObjectsMove(const QPoint& screenPos);
-    void finishSelectedObjectsMove();
 
     void toggle_sprite_window();
     void reloadSpriteWindow();

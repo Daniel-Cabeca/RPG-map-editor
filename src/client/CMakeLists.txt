@@ -56,6 +56,8 @@ set(PROJECT_SOURCES
     editor/tools/outilbrosse.h
     editor/tools/outilgomme.cpp
     editor/tools/outilgomme.h
+    editor/tools/objectselectiontool.cpp
+    editor/tools/objectselectiontool.h
     editor/tools/toolmanager.cpp
     editor/tools/toolmanager.h
 

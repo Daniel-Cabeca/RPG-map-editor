@@ -1213,7 +1213,7 @@ bool MainWindow::applyArchiveDocument(const QJsonObject& archive, QString* error
     if (m_projectDisplayName.trimmed().isEmpty()) {
         m_projectDisplayName = metadata.projectName;
     }
-    clearObjectSelection();
+    m_objectSelectionTool.clear();
     layer_manager.clearAllLayers();
     updateLayerDisplay();
     update();
@@ -1465,11 +1465,11 @@ QPoint MainWindow::defaultSpriteDropWorldPos() const
 
 ObjectLayer* MainWindow::selectedObjectLayer()
 {
-    if (m_selectedObjectLayerId < 0) {
+    if (m_objectSelectionTool.selectedLayerId() < 0) {
         return nullptr;
     }
 
-    return dynamic_cast<ObjectLayer*>(layer_manager.getLayer(m_selectedObjectLayerId));
+    return dynamic_cast<ObjectLayer*>(layer_manager.getLayer(m_objectSelectionTool.selectedLayerId()));
 }
 
 ObjectLayer* MainWindow::currentEditableObjectLayer(bool preferSelectedLayer)
@@ -1665,224 +1665,9 @@ bool MainWindow::isShapeDrawingActive() const
 // Sélection, déplacement et suppression d'objets
 // ============================================================================
 
-void MainWindow::refreshSelectionBoundsFromObjects()
-{
-    auto* objectLayer = selectedObjectLayer();
-    if (!objectLayer || m_selectedObjectIds.isEmpty()) {
-        return;
-    }
-
-    const QRect bounds = objectLayer->boundingRectForObjects(m_selectedObjectIds);
-    if (bounds.isValid() && !bounds.isNull()) {
-        m_objectSelectionRectWorld = bounds.adjusted(-6, -6, 6, 6);
-    }
-}
-
-void MainWindow::clearObjectSelection(bool clearRectangle)
-{
-    m_selectedObjectIds.clear();
-    m_selectedObjectLayerId = -1;
-    m_isSelectingObjects = false;
-    m_isMovingSelectedObjects = false;
-    m_accumulatedMoveDelta = QPoint();
-    if (clearRectangle) {
-        m_objectSelectionRectWorld = QRect();
-    }
-}
-
-bool MainWindow::startObjectSelection(const QPoint& screenPos)
-{
-    if (!isInMapViewport(screenPos)) {
-        return false;
-    }
-
-    auto* objectLayer = currentEditableObjectLayer(false);
-    if (!objectLayer) {
-        return false;
-    }
-
-    m_isSelectingObjects = true;
-    m_selectionAnchorScreen = screenPos;
-    m_selectionCurrentScreen = screenPos;
-    m_selectionAnchorWorld = screenToClampedWorldInMap(screenPos);
-    m_objectSelectionRectWorld = selectionRectFromPoints(m_selectionAnchorWorld, m_selectionAnchorWorld);
-    m_selectedObjectIds.clear();
-    m_selectedObjectLayerId = objectLayer->getId();
-    layer_manager.setActiveLayer(objectLayer->getId());
-    updateLayerDisplay();
-    update();
-    return true;
-}
-
-void MainWindow::updateObjectSelection(const QPoint& screenPos)
-{
-    if (!m_isSelectingObjects || !isInMapViewport(screenPos)) {
-        return;
-    }
-
-    m_selectionCurrentScreen = screenPos;
-    const QPoint currentWorld = screenToClampedWorldInMap(screenPos);
-    m_objectSelectionRectWorld = selectionRectFromPoints(m_selectionAnchorWorld, currentWorld);
-    update();
-}
-
-void MainWindow::finishObjectSelection()
-{
-    if (!m_isSelectingObjects) {
-        return;
-    }
-
-    m_isSelectingObjects = false;
-
-    auto* objectLayer = selectedObjectLayer();
-    if (!objectLayer) {
-        update();
-        return;
-    }
-
-    const bool isClick = (m_selectionCurrentScreen - m_selectionAnchorScreen).manhattanLength()
-        < QApplication::startDragDistance();
-
-    if (isClick) {
-        const QString clickedObjectId = objectLayer->objectIdAt(m_selectionAnchorWorld);
-        if (clickedObjectId.isEmpty()) {
-            clearObjectSelection();
-        } else {
-            m_selectedObjectIds = {clickedObjectId};
-            refreshSelectionBoundsFromObjects();
-        }
-        update();
-        return;
-    }
-
-    m_selectedObjectIds = objectLayer->objectIdsInRect(m_objectSelectionRectWorld);
-    if (m_selectedObjectIds.isEmpty()) {
-        clearObjectSelection();
-    } else {
-        refreshSelectionBoundsFromObjects();
-    }
-
-    update();
-}
-
-bool MainWindow::toggleObjectSelectionAt(const QPoint& screenPos)
-{
-    if (!isInMapViewport(screenPos)) {
-        return false;
-    }
-
-    auto* objectLayer = currentEditableObjectLayer(false);
-    if (!objectLayer) {
-        return false;
-    }
-
-    const QString objectId = objectLayer->objectIdAt(screenToClampedWorldInMap(screenPos));
-    if (objectId.isEmpty()) {
-        return false;
-    }
-
-    if (m_selectedObjectLayerId != -1 && m_selectedObjectLayerId != objectLayer->getId()) {
-        clearObjectSelection();
-    }
-
-    m_selectedObjectLayerId = objectLayer->getId();
-    layer_manager.setActiveLayer(objectLayer->getId());
-    updateLayerDisplay();
-
-    const int index = m_selectedObjectIds.indexOf(objectId);
-    if (index >= 0) {
-        m_selectedObjectIds.removeAt(index);
-    } else {
-        m_selectedObjectIds.append(objectId);
-    }
-
-    if (m_selectedObjectIds.isEmpty()) {
-        clearObjectSelection();
-    } else {
-        refreshSelectionBoundsFromObjects();
-    }
-
-    update();
-    return true;
-}
-
-bool MainWindow::startSelectedObjectsMove(const QPoint& screenPos)
-{
-    if (!isInMapViewport(screenPos) || m_selectedObjectIds.isEmpty()) {
-        return false;
-    }
-
-    auto* objectLayer = selectedObjectLayer();
-    if (!objectLayer) {
-        return false;
-    }
-
-    const QPoint worldPos = screenToClampedWorldInMap(screenPos);
-    QRect moveZone = m_objectSelectionRectWorld.normalized();
-    const QRect objectBounds = objectLayer->boundingRectForObjects(m_selectedObjectIds);
-    if (moveZone.isNull() || !moveZone.isValid()) {
-        moveZone = objectBounds;
-    }
-
-    if (!moveZone.contains(worldPos) && !objectBounds.contains(worldPos)) {
-        return false;
-    }
-
-    beginUndoTransaction();
-    m_isMovingSelectedObjects = true;
-    m_lastMoveWorld = worldPos;
-    m_accumulatedMoveDelta = QPoint();
-    refreshCursorForPosition(screenPos);
-    return true;
-}
-
-void MainWindow::updateSelectedObjectsMove(const QPoint& screenPos)
-{
-    if (!m_isMovingSelectedObjects || !isInMapViewport(screenPos)) {
-        return;
-    }
-
-    auto* objectLayer = selectedObjectLayer();
-    if (!objectLayer) {
-        return;
-    }
-
-    const QPoint worldPos = screenToClampedWorldInMap(screenPos);
-    const QPoint delta = worldPos - m_lastMoveWorld;
-    if (delta.isNull()) {
-        return;
-    }
-
-    if (objectLayer->moveObjectsBy(m_selectedObjectIds, delta)) {
-        m_lastMoveWorld = worldPos;
-        m_accumulatedMoveDelta += delta;
-        if (m_objectSelectionRectWorld.isValid() && !m_objectSelectionRectWorld.isNull()) {
-            m_objectSelectionRectWorld.translate(delta);
-        } else {
-            refreshSelectionBoundsFromObjects();
-        }
-        update();
-    }
-}
-
-void MainWindow::finishSelectedObjectsMove()
-{
-    if (!m_isMovingSelectedObjects) {
-        return;
-    }
-
-    m_isMovingSelectedObjects = false;
-
-    auto* objectLayer = selectedObjectLayer();
-    if (objectLayer && !m_accumulatedMoveDelta.isNull() && !m_selectedObjectIds.isEmpty()) {
-        sendObjectMove(objectLayer->getId(), m_selectedObjectIds, m_accumulatedMoveDelta);
-    }
-
-    m_accumulatedMoveDelta = QPoint();
-    refreshSelectionBoundsFromObjects();
-    update();
-    endUndoTransaction();
-}
+// La logique détaillée du mode sélection est désormais extraite dans
+// editor/tools/ObjectSelectionTool. MainWindow conserve uniquement la
+// coordination avec l'interface, les couches et la synchronisation réseau.
 
 // ============================================================================
 // Placement de sprites et synchronisation des objets via le réseau
@@ -2061,8 +1846,8 @@ void MainWindow::receiveObjectMove(const QVariantMap& rawPayload)
     }
 
     if (objectLayer->moveObjectsBy(objectIds, delta)) {
-        if (layerId == m_selectedObjectLayerId) {
-            refreshSelectionBoundsFromObjects();
+        if (layerId == m_objectSelectionTool.selectedLayerId()) {
+            m_objectSelectionTool.refreshBounds(selectedObjectLayer());
         }
         markVisualStateDirty(false);
     }
@@ -2131,22 +1916,8 @@ void MainWindow::receiveObjectDelete(const QVariantMap& rawPayload)
         return;
     }
 
-    if (layerId == m_selectedObjectLayerId) {
-        const QSet<QString> deletedSet(objectIds.begin(), objectIds.end());
-        QStringList remainingSelection;
-        remainingSelection.reserve(m_selectedObjectIds.size());
-        for (const QString& objectId : std::as_const(m_selectedObjectIds)) {
-            if (!deletedSet.contains(objectId)) {
-                remainingSelection.append(objectId);
-            }
-        }
-
-        m_selectedObjectIds = remainingSelection;
-        if (m_selectedObjectIds.isEmpty()) {
-            clearObjectSelection();
-        } else {
-            refreshSelectionBoundsFromObjects();
-        }
+    if (layerId == m_objectSelectionTool.selectedLayerId()) {
+        m_objectSelectionTool.removeObjectsFromSelection(layerId, objectIds, selectedObjectLayer());
     }
 
     markVisualStateDirty(false);
@@ -2155,18 +1926,18 @@ void MainWindow::receiveObjectDelete(const QVariantMap& rawPayload)
 void MainWindow::deleteSelectedObjects()
 {
     auto* objectLayer = selectedObjectLayer();
-    if (!objectLayer || m_selectedObjectIds.isEmpty()) {
+    if (!objectLayer || m_objectSelectionTool.selectedObjectIds().isEmpty()) {
         return;
     }
 
-    const QStringList objectIdsToDelete = m_selectedObjectIds;
+    const QStringList objectIdsToDelete = m_objectSelectionTool.selectedObjectIds();
     const QVector<ObjetPlace> deletedObjects = snapshotObjectsByIds(objectLayer, objectIdsToDelete);
     if (!objectLayer->removeObjectsByIds(objectIdsToDelete)) {
         return;
     }
 
     const int layerId = objectLayer->getId();
-    clearObjectSelection();
+    m_objectSelectionTool.clear();
     updateLayerDisplay();
     update();
     refreshMinimap();
@@ -2358,18 +2129,18 @@ void MainWindow::copySelectedObjects()
     m_pasteCount = 0;
 
     auto* objectLayer = selectedObjectLayer();
-    if (!objectLayer || m_selectedObjectIds.isEmpty()) {
+    if (!objectLayer || m_objectSelectionTool.selectedObjectIds().isEmpty()) {
         return;
     }
 
-    const QRect bounds = objectLayer->boundingRectForObjects(m_selectedObjectIds);
+    const QRect bounds = objectLayer->boundingRectForObjects(m_objectSelectionTool.selectedObjectIds());
     if (!bounds.isValid() || bounds.isNull()) {
         return;
     }
 
     m_copyAnchorWorld = bounds.center();
 
-    const QSet<QString> selectedSet(m_selectedObjectIds.begin(), m_selectedObjectIds.end());
+    const QSet<QString> selectedSet(m_objectSelectionTool.selectedObjectIds().begin(), m_objectSelectionTool.selectedObjectIds().end());
     for (const ObjetPlace& obj : objectLayer->getObjects()) {
         if (!selectedSet.contains(obj.objectId)) {
             continue;
@@ -2399,8 +2170,8 @@ void MainWindow::pasteCopiedObjects()
     const QPoint pasteOffset(24 * (m_pasteCount + 1), 24 * (m_pasteCount + 1));
 
     QPoint baseAnchor;
-    if (m_objectSelectionRectWorld.isValid() && !m_objectSelectionRectWorld.isNull()) {
-        baseAnchor = m_objectSelectionRectWorld.center();
+    if (m_objectSelectionTool.selectionRectWorld().isValid() && !m_objectSelectionTool.selectionRectWorld().isNull()) {
+        baseAnchor = m_objectSelectionTool.selectionRectWorld().center();
     }
     else if (isInMapViewport(mapFromGlobal(QCursor::pos()))) {
         baseAnchor = screenToClampedWorldInMap(mapFromGlobal(QCursor::pos()));
@@ -2409,7 +2180,7 @@ void MainWindow::pasteCopiedObjects()
         baseAnchor = defaultSpriteDropWorldPos();
     }
 
-    clearObjectSelection(false);
+    m_objectSelectionTool.clear(false);
 
     QStringList newIds;
     for (const CopiedObjectData& copied : std::as_const(m_copiedObjects)) {
@@ -2426,9 +2197,7 @@ void MainWindow::pasteCopiedObjects()
     }
 
     if (!newIds.isEmpty()) {
-        m_selectedObjectLayerId = objectLayer->getId();
-        m_selectedObjectIds = newIds;
-        refreshSelectionBoundsFromObjects();
+        m_objectSelectionTool.setSelection(objectLayer->getId(), newIds, objectLayer);
         updateLayerDisplay();
         update();
         refreshMinimap();
@@ -2462,23 +2231,8 @@ void MainWindow::eraseObjectsOnObjectLayer(ObjectLayer* objectLayer, const QPoin
         return;
     }
 
-    if (objectLayer->getId() == m_selectedObjectLayerId) {
-        const QSet<QString> erasedSet(erasedIds.begin(), erasedIds.end());
-        QStringList remainingSelection;
-        remainingSelection.reserve(m_selectedObjectIds.size());
-
-        for (const QString& objectId : std::as_const(m_selectedObjectIds)) {
-            if (!erasedSet.contains(objectId)) {
-                remainingSelection.append(objectId);
-            }
-        }
-
-        m_selectedObjectIds = remainingSelection;
-        if (m_selectedObjectIds.isEmpty()) {
-            clearObjectSelection();
-        } else {
-            refreshSelectionBoundsFromObjects();
-        }
+    if (objectLayer->getId() == m_objectSelectionTool.selectedLayerId()) {
+        m_objectSelectionTool.removeObjectsFromSelection(objectLayer->getId(), erasedIds, selectedObjectLayer());
     }
 
     updateLayerDisplay();
@@ -2677,17 +2431,40 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
             return; 
         }
 
+        if (!isInMapViewport(event->pos())) {
+            return;
+        }
+
+        auto* objectLayer = currentEditableObjectLayer(false);
+        if (!objectLayer) {
+            return;
+        }
+
+        const QPoint worldPos = screenToClampedWorldInMap(event->pos());
+
         if (event->modifiers() & Qt::ControlModifier) {
-            toggleObjectSelectionAt(event->pos());
+            const QString objectId = objectLayer->objectIdAt(worldPos);
+            if (!objectId.isEmpty()) {
+                m_objectSelectionTool.toggleObject(objectLayer, objectId);
+                layer_manager.setActiveLayer(objectLayer->getId());
+                updateLayerDisplay();
+                update();
+            }
             refreshCursorForPosition(event->pos());
             return;
         }
 
-        if (startSelectedObjectsMove(event->pos())) {
+        if (m_objectSelectionTool.beginMove(selectedObjectLayer(), worldPos)) {
+            beginUndoTransaction();
+            refreshCursorForPosition(event->pos());
             return;
         }
 
-        startObjectSelection(event->pos());
+        if (m_objectSelectionTool.beginSelection(objectLayer, worldPos, event->pos())) {
+            layer_manager.setActiveLayer(objectLayer->getId());
+            updateLayerDisplay();
+            update();
+        }
         return;
     }
 
@@ -2778,13 +2555,19 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
         return;
     }
 
-    if (m_isSelectingObjects) {
-        updateObjectSelection(event->pos());
+    if (m_objectSelectionTool.isSelecting()) {
+        if (isInMapViewport(event->pos())) {
+            m_objectSelectionTool.updateSelection(screenToClampedWorldInMap(event->pos()), event->pos());
+            update();
+        }
         return;
     }
 
-    if (m_isMovingSelectedObjects) {
-        updateSelectedObjectsMove(event->pos());
+    if (m_objectSelectionTool.isMoving()) {
+        if (isInMapViewport(event->pos())
+            && m_objectSelectionTool.updateMove(selectedObjectLayer(), screenToClampedWorldInMap(event->pos()))) {
+            update();
+        }
         return;
     }
 
@@ -2862,10 +2645,18 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     }
 
     if (m_interactionMode == InteractionMode::ObjectSelection) {
-        if (m_isMovingSelectedObjects) {
-            finishSelectedObjectsMove();
+        if (m_objectSelectionTool.isMoving()) {
+            const QPoint delta = m_objectSelectionTool.finishMove();
+            auto* objectLayer = selectedObjectLayer();
+            if (objectLayer && !delta.isNull() && !m_objectSelectionTool.selectedObjectIds().isEmpty()) {
+                sendObjectMove(objectLayer->getId(), m_objectSelectionTool.selectedObjectIds(), delta);
+            }
+            m_objectSelectionTool.refreshBounds(selectedObjectLayer());
+            update();
+            endUndoTransaction();
         } else {
-            finishObjectSelection();
+            m_objectSelectionTool.finishSelection(selectedObjectLayer());
+            update();
         }
         refreshCursorForPosition(event->pos());
         return;
@@ -2977,8 +2768,8 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         painter.drawImage(clippedWorld, layer->getImage(), src);
     }
 
-    if (m_objectSelectionRectWorld.isValid() && !m_objectSelectionRectWorld.isNull()) {
-        const QRect selectionRect = m_objectSelectionRectWorld.normalized();
+    if (m_objectSelectionTool.selectionRectWorld().isValid() && !m_objectSelectionTool.selectionRectWorld().isNull()) {
+        const QRect selectionRect = m_objectSelectionTool.selectionRectWorld().normalized();
         QPen selectionPen(QColor(26, 83, 178, 220), 2.0 / m_zoom);
         painter.setPen(selectionPen);
         painter.setBrush(QColor(80, 160, 255, 70));
@@ -3382,8 +3173,8 @@ void MainWindow::onRemoveLayer()
         int layerId = item->data(Qt::UserRole).toInt();
 
         const QJsonObject deletedLayerSnapshot = serializeLayerSnapshot(layer_manager.getLayer(layerId));
-        if (layerId == m_selectedObjectLayerId) {
-            clearObjectSelection();
+        if (layerId == m_objectSelectionTool.selectedLayerId()) {
+            m_objectSelectionTool.clear();
         }
 
         layer_manager.removeLayer(layerId);
@@ -3743,7 +3534,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
 
         if (!layer_manager.getLayer(layerId)) return;
 
-        if (layerId == m_selectedObjectLayerId) clearObjectSelection();
+        if (layerId == m_objectSelectionTool.selectedLayerId()) m_objectSelectionTool.clear();
         layer_manager.removeLayer(layerId);
         markVisualStateDirty(true);
     }
@@ -4149,20 +3940,15 @@ void MainWindow::refreshCursorForPosition(const QPoint& pos) {
     }
 
     if (m_interactionMode == InteractionMode::ObjectSelection) {
-        if (m_isMovingSelectedObjects) {
+        if (m_objectSelectionTool.isMoving()) {
             setCursor(Qt::ClosedHandCursor);
             return;
         }
 
         auto* objectLayer = selectedObjectLayer();
-        if (objectLayer && !m_selectedObjectIds.isEmpty()) {
-            const QPoint worldPos = screenToClampedWorldInMap(pos);
-            QRect moveZone = m_objectSelectionRectWorld.normalized();
-            const QRect objectBounds = objectLayer->boundingRectForObjects(m_selectedObjectIds);
-            if ((moveZone.isValid() && moveZone.contains(worldPos)) || objectBounds.contains(worldPos)) {
-                setCursor(Qt::OpenHandCursor);
-                return;
-            }
+        if (m_objectSelectionTool.selectionContains(screenToClampedWorldInMap(pos), objectLayer)) {
+            setCursor(Qt::OpenHandCursor);
+            return;
         }
 
         setCursor(Qt::CrossCursor);

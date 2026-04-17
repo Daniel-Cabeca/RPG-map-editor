@@ -137,6 +137,8 @@ if(QT_FOUND)
         ${PROJECT_ROOT}/src/client/editor/tools/outilbrosse.h
         ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.cpp
         ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.h
+        ${PROJECT_ROOT}/src/client/editor/tools/objectselectiontool.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/objectselectiontool.h
         ${PROJECT_ROOT}/src/client/editor/tools/toolmanager.cpp
         ${PROJECT_ROOT}/src/client/editor/tools/toolmanager.h
     )

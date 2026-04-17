@@ -83,7 +83,7 @@ if(QT_FOUND)
 
     get_filename_component(TEST_ASSETS_DIR "${PROJECT_ROOT}/res/assets" ABSOLUTE)
 
-    add_library(editor_test_support STATIC
+add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.cpp
         ${PROJECT_ROOT}/src/client/editor/assets/sprite_loader.h
         ${PROJECT_ROOT}/src/client/editor/assets/sprite_window.cpp
@@ -102,6 +102,8 @@ if(QT_FOUND)
         ${PROJECT_ROOT}/src/client/editor/tools/outilbrosse.h
         ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.cpp
         ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.h
+        ${PROJECT_ROOT}/src/client/editor/tools/outilremplissage.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/outilremplissage.h
         ${PROJECT_ROOT}/src/client/editor/tools/toolmanager.cpp
         ${PROJECT_ROOT}/src/client/editor/tools/toolmanager.h
     )

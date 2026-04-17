@@ -38,7 +38,7 @@ public:
 TEST(ToolManagerInitializationTest, ConstructionCreatesBrushAndEraserToolsAndSelectsBrushByDefault) {
     ToolManager manager;
 
-    ASSERT_EQ(manager.getTools().size(), 2);
+    ASSERT_EQ(manager.getTools().size(), 3);
     ASSERT_NE(manager.getTools().at(0), nullptr);
     ASSERT_NE(manager.getTools().at(1), nullptr);
 
@@ -92,7 +92,7 @@ TEST(ToolManagerStateTest, ManagedToolsListRemainsStableWhenChangingTheActiveToo
     ToolManager manager;
 
     const QList<outil*>& tools = manager.getTools();
-    ASSERT_EQ(tools.size(), 2);
+    ASSERT_EQ(tools.size(), 3);
 
     outil* brush = tools.at(0);
     outil* eraser = tools.at(1);
@@ -100,7 +100,7 @@ TEST(ToolManagerStateTest, ManagedToolsListRemainsStableWhenChangingTheActiveToo
     manager.setActiveTool(eraser);
     manager.setActiveTool(brush);
 
-    ASSERT_EQ(manager.getTools().size(), 2);
+    ASSERT_EQ(manager.getTools().size(), 3);
     EXPECT_EQ(manager.getTools().at(0), brush);
     EXPECT_EQ(manager.getTools().at(1), eraser);
 }

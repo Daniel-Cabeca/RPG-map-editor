@@ -10,9 +10,9 @@ public:
     void appliquer(const QPoint &point, Layer& currentLayer) override;
     virtual ~outilremplissage() = default;
     float getTailleCurseur() const override {return -1;}
-    void setTailleCurseur(float newTailleCurseur) override {}
+    void setTailleCurseur(float newTailleCurseur) override {return;}
 
-    void updateTailleCurseur(float add_to) override {}
+    void updateTailleCurseur(float add_to) override {return;}
     QColor getCouleur() const;
     void setCouleur(const QColor &newCouleur);
 

@@ -4,6 +4,7 @@
 #include <QPolygonF>
 #include <QtGlobal>
 #include <cmath>
+#include <QStack>
 
 namespace {
 
@@ -137,4 +138,56 @@ void PixelLayer::supprimer(const QPoint& start, const QPoint& end, float size, S
                 QColor(0, 0, 0, 255),
                 shape,
                 QPainter::CompositionMode_Clear);
+}
+
+void PixelLayer::fill(QPoint startPoint, QColor newColor) {
+    QColor targetColor = image.pixelColor(startPoint); //point de départ
+
+    if (targetColor == newColor) return;
+
+    QStack<QPoint> stack;
+    stack.push(startPoint);
+
+    while (!stack.isEmpty()) {
+        QPoint p = stack.pop();
+        int x = p.x();
+        int y = p.y();
+
+        // On remonte vers la gauche
+        while (x >= 0 && image.pixelColor(x, y) == targetColor) {
+            x--;
+        }
+        x++;
+
+        bool spanAbove = false;
+        bool spanBelow = false;
+
+        // On avance vers la droite
+        while (x < image.width() && image.pixelColor(x, y) == targetColor) {
+            image.setPixelColor(x, y, newColor);
+
+            // Ligne du dessus
+            if (y > 0) {
+                bool colorAboveMatch = (image.pixelColor(x, y - 1) == targetColor);
+                if (!spanAbove && colorAboveMatch) {
+                    stack.push(QPoint(x, y - 1));
+                    spanAbove = true;
+                } else if (spanAbove && !colorAboveMatch) {
+                    spanAbove = false;
+                }
+            }
+
+            // Ligne du dessous
+            if (y < image.height() - 1) {
+                bool colorBelowMatch = (image.pixelColor(x, y + 1) == targetColor);
+                if (!spanBelow && colorBelowMatch) {
+                    stack.push(QPoint(x, y + 1));
+                    spanBelow = true;
+                } else if (spanBelow && !colorBelowMatch) {
+                    spanBelow = false;
+                }
+            }
+            x++;
+        }
+    }
 }

@@ -10,8 +10,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Find Qt packages
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets WebSockets)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets WebSockets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets WebSockets)
+set(QT_VERSION_MAJOR 6)
 
 
 set(PROJECT_SOURCES
@@ -56,6 +56,8 @@ set(PROJECT_SOURCES
     editor/tools/outilbrosse.h
     editor/tools/outilgomme.cpp
     editor/tools/outilgomme.h
+    editor/tools/outilremplissage.cpp
+    editor/tools/outilremplissage.h
     editor/tools/objectselectiontool.cpp
     editor/tools/objectselectiontool.h
     editor/tools/toolmanager.cpp
@@ -72,6 +74,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(main
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
+        editor/tools/outilremplissage.h editor/tools/outilremplissage.cpp
     )
 else()
     add_executable(main ${PROJECT_SOURCES})
@@ -103,8 +106,8 @@ target_link_libraries(main PRIVATE
     Qt${QT_VERSION_MAJOR}::WebSockets
 )
 
-if(${QT_VERSION} VERSION_LESS 6.1.0)
-  set(BUNDLE_ID_OPTION MACOSX_BUNDLE_GUI_IDENTIFIER com.example.main)
+if(${Qt6_VERSION} VERSION_LESS 6.1.0)
+    set(BUNDLE_ID_OPTION MACOSX_BUNDLE_GUI_IDENTIFIER com.example.main)
 endif()
 
 set_target_properties(main PROPERTIES

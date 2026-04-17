@@ -30,6 +30,7 @@ void Layer::dessiner(const QPoint &, const QPoint &, const QPen &, StrokeShape) 
 
 void Layer::supprimer(const QPoint &, const QPoint &, float, StrokeShape) {}
 
+void Layer::fill(QPoint startPoint, QColor newColor) {}
 // ============================================================================
 // Identification dynamique du type de couche
 // ============================================================================

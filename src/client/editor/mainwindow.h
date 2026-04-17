@@ -10,12 +10,9 @@
 #include <QWheelEvent>
 #include <QPushButton>
 #include <QApplication>
-class QToolButton;
-class QMenu;
-class QPainter;
-class QLabel;
-class Minimap;
-class QWebSocket;
+#include <QLabel>
+#include <QToolButton>
+#include <QMenu>
 #include <cmath>
 #include <limits>
 #include <QTimer>
@@ -31,8 +28,12 @@ class QWebSocket;
 #include <QImage>
 #include <QVariantMap>
 
+class Minimap;
+class QWebSocket;
+
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
+#include "editor/tools/objectselectiontool.h"
 #include "editor/assets/sprite_window.h"
 #include "editor/layers/layerType.h"
 #include "sprite_loader.h"
@@ -60,6 +61,24 @@ enum class ShapeDrawMode {
     Diamond
 };
 
+// ========== CLASSE CLICKABLE LABEL ==========
+class ClickableLayerLabel : public QLabel {
+    Q_OBJECT
+public:
+    ClickableLayerLabel(const QString& text, QWidget* parent = nullptr)
+        : QLabel(text, parent) {
+        setCursor(Qt::IBeamCursor);
+    }
+    
+signals:
+    void doubleClicked();
+    
+protected:
+    void mouseDoubleClickEvent(QMouseEvent* event) override {
+        Q_UNUSED(event);
+        emit doubleClicked();
+    }
+};
 
 class MainWindow : public QMainWindow
 {
@@ -204,14 +223,7 @@ private:
     bool            m_isDraggingShape = false;
     QPoint          m_shapeAnchorWorld;
     QPoint          m_shapeCurrentWorld;
-    bool            m_isSelectingObjects = false;
-    bool            m_isMovingSelectedObjects = false;
-    QPoint          m_selectionAnchorWorld;
-    QPoint          m_selectionAnchorScreen;
-    QPoint          m_selectionCurrentScreen;
-    QRect           m_objectSelectionRectWorld;
-    QStringList     m_selectedObjectIds;
-    int             m_selectedObjectLayerId = -1;
+    ObjectSelectionTool m_objectSelectionTool;
     struct CopiedObjectData {
         QImage sprite;
         QPoint relativeCenter;
@@ -220,8 +232,6 @@ private:
     QVector<CopiedObjectData> m_copiedObjects;
     QPoint m_copyAnchorWorld;
     int m_pasteCount = 0;
-    QPoint m_lastMoveWorld;
-    QPoint m_accumulatedMoveDelta;
 
     bool isInMapViewport(const QPoint& pos) const;
     void refreshCursorForPosition(const QPoint& pos);
@@ -251,15 +261,6 @@ private:
     QPoint screenToClampedWorldInMap(const QPoint& screenPos) const;
     ObjectLayer* selectedObjectLayer();
     ObjectLayer* currentEditableObjectLayer(bool preferSelectedLayer = true);
-    void refreshSelectionBoundsFromObjects();
-    void clearObjectSelection(bool clearRectangle = true);
-    bool startObjectSelection(const QPoint& screenPos);
-    void updateObjectSelection(const QPoint& screenPos);
-    void finishObjectSelection();
-    bool toggleObjectSelectionAt(const QPoint& screenPos);
-    bool startSelectedObjectsMove(const QPoint& screenPos);
-    void updateSelectedObjectsMove(const QPoint& screenPos);
-    void finishSelectedObjectsMove();
 
     void toggle_sprite_window();
     void reloadSpriteWindow();
@@ -333,6 +334,7 @@ private slots:
     void onAddLayer();
     void onRemoveLayer();
     void onLayerClicked(QListWidgetItem* item);
+    //void onLayerDoubleClicked(QListWidgetItem* item);
     void onLayerVisibilityChanged(QListWidgetItem* item);
 
     // ===== CALQUES OFFSET =====
@@ -345,6 +347,7 @@ private slots:
     void sendMsgLayerOffset(int layerId, int offsetX, int offsetY, int oldOffsetX = std::numeric_limits<int>::min(), int oldOffsetY = std::numeric_limits<int>::min());
     void sendMsgLayerLock(int layerId);
     void sendMsgLayerUnlock(int layerId);
+    void sendMsgLayerRename(int layerId, const QString& newName);
 
     void receivedMsgLayer(const QString& type, const QVariantMap& payload); //recoit tt les types de msg lier aux layers
 

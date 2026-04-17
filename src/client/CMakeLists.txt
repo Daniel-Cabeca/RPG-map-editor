@@ -58,6 +58,8 @@ set(PROJECT_SOURCES
     editor/tools/outilgomme.h
     editor/tools/outilremplissage.cpp
     editor/tools/outilremplissage.h
+    editor/tools/objectselectiontool.cpp
+    editor/tools/objectselectiontool.h
     editor/tools/toolmanager.cpp
     editor/tools/toolmanager.h
 

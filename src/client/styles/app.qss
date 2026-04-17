@@ -15,6 +15,49 @@ QWidget {
     font-size: 13px;
 }
 
+/* ===== Dialogues génériques ===== */
+QDialog {
+    background-color: #1e1f22;
+    color: #f2f4f8;
+}
+
+/* ===== Message boxes ===== */
+QMessageBox {
+    background-color: #1e1f22;
+    color: #f2f4f8;
+}
+
+QMessageBox QWidget {
+    background-color: #1e1f22;
+    color: #f2f4f8;
+}
+
+QMessageBox QLabel {
+    color: #f2f4f8;
+    background: transparent;
+    min-width: 260px;
+}
+
+QMessageBox QPushButton {
+    background-color: #353840;
+    color: #f2f4f8;
+    border: 1px solid #444854;
+    border-radius: 8px;
+    padding: 6px 12px;
+    min-width: 90px;
+    min-height: 30px;
+    font-weight: 500;
+}
+
+QMessageBox QPushButton:hover {
+    background-color: #404552;
+    border: 1px solid #4f8cff;
+}
+
+QMessageBox QPushButton:pressed {
+    background-color: #2f333b;
+}
+
 /* ===== Labels ===== */
 QLabel {
     color: #f2f4f8;

@@ -24,11 +24,6 @@ public:
     PixelLayer* createPixelLayerWithId(int id, QString name = "", int w = -1, int h = -1);
     ObjectLayer* createObjectLayerWithId(int id, sprite_loader* loader = nullptr, QString name = "", int w = -1, int h = -1);
 
-    // Priority
-    void priorityLayerUp(int layerId);
-    void priorityLayerDown(int layerId);
-    void moveLayerToIdx(int layerId, int idx);
-
     // Getters
     Layer* getLayer(int layerId) const { return layerMap.value(layerId, nullptr); }
     Layer* getActiveLayer() const { return activeLayer; }
@@ -39,6 +34,13 @@ public:
     void setDefaultSpriteLoader(sprite_loader* loader);
     void setActiveLayer(int layerId);
     void toggleLayerVisibility(int layerId);
+
+    void renameLayer(int layerId, const QString& newName);
+
+    // Priority
+    void priorityLayerUp(int layerId);
+    void priorityLayerDown(int layerId);
+    void moveLayerToIdx(int layerId, int idx);
 
     // Offset de rendu par layer
     void setLayerOffset(int layerId, const QPoint& offset);
@@ -53,8 +55,9 @@ public:
     void clearAllLayers();
 
 private:
-    QVector<Layer*>  layers;
-    QHash<int, Layer*> layerMap;
+    QVector<Layer*>  layers; // vecteur avec tt les layers
+    QHash<int, Layer*> layerMap; // hash avec (layerId, layer)
+
 
     int activeLayerId = -1;
     int nextLayerId   = 0;

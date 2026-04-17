@@ -391,6 +391,18 @@ if(QT_FOUND)
 
     register_unit_tests(outilgomme_unit_tests "unit;client;editor;tools")
 
+    add_executable(objectselectiontool_unit_tests
+        client/editor/tools/objectselectiontool_tests.cpp
+    )
+
+    target_compile_features(objectselectiontool_unit_tests PRIVATE cxx_std_17)
+    target_link_libraries(objectselectiontool_unit_tests PRIVATE
+        GTest::gtest
+        editor_test_support
+    )
+
+    register_unit_tests(objectselectiontool_unit_tests "unit;client;editor;tools")
+
 
     add_executable(toolmanager_unit_tests
         client/editor/tools/toolmanager_tests.cpp

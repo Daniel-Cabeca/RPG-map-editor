@@ -1,3 +1,9 @@
+
+// ============================================
+// Fichier : sprite_loader.cpp
+// Description : Ce fichier contient la classe sprite_loader, qui servira à gérer toute la logique derrière l'importation et la gestion
+// en mémoire des sprites.
+// ============================================
 #include "sprite_loader.h"
 
 #include <QCoreApplication>
@@ -21,6 +27,8 @@ namespace {
 
 QStringList candidate_asset_dirs()
 {
+//Cette liste servira à déterminer tous les endroits éligibles pour le lieu du dossier d'assets, contenu obligatoirement dans res.
+//Celui-ci peut se situer dans le dossier parent, parent parent, ou parent parent parent.
     QStringList dirs;
 
 #ifdef APP_ASSETS_DIR
@@ -50,7 +58,7 @@ QString resolve_assets_dir()
     return QString();
 }
 
-} // namespace
+}
 
 // ============================================================================
 // Construction du chargeur de sprites
@@ -58,6 +66,7 @@ QString resolve_assets_dir()
 
 sprite_loader::sprite_loader()
 {
+//Constructeur de base de la classe.
     // Localise le dossier contenant les sprites par défaut.
     const QString assetsDir = resolve_assets_dir();
     if (assetsDir.isEmpty()) {
@@ -78,6 +87,10 @@ sprite_loader::sprite_loader()
 
 bool sprite_loader::addSprite(QWidget* parent)
 {
+//Cette fonction sert à ajouter un sprite depuis une fenêtre contextuelle.
+//Ce sprite est ensuite enregistré dans le dossier d'assets, pour utilisation future.
+//Paramètres : Widget Parent
+//Retourne : Un bool indiquant le succès ou échec de l'opération.
     QFileDialog find_files(parent);
     find_files.setWindowTitle("Choisissez le(s) sprite(s) à ajouter");
     find_files.setFileMode(QFileDialog::ExistingFiles);
@@ -130,11 +143,14 @@ bool sprite_loader::addSprite(QWidget* parent)
 
 bool sprite_loader::addSpriteImage(const QImage& image)
 {
-    if (image.isNull()) {
+//Cette fonction sert à ajouter une image (QImage) au vecteur de sprites interne chargé lors de l'exécution du programme.
+//Paramètre : QImage image : l'image à ajouter au vecteur
+//Retourne : boolean, indiquant si un échec de l'ajout a eu lieu.
+    if (image.isNull()) { //si pas d'image
         return false;
     }
 
-    if (containsSprite(image)) {
+    if (containsSprite(image)) { //vérifie si le sprite est déjà présent dans la liste
         return false;
     }
 
@@ -144,6 +160,9 @@ bool sprite_loader::addSpriteImage(const QImage& image)
 
 bool sprite_loader::containsSprite(const QImage& image) const
 {
+//Cette fonction vérifie si la QImage donnée est déjà contenue dans la liste de sprites.
+//Paramètres : QImage dont il faut vérifier l'appartenance à notre vecteur.
+//Retourne : Bool, true si l'image est présente, false sinon.
     if (image.isNull()) {
         return false;
     }
@@ -167,6 +186,9 @@ bool sprite_loader::containsSprite(const QImage& image) const
 
 const QImage sprite_loader::select_sprite(int new_sprite_id)
 {
+//Cette fonction est appelée lorsqu'une sélection de nouveau sprite a lieu dans la liste de vecteur.
+//Paramètres : int new_sprite_id : l'ID du nouveau sprite à choisir.
+//Retourne : QImage : l'image sélectionnée par l'ID.
     // En mode sélection simple, remplace toute sélection existante.
     if (new_sprite_id >= 0 && new_sprite_id < sprites_loaded.size()) {
         selected_indices = { new_sprite_id };
@@ -179,6 +201,9 @@ const QImage sprite_loader::select_sprite(int new_sprite_id)
 
 bool sprite_loader::toggle_sprite_selection(int sprite_id)
 {
+//Cette fonction sert à "toggle" la sélection, l'annulant si elle est présente, la mettant sinon.
+//Paramètre : int sprite_id : l'ID du sprite à toggle.
+//Retourne : bool, false si échec.
     // Ignore les identifiants hors bornes.
     if (sprite_id < 0 || sprite_id >= sprites_loaded.size()) {
         return false;
@@ -198,6 +223,9 @@ bool sprite_loader::toggle_sprite_selection(int sprite_id)
 
 void sprite_loader::setSelectedSprites(const QVector<int>& indices)
 {
+//Cette fonction sert à rajouter un ensemble d'éléments à notre vecteur contenant les sprites sélectionnés.
+//Paramètre: const QVector<int>& indices : le vecteur contenant tous les ID des sprites.
+//Retourne : rien.
     // Reconstruit entièrement la sélection à partir de la liste fournie.
     selected_indices.clear();
 
@@ -218,6 +246,9 @@ void sprite_loader::clear_selection()
 
 const QImage sprite_loader::get_selectedSprite() const
 {
+//Cette fonction retourne le sprite sélectionné. Le sprite sélectionné unairement est le dernier de la liste des indices (le dernier).
+//Paramètre : rien.
+//Retourne : Const QImage : l'image du sprite sélectionné.
     if (sprites_loaded.isEmpty()) {
         return QImage();
     }
@@ -277,6 +308,9 @@ bool sprite_loader::isSelected(int sprite_id) const
 
 std::vector<std::string> sprite_loader::retrieve_from_path(const std::string& path) const
 {
+//Cette fonction sert à récupérer une liste contenant les noms des fichiers dans un dossier.
+//Paramètres : const std::string& path: voie vers le dossier en absolu.
+//Retourne : std::vector<std::string> : vecteur de string contenant les voies absolues.
     std::vector<std::string> liste_fichiers;
 
     // Parcourt uniquement les fichiers réguliers du dossier donné.
@@ -296,6 +330,9 @@ std::vector<std::string> sprite_loader::retrieve_from_path(const std::string& pa
 
 bool sprite_loader::load_from_path(const QString& pathQ)
 {
+//Cette fonction sert à charger une image en mémoire depuis un chemin d'accès.
+//Paramètres : QString& pathQ : chemin d'accès à l'image
+//Retourne : bool, false si échec.
     // Ce chargeur ne prend en charge que les fichiers PNG.
     if (!pathQ.endsWith(".png", Qt::CaseInsensitive)) {
         return false;
@@ -313,6 +350,10 @@ bool sprite_loader::load_from_path(const QString& pathQ)
 
 QString sprite_loader::copyTo(const QString& source, const QString& destination_folder)
 {
+//Cette fonction sert à copier un fichier depuis sa source à un dossier cible.
+//Paramètres : Const QString& source : chemin vers le fichier à copier (source).
+//             const QSTring& destination_folder : chemin vers le dossier où copier l'image.
+//Retourne : QString : le chemin vers le nouveau fichier créé.
     QDir destinationDir(destination_folder);
     if (!destinationDir.exists() && !QDir().mkpath(destination_folder)) {
         qWarning() << "Impossible de créer le dossier de destination des sprites :" << destination_folder;

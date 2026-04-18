@@ -1,6 +1,7 @@
 #include "toolmanager.h"
 #include "outilbrosse.h"
 #include "outilgomme.h"
+#include "outilremplissage.h"
 
 // ============================================================================
 // Construction / destruction du gestionnaire d'outils
@@ -12,6 +13,7 @@ ToolManager::ToolManager()
     // Crée les outils disponibles dans l'éditeur.
     tools.append(new outilbrosse());
     tools.append(new outilgomme());
+    tools.append(new outilremplissage());
 
     // Active par défaut le premier outil enregistré, ici la brosse.
     setActiveTool(tools[0]);

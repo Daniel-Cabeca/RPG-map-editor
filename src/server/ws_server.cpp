@@ -77,7 +77,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     continue;
                 }
 
-                // ----------------------------------------------------------------
+                // ----------------------------------------------------------------                
                 // Type inconnu
                 // ----------------------------------------------------------------
                 send_to_session(session, make_message("err.invalid_payload",

@@ -85,7 +85,7 @@ class MainWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx = 1500, int mapHeightPx = 1500, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
+    MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx = 1500, int mapHeightPx = 1500, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
     MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
     ~MainWindow();
 
@@ -126,6 +126,7 @@ public:
 
 
 private:
+    int m_projectId = -1;
     int m_myUserId = -1;
     ProjectRole m_myProjectRole = ProjectRole::Viewer;
 

@@ -176,11 +176,12 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
 {
 }
 
-MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
+MainWindow::MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
     : QMainWindow(parent)
-    , ui(new Ui::MainWindow)
-    , m_myUserId(myUserId)
+    , m_projectId(projectId)
     , m_myProjectRole(myProjectRole)
+    , ui(new Ui::MainWindow)
+    , sprites(projectId >= 0 ? QString::number(projectId) : QString())
     , layer_manager(qMax(1, mapWidthPx), qMax(1, mapHeightPx))
     , m_mapWidthPx(qMax(1, mapWidthPx))
     , m_mapHeightPx(qMax(1, mapHeightPx))
@@ -251,8 +252,12 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
         this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
     });
     connect(m_spriteSelector, &sprite_window::addSpriteRequested, this, [this]() {
-        if (this->sprites.addSprite(this->m_spriteSelector)) {
+        QVector<QImage> importedSprites;
+        if (this->sprites.addSprite(this->m_spriteSelector, &importedSprites)) {
             this->reloadSpriteWindow();
+            if (!importedSprites.isEmpty()) {
+                this->sendProjectSpritesSync(importedSprites);
+            }
         }
     });
     setAcceptDrops(true); // Allow the window to receive drops
@@ -1226,7 +1231,7 @@ bool MainWindow::applyArchiveDocument(const QJsonObject& archive, QString* error
         if (spriteImage.isNull()) {
             continue;
         }
-        if (sprites.addSpriteImage(spriteImage)) {
+        if (sprites.addSpriteImage(spriteImage, true)) {
             spritesToSync.append(spriteImage);
         }
     }
@@ -2109,7 +2114,7 @@ void MainWindow::receiveProjectSpritesSync(const QVariantMap& rawPayload)
     for (const QVariant& spriteValue : spriteList) {
         const QImage spriteImage = decodeImageFromBase64Png(spriteValue.toString());
         if (!spriteImage.isNull()) {
-            addedAny = sprites.addSpriteImage(spriteImage) || addedAny;
+            addedAny = sprites.addSpriteImage(spriteImage, true) || addedAny;
         }
     }
 

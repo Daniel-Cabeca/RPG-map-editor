@@ -213,11 +213,13 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/auth/authmenu.cpp
         ${PROJECT_ROOT}/src/client/auth/authmenu.h
         ${PROJECT_ROOT}/src/client/auth/authmenu.ui
+        ${PROJECT_ROOT}/src/client/auth/toggle_switch.cpp
+        ${PROJECT_ROOT}/src/client/auth/toggle_switch.h
     )
 
     target_compile_features(auth_unit_tests PRIVATE cxx_std_17)
     target_include_directories(auth_unit_tests PRIVATE
-        ${PROJECT_ROOT}/test/client/stubs
+        ${PROJECT_ROOT}/test/client/auth_stubs
         ${PROJECT_ROOT}/src/client
         ${PROJECT_ROOT}/src/client/auth
     )
@@ -253,6 +255,8 @@ add_library(editor_test_support STATIC
 
     add_executable(project_window_unit_tests
         client/projects/project_window_tests.cpp
+        client/stubs/auth/authmenu.cpp
+        client/stubs/auth/authmenu.h
         ${PROJECT_ROOT}/src/client/projects/project_window.cpp
         ${PROJECT_ROOT}/src/client/projects/project_window.h
         ${PROJECT_ROOT}/src/client/projects/project_window.ui

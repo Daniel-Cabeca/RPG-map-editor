@@ -164,8 +164,8 @@ QString defaultProjectFileStem(const QString& name)
 // Configuration globale de l'éditeur
 // ============================================================================
 
-int REFRESH_RATE = 5; //in ms, refresh rate of sending to the server
-float BRUSH_SIZE_INCREMENT = 10; // incrément interne en pixels équivalents
+constexpr int REFRESH_RATE = 5; //in ms, refresh rate of sending to the server
+constexpr float BRUSH_SIZE_INCREMENT = 10; // incrément interne en pixels équivalents
 
 // ============================================================================
 // Construction de la fenêtre principale et initialisation de l'éditeur

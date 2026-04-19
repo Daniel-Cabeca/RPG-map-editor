@@ -114,6 +114,7 @@ public:
 
     QWebSocket* getWs() const { return m_ws; }
     void setWs(QWebSocket* ws);
+    bool ensureServerConnection();
 
     void setMyUserId(int userId, const QString& username) {m_myUserId = userId; m_myUsername = username;}
     void setProjectDisplayName(const QString& projectName) { m_projectDisplayName = projectName; }
@@ -156,6 +157,7 @@ private:
     int m_requestCounter = 0;
 
     QWebSocket* m_ws = nullptr;
+    bool m_serverDisconnectHandled = false;
 
     double m_zoom = 1.0;
     QPointF m_camera{0, 0};
@@ -355,6 +357,7 @@ private slots:
 
     // ===== Synchro =====
     void onTextMessageReceived(const QString &message);
+    void onServerDisconnected();
     void envoyerTraitEnCours();
 
 };

@@ -843,6 +843,35 @@ QString MainWindow::makeTxnId() const
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
+bool MainWindow::ensureServerConnection() {
+    if (m_ws && m_ws->state() == QAbstractSocket::ConnectedState) {
+        return true;
+    }
+
+    onServerDisconnected();
+    return false;
+}
+
+void MainWindow::onServerDisconnected() {
+    if (m_serverDisconnectHandled) {
+        return;
+    }
+    m_serverDisconnectHandled = true;
+
+    clearPendingPixelUndo();
+    m_pointsTraitCourant.clear();
+    m_hasSentChunkDuringCurrentStroke = false;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
+
+    if (m_timerReseau) {
+        m_timerReseau->stop();
+    }
+
+    QMessageBox::warning(this, QStringLiteral("Erreur"), QStringLiteral("Pas de connexion au serveur"));
+    close();
+}
+
 void MainWindow::beginUndoTransaction()
 {
     if (m_currentUndoTxnId.isEmpty()) {
@@ -858,7 +887,7 @@ void MainWindow::endUndoTransaction()
 
 void MainWindow::sendUndoRequest()
 {
-    if (!m_ws || !m_ws->isValid()) {
+    if (!ensureServerConnection()) {
         return;
     }
 
@@ -1703,7 +1732,7 @@ bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
 
 void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId)
 {
-    if (!m_ws || !m_ws->isValid()) {
+    if (!ensureServerConnection()) {
         return;
     }
 
@@ -1788,7 +1817,7 @@ void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
 
 void MainWindow::sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta)
 {
-    if (!m_ws || !m_ws->isValid() || objectIds.isEmpty() || delta.isNull()) {
+    if (!ensureServerConnection() || objectIds.isEmpty() || delta.isNull()) {
         return;
     }
 
@@ -1860,7 +1889,7 @@ void MainWindow::receiveObjectMove(const QVariantMap& rawPayload)
 
 void MainWindow::sendObjectDelete(int layerId, const QStringList& objectIds, const QJsonArray& deletedObjects)
 {
-    if (!m_ws || !m_ws->isValid() || objectIds.isEmpty()) {
+    if (!ensureServerConnection() || objectIds.isEmpty()) {
         return;
     }
 
@@ -1951,7 +1980,7 @@ void MainWindow::deleteSelectedObjects()
 
 bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId)
 {
-    if (!m_ws || !m_ws->isValid() || spriteImage.isNull()) {
+    if (!ensureServerConnection() || spriteImage.isNull()) {
         return false;
     }
 
@@ -1986,7 +2015,7 @@ bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage
 
 void MainWindow::sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage)
 {
-    if (!m_ws || !m_ws->isValid() || image.isNull()) {
+    if (!ensureServerConnection() || image.isNull()) {
         return;
     }
 
@@ -2033,7 +2062,7 @@ void MainWindow::receiveLayerBitmapReplace(const QVariantMap& rawPayload)
 
 void MainWindow::sendLayerVisibility(int layerId, bool visible, int oldVisible)
 {
-    if (!m_ws || !m_ws->isValid()) {
+    if (!ensureServerConnection()) {
         return;
     }
 
@@ -2078,7 +2107,7 @@ void MainWindow::receiveLayerVisibility(const QVariantMap& rawPayload)
 
 void MainWindow::sendProjectSpritesSync(const QVector<QImage>& spritesToSync)
 {
-    if (!m_ws || !m_ws->isValid() || spritesToSync.isEmpty()) {
+    if (!ensureServerConnection() || spritesToSync.isEmpty()) {
         return;
     }
 
@@ -3288,7 +3317,7 @@ void MainWindow::onLayerOffsetReset()
 // ============================================================================
 
 void MainWindow::sendPoints(const QVector<QPoint>& points) {
-    if (!m_ws || !m_ws->isValid()) return;
+    if (!ensureServerConnection()) return;
 
     outil*  outil_actuel  = toolManager.getActiveTool();
     Layer* activeLayer = layer_manager.getActiveLayer();
@@ -3610,7 +3639,7 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
 
 void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, const QString& layerName, LayerType layerType, const QJsonObject& deletedLayerSnapshot)
 {
-    if (!m_ws || !m_ws->isValid()) {
+    if (!ensureServerConnection()) {
         return;
     }
 
@@ -3656,7 +3685,7 @@ void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, c
 //====================================================
 void MainWindow::sendMsgLayerPriority(int layerId, int newIndex, int oldIndex)
 {
-    if (!m_ws || !m_ws->isValid()) return;
+    if (!ensureServerConnection()) return;
 
     QJsonObject layerPayload;
     layerPayload["layerId"]  = QString::number(layerId);
@@ -3686,7 +3715,7 @@ void MainWindow::sendMsgLayerPriority(int layerId, int newIndex, int oldIndex)
 //====================================================
 void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY, int oldOffsetX, int oldOffsetY)
 {
-    if (!m_ws || !m_ws->isValid()) return;
+    if (!ensureServerConnection()) return;
 
     QJsonObject layerPayload;
     layerPayload["layerId"] = QString::number(layerId);
@@ -3719,7 +3748,7 @@ void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY, int o
 //====================================================
 void MainWindow::sendMsgLayerLock(int layerId)
 {
-    if (!m_ws || !m_ws->isValid()) return;
+    if (!ensureServerConnection()) return;
 
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
@@ -3733,7 +3762,7 @@ void MainWindow::sendMsgLayerLock(int layerId)
 
 void MainWindow::sendMsgLayerUnlock(int layerId)
 {
-    if (!m_ws || !m_ws->isValid()) return;
+    if (!ensureServerConnection()) return;
 
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
@@ -3750,7 +3779,7 @@ void MainWindow::sendMsgLayerUnlock(int layerId)
 //====================================================
 void MainWindow::sendMsgLayerRename(int layerId, const QString& newName)
 {
-    if (!m_ws || !m_ws->isValid()) return;
+    if (!ensureServerConnection()) return;
  
     QJsonObject layerPayload;
     layerPayload["layerId"] = QString::number(layerId);
@@ -3861,12 +3890,18 @@ void MainWindow::centerOn(const QPointF& worldPos) {
 }
 
 void MainWindow::setWs(QWebSocket *ws) {
-    // Rebranche proprement le slot de réception lorsqu'on change de WebSocket.
+    // Rebranche proprement les slots réseau lorsqu'on change de WebSocket.
     if (m_ws == ws) return;
     if (m_ws) m_ws->disconnect(this);
     m_ws = ws;
+    m_serverDisconnectHandled = false;
     if (m_ws) {
-        connect(m_ws, &QWebSocket::textMessageReceived, this, &MainWindow::onTextMessageReceived);
+        connect(m_ws, &QWebSocket::textMessageReceived,
+                this, &MainWindow::onTextMessageReceived,
+                Qt::UniqueConnection);
+        connect(m_ws, &QWebSocket::disconnected,
+                this, &MainWindow::onServerDisconnected,
+                Qt::UniqueConnection);
     }
 }
 

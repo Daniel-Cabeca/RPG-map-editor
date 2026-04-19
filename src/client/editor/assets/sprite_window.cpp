@@ -312,8 +312,8 @@ bool sprite_window::eventFilter(QObject *obj, QEvent *event)
 {
     if (obj == listView->viewport()) {
         if (event->type() == QEvent::MouseButtonPress) {
-            auto* mouseEvent = static_cast<QMouseEvent*>(event);
-            if (mouseEvent->button() == Qt::LeftButton) {
+            auto* mouseEvent = dynamic_cast<QMouseEvent*>(event);
+            if (mouseEvent && mouseEvent->button() == Qt::LeftButton) {
                 // Mémorise le sprite pressé ainsi que l'état de sélection juste
                 // avant l'interaction pour pouvoir calculer le nouvel état.
                 m_pressedIndex = listView->indexAt(mouseEvent->pos());
@@ -327,8 +327,8 @@ bool sprite_window::eventFilter(QObject *obj, QEvent *event)
         }
 
         if (event->type() == QEvent::MouseButtonRelease) {
-            auto* mouseEvent = static_cast<QMouseEvent*>(event);
-            if (mouseEvent->button() == Qt::LeftButton && m_pressedIndex.isValid()) {
+            auto* mouseEvent = dynamic_cast<QMouseEvent*>(event);
+            if (mouseEvent && mouseEvent->button() == Qt::LeftButton && m_pressedIndex.isValid()) {
                 const QModelIndex releasedIndex = listView->indexAt(mouseEvent->pos());
                 if (releasedIndex == m_pressedIndex) {
                     const int row = releasedIndex.row();

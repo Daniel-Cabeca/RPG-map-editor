@@ -3,13 +3,19 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCoreApplication>
+#include <QHostAddress>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
 #include <QWidget>
 #include <QWheelEvent>
+#include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
+#include <QtWebSockets/QWebSocket>
+#include <QtWebSockets/QWebSocketServer>
+
+#include <memory>
 
 #include "editor/minimap.h"
 
@@ -18,6 +24,62 @@
 #undef private
 
 namespace {
+
+bool signalReceived(QSignalSpy& spy, int timeoutMs = 2000)
+{
+    return spy.count() > 0 || spy.wait(timeoutMs);
+}
+
+struct ConnectedSockets {
+    QWebSocketServer server{"mainwindow-test", QWebSocketServer::NonSecureMode};
+    QWebSocket client;
+    std::unique_ptr<QWebSocket> serverPeer;
+    bool ready = false;
+
+    ConnectedSockets()
+    {
+        const bool listening = server.listen(QHostAddress::LocalHost, 0);
+        EXPECT_TRUE(listening);
+        if (!listening) {
+            return;
+        }
+
+        QSignalSpy connectedSpy(&client, &QWebSocket::connected);
+        QSignalSpy newConnectionSpy(&server, &QWebSocketServer::newConnection);
+
+        client.open(QUrl(QString("ws://127.0.0.1:%1").arg(server.serverPort())));
+
+        const bool clientConnected = signalReceived(connectedSpy);
+        const bool serverAccepted = signalReceived(newConnectionSpy);
+        EXPECT_TRUE(clientConnected);
+        EXPECT_TRUE(serverAccepted);
+
+        if (!clientConnected || !serverAccepted) {
+            return;
+        }
+
+        if (server.hasPendingConnections()) {
+            serverPeer.reset(server.nextPendingConnection());
+        }
+
+        EXPECT_NE(serverPeer, nullptr);
+        ready = (serverPeer != nullptr);
+    }
+
+    bool isReady() const
+    {
+        return ready;
+    }
+
+    ~ConnectedSockets()
+    {
+        client.close();
+        if (serverPeer) {
+            serverPeer->close();
+        }
+        server.close();
+    }
+};
 
 void showReady(MainWindow& window)
 {
@@ -133,7 +195,11 @@ TEST(MainWindowToolingTest, ToolSizeLabelAndTooltipStayExpressedInMeters)
 
 TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWithLayerManager)
 {
+    ConnectedSockets sockets;
+    ASSERT_TRUE(sockets.isReady());
+
     MainWindow window(640, 480, 1, 1);
+    window.setWs(&sockets.client);
     showReady(window);
 
     auto* layers = layerList(window);
@@ -177,6 +243,7 @@ TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWit
             break;
         }
     }
+
     QMetaObject::invokeMethod(&window, "onRemoveLayer", Qt::DirectConnection);
     qApp->processEvents();
     EXPECT_EQ(window.layer_manager.getLayers().size(), 1);
@@ -185,6 +252,9 @@ TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWit
 
 TEST(MainWindowArchiveTest, ApplyArchiveDocumentRestoresArchiveStateWithoutClampingOrRenamingProject)
 {
+    ConnectedSockets sockets;
+    ASSERT_TRUE(sockets.isReady());
+
     MainWindow source(80, 60, 1, 1);
     showReady(source);
     source.setProjectDisplayName(QStringLiteral("Archive Source"));
@@ -214,6 +284,7 @@ TEST(MainWindowArchiveTest, ApplyArchiveDocumentRestoresArchiveStateWithoutClamp
     const QJsonObject archive = source.buildArchiveDocument();
 
     MainWindow target(80, 60, 1, 1);
+    target.setWs(&sockets.client);
     showReady(target);
     target.setProjectDisplayName(QStringLiteral("Imported Copy"));
 

@@ -21,6 +21,8 @@ set(PROJECT_SOURCES
     auth/authmenu.cpp
     auth/authmenu.h
     auth/authmenu.ui
+    auth/toggle_switch.cpp
+    auth/toggle_switch.h
 
     projects/project_window.cpp
     projects/project_window.h

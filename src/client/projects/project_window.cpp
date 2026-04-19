@@ -32,6 +32,7 @@
 #include <QtGlobal>
 
 #include "project_window.h"
+#include "auth/authmenu.h"
 #include "gestion_projets_basiques.hpp"
 #include "editor/mainwindow.h"
 #include "./ui_project_window.h"
@@ -824,15 +825,20 @@ void GestionProjets::on_btn_pdelete_clicked()
 // (authentification) est réaffichée et le WebSocket est rouvert proprement.
 void GestionProjets::onLogoutTriggered()
 {
-    if (m_webSocket) {
-        if (m_webSocket->state() == QAbstractSocket::ConnectedState) {
-            m_webSocket->close();
+    if (auto* authMenu = qobject_cast<AuthMenu*>(parentWidget())) {
+        authMenu->reconnectToSelectedServer();
+        authMenu->show();
+    } else {
+        if (m_webSocket) {
+            if (m_webSocket->state() == QAbstractSocket::ConnectedState) {
+                m_webSocket->close();
+            }
+            m_webSocket->open(QUrl("ws://127.0.0.1:9002"));
         }
-        m_webSocket->open(QUrl("ws://127.0.0.1:9002"));
-    }
 
-    if (QWidget* p = parentWidget()) {
-        p->show();
+        if (QWidget* p = parentWidget()) {
+            p->show();
+        }
     }
 
     close();

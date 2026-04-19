@@ -104,6 +104,14 @@ QDoubleSpinBox:focus {
     background-color: #262930;
 }
 
+QLineEdit:disabled,
+QTextEdit:disabled,
+QPlainTextEdit:disabled {
+    background-color: #2a2c31;
+    color: #7f8794;
+    border: 1px solid #343841;
+}
+
 /* ===== Boutons ===== */
 /* CORRECTION : suppression de min-height/min-width globaux qui cassaient
    les petits boutons (flèches de calques, boutons sprite, etc.)         */

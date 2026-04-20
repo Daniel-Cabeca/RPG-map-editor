@@ -2184,42 +2184,6 @@ void MainWindow::onLayerClicked(QListWidgetItem* item)
     update();
 }
 
-// void MainWindow::onLayerDoubleClicked(QListWidgetItem* item)
-// {
-//     if (!item) {
-//         qDebug() << "ERROR: item is null in onLayerDoubleClicked";
-//         return;
-//     }
-
-//     int layerId = item->data(Qt::UserRole).toInt();
-//     Layer* layer = layer_manager.getLayer(layerId);
-
-//     if (!layer) {
-//         qDebug() << "ERROR: layer is null in onLayerDoubleClicked";
-//         return;
-//     }
-//     QString currentName = layer->getName();
- 
-//     bool ok = false;
-//     QString newName = QInputDialog::getText(
-//         this,
-//         QStringLiteral("Renommer le calque"),
-//         QStringLiteral("Nouveau nom :"),
-//         QLineEdit::Normal,
-//         currentName,
-//         &ok
-//     );
- 
-//     if (!ok || newName.trimmed().isEmpty() || newName.trimmed() == currentName) return;
- 
-//     newName = newName.trimmed();
-//     layer->setName(newName);
-//     sendMsgLayerRename(layerId, newName);
-//     updateLayerDisplay();
-//     update();
-// }
-
- 
 void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 {
     if (!item) return;

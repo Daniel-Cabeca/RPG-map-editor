@@ -166,6 +166,9 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/mainwindow.cpp
         ${PROJECT_ROOT}/src/client/editor/mainwindow.h
         ${PROJECT_ROOT}/src/client/editor/mainwindow.ui
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_ui.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_archive.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_helpers.h
         ${PROJECT_ROOT}/src/client/editor/minimap.cpp
         ${PROJECT_ROOT}/src/client/editor/minimap.h
         ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
@@ -179,6 +182,9 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/assets
         ${PROJECT_ROOT}/src/client/editor/layers
         ${PROJECT_ROOT}/src/client/editor/tools
+    )
+    set_target_properties(mainwindow_test_support PROPERTIES
+        AUTOUIC_SEARCH_PATHS "${PROJECT_ROOT}/src/client/editor;${PROJECT_ROOT}/src/client/projects"
     )
     target_link_libraries(mainwindow_test_support PUBLIC
         editor_test_support

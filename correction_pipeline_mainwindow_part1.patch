@@ -1,0 +1,24 @@
+diff --git a/test/CMakeLists.txt b/test/CMakeLists.txt
+index 32cff69..c1de55a 100644
+--- a/test/CMakeLists.txt
++++ b/test/CMakeLists.txt
+@@ -166,6 +166,9 @@ if(QT_FOUND)
+         ${PROJECT_ROOT}/src/client/editor/mainwindow.cpp
+         ${PROJECT_ROOT}/src/client/editor/mainwindow.h
+         ${PROJECT_ROOT}/src/client/editor/mainwindow.ui
++        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_ui.cpp
++        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_archive.cpp
++        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_helpers.h
+         ${PROJECT_ROOT}/src/client/editor/minimap.cpp
+         ${PROJECT_ROOT}/src/client/editor/minimap.h
+         ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
+@@ -180,6 +183,9 @@ if(QT_FOUND)
+         ${PROJECT_ROOT}/src/client/editor/layers
+         ${PROJECT_ROOT}/src/client/editor/tools
+     )
++    set_target_properties(mainwindow_test_support PROPERTIES
++        AUTOUIC_SEARCH_PATHS "${PROJECT_ROOT}/src/client/editor;${PROJECT_ROOT}/src/client/projects"
++    )
+     target_link_libraries(mainwindow_test_support PUBLIC
+         editor_test_support
+         Qt${QT_VERSION_MAJOR}::Core

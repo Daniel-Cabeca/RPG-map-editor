@@ -39,6 +39,9 @@ class QWebSocket;
 #include "sprite_loader.h"
 #include "../projects/permission_management.hpp"
 
+#include "editor/layers/layer_controller.hpp"
+
+
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -95,7 +98,7 @@ public:
 
 
     void update_curseur();
-    void updateLayerDisplay();
+    void updateLayerDisplay();              // cypi
 
     void sendPoints(const QVector<QPoint>& points);
     void receivePoints(const QVariantMap& payload);
@@ -114,7 +117,7 @@ public:
 
     QWebSocket* getWs() const { return m_ws; }
     void setWs(QWebSocket* ws);
-    bool ensureServerConnection();
+    bool ensureServerConnection();                      // a supp d'ici faut le mettre seulement dans les fichier des requetes/parsing serveur MAIS flemme trop dependant de mainwindow
 
     void setMyUserId(int userId, const QString& username) {m_myUserId = userId; m_myUsername = username;}
     void setProjectDisplayName(const QString& projectName) { m_projectDisplayName = projectName; }
@@ -296,11 +299,13 @@ private:
     QImage renderVisibleBaseImage() const;
     void promptExportImage();
     void promptExportArchive();
-    void sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage = QImage());
-    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);
-    void sendLayerVisibility(int layerId, bool visible, int oldVisible = -1);
-    void receiveLayerVisibility(const QVariantMap& rawPayload);
-    void sendProjectSpritesSync(const QVector<QImage>& spritesToSync);
+
+    void sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage = QImage());  //Cypi
+    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);                                          //Cypi
+    void sendLayerVisibility(int layerId, bool visible, int oldVisible = -1);                               //Cypi
+    void receiveLayerVisibility(const QVariantMap& rawPayload);                                             //Cypi
+
+    void sendProjectSpritesSync(const QVector<QImage>& spritesToSync);                 
     void receiveProjectSpritesSync(const QVariantMap& rawPayload);
     void applyIncomingEvent(const QVariantMap& data);
     void markVisualStateDirty(bool layerPanelChanged = false);
@@ -334,11 +339,11 @@ private slots:
     void changer_couleur();
 
     // ===== CALQUES =====
-    void onAddLayer();
-    void onRemoveLayer();
-    void onLayerClicked(QListWidgetItem* item);
+    void onAddLayer();                                          //Cypi
+    void onRemoveLayer();                                       //Cypi
+    void onLayerClicked(QListWidgetItem* item);                 //Cypi
     //void onLayerDoubleClicked(QListWidgetItem* item);
-    void onLayerVisibilityChanged(QListWidgetItem* item);
+    void onLayerVisibilityChanged(QListWidgetItem* item);       //Cypi
 
     // ===== CALQUES OFFSET =====
     void choix_layer_offset();

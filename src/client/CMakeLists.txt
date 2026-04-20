@@ -40,6 +40,8 @@ set(PROJECT_SOURCES
     editor/mainwindow.cpp
     editor/mainwindow.h
     editor/mainwindow.ui
+    editor/mainwindow/mainwindow_ui.cpp
+    editor/mainwindow/mainwindow_archive.cpp
     editor/minimap.cpp
     editor/minimap.h
 
@@ -94,6 +96,10 @@ target_include_directories(main PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/editor/layers
     ${CMAKE_CURRENT_SOURCE_DIR}/editor/tools
     ${CMAKE_CURRENT_SOURCE_DIR}/editor/assets
+)
+
+set_target_properties(main PROPERTIES
+    AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/auth;${CMAKE_CURRENT_SOURCE_DIR}/projects;${CMAKE_CURRENT_SOURCE_DIR}/editor"
 )
 
 get_filename_component(ABSOLUTE_RES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../res" ABSOLUTE)

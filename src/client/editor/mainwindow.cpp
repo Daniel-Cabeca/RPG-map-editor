@@ -154,6 +154,7 @@ MainWindow::MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx,
     // Prépare les boutons de modes puis positionne la barre d'outils supérieure.
     setupModeButtons();
     setupOffsetButtons();
+    setupAddLayerButton();
     updateTopToolbarLayout();
 
     // ------------------------------------------------------------------------
@@ -323,7 +324,6 @@ MainWindow::MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx,
     connect(ui->btn_couleur, &QPushButton::clicked, this, &MainWindow::changer_couleur);
 
     // ===== CONNEXIONS CALQUES =====
-    connect(ui->btn_addLayer,    &QPushButton::clicked, this, &MainWindow::onAddLayer);
     connect(ui->btn_removeLayer, &QPushButton::clicked, this, &MainWindow::onRemoveLayer);
     connect(ui->layerList, &QListWidget::itemClicked, this, &MainWindow::onLayerClicked);
     //connect(ui->layerList, &QListWidget::itemDoubleClicked, this, &MainWindow::onLayerDoubleClicked);
@@ -2138,19 +2138,59 @@ void MainWindow::updateLayerDisplay()
 // ================================================================
 // LAYERS — CREATION
 // ================================================================
-void MainWindow::onAddLayer()
-{
+// ============================================================================
+// Bouton Ajouter Layer avec menu de sélection
+// ============================================================================
 
+void MainWindow::setupAddLayerButton()
+{
+    if (!ui->btn_addLayer) {
+        return;
+    }
+
+    m_btnAddLayer = ui->btn_addLayer;
+    
+    m_layerTypeMenu = new QMenu(this);
+    
+    QAction* pixelAction = m_layerTypeMenu->addAction(QStringLiteral("📊 Pixel Layer"));
+    QAction* objectAction = m_layerTypeMenu->addAction(QStringLiteral("🎭 Object Layer"));
+    
+    connect(pixelAction, &QAction::triggered, this, [this]() {
+        onAddPixelLayer();
+    });
+    
+    connect(objectAction, &QAction::triggered, this, [this]() {
+        onAddObjectLayer();
+    });
+    
+    m_btnAddLayer->setMenu(m_layerTypeMenu);
+    m_btnAddLayer->setPopupMode(QToolButton::InstantPopup);
+}
+
+void MainWindow::onAddPixelLayer()
+{
     Layer* newLayer = layer_manager.createPixelLayer("", getMapWidth(), getMapHeight());
     int layerId = newLayer->getId();
     LayerType layerType = newLayer->getType();
-
 
     sendMsgLayerCreationSuppr("create", layerId, newLayer->getName(), layerType);
 
     updateLayerDisplay();
     update();
 }
+
+void MainWindow::onAddObjectLayer()
+{
+    Layer* newLayer = layer_manager.createObjectLayer(&sprites, "", getMapWidth(), getMapHeight());
+    int layerId = newLayer->getId();
+    LayerType layerType = newLayer->getType();
+
+    sendMsgLayerCreationSuppr("create", layerId, newLayer->getName(), layerType);
+
+    updateLayerDisplay();
+    update();
+}
+
 
 void MainWindow::onRemoveLayer()
 {
@@ -2732,13 +2772,10 @@ void MainWindow::showLayerLockedWarning(const QString& lockedByUsername)
 }
 
 
-
-
 // ===== UTILITAIRES =====
 // ============================================================================
 // Caméra, zoom, clavier et branchement WebSocket
 // ============================================================================
-
 QPoint MainWindow::screenToWorld(const QPoint& p) const {
     return (m_camera + p / m_zoom).toPoint();
 }

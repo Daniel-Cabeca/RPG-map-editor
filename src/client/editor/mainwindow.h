@@ -199,6 +199,8 @@ private:
     QPushButton* m_btnLayerOffset     = nullptr;
     QToolButton* m_btnShapes          = nullptr;
     QMenu* m_shapesMenu               = nullptr;
+    QToolButton* m_btnAddLayer          = nullptr;
+    QMenu* m_layerTypeMenu              = nullptr;
 
     // Drag de couche (mode LayerOffset)
     bool   m_isDraggingLayer = false;
@@ -339,7 +341,9 @@ private slots:
     void changer_couleur();
 
     // ===== CALQUES =====
-    void onAddLayer();                                          //Cypi
+        void setupAddLayerButton();
+    void onAddPixelLayer();
+    void onAddObjectLayer();
     void onRemoveLayer();                                       //Cypi
     void onLayerClicked(QListWidgetItem* item);                 //Cypi
     //void onLayerDoubleClicked(QListWidgetItem* item);

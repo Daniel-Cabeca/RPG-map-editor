@@ -352,9 +352,8 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 
     const QRect viewport(m_offsetX, m_offsetY, width() - m_offsetX, height() - m_offsetY);
 
-    // ── Fix :f lip AVANT le fillRect du fond canvas ──────────────────────
+    // Clip au viewport
     painter.setClipRect(viewport);
-    // ────────────────────────────────────────────────────────────────────────
 
     const QRect exposed = event->rect().intersected(viewport);
     if (exposed.isEmpty()) return;
@@ -391,11 +390,31 @@ void MainWindow::paintEvent(QPaintEvent *event) {
     }
     painter.fillRect(clippedWorld, QBrush(checker));
 
+    // Dessine les couches avec leurs limites visibles
     for (Layer* layer : layer_manager.getLayers()) {
         if (!layer || !layer->isVisible()) continue;
         const QPoint off = layer->getOffset();
         const QRectF src = clippedWorld.translated(-off.x(), -off.y());
         painter.drawImage(clippedWorld, layer->getImage(), src);
+
+        // 🎯 AFFICHAGE DES LIMITES DU CALQUE
+        // Affiche une bordure autour du calque actif
+        if (layer == layer_manager.getActiveLayer()) {
+            QRect layerBounds = layer->getLayerExtent().translated(off);
+            QPen boundsPen(QColor(100, 200, 255, 180), 2.0 / m_zoom);
+            boundsPen.setStyle(Qt::DashLine);
+            painter.setPen(boundsPen);
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(layerBounds);
+
+            // Optionnel : étiquette du calque aux coins
+            QPen cornerPen(QColor(100, 200, 255, 220), 1.0 / m_zoom);
+            painter.setPen(cornerPen);
+            painter.setBrush(QColor(100, 200, 255, 50));
+            int cornerSize = 6;
+            painter.drawRect(layerBounds.topLeft().x() - cornerSize/2, 
+                           layerBounds.topLeft().y() - cornerSize/2, cornerSize, cornerSize);
+        }
     }
 
     if (m_objectSelectionTool.selectionRectWorld().isValid() && !m_objectSelectionTool.selectionRectWorld().isNull()) {

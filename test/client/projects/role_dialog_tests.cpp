@@ -11,6 +11,7 @@
 #include <QTimer>
 
 #include "role_dialog.hpp"
+#include "project_member.hpp"
 
 namespace {
 

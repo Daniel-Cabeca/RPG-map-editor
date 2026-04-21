@@ -1,3 +1,8 @@
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/* Ce fichier contient la declaration de la classe ProjectRepository qui permet de communiquer avec le serveur et aussi la structure de donnees ProjectMetaData
+    qui contient les metadonnees d'un projet.
+*/
+
 #pragma once                                //evite le double include
 #include <string>
 #include <unordered_map>

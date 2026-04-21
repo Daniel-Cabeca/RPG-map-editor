@@ -1,4 +1,5 @@
 #include "role_dialog.hpp"
+#include "project_member.hpp"
 
 #include <QVBoxLayout>
 #include <QHeaderView>
@@ -49,21 +50,6 @@ void ManageMembersDialog::buildUi()
     layout->addWidget(m_table);
 }
 
-// ============================================================================
-// Conversion d'un rôle en chaîne de caractères
-// ============================================================================
-
-QString ManageMembersDialog::roleToString(ProjectRole role) const
-{
-    switch (role) {
-        case ProjectRole::Owner:  return "owner";
-        case ProjectRole::Editor: return "editor";
-        case ProjectRole::Viewer: return "viewer";
-    }
-
-    // Valeur de repli si un rôle inattendu apparaît
-    return "Viewer";
-}
 
 // ============================================================================
 // Remplissage du tableau des membres

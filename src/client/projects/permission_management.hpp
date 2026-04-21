@@ -1,3 +1,7 @@
+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/* Permet d'accorder des permissions aux membres du projet, les permissions sont initialiser ici en fonction du role
+*/
+
 #pragma once
 #include "project_member.hpp"
 

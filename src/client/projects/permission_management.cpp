@@ -75,7 +75,7 @@ bool Permissions::canExport(ProjectRole role) {
     return false;
 }
 
-bool Permissions::canDuplicate(ProjectRole role) {
+bool Permissions::canDuplicateProject(ProjectRole role) {
     switch (role) {
         // Tous les rôles peuvent dupliquer le projet
         case ProjectRole::Owner:
@@ -113,17 +113,7 @@ bool Permissions::canLeaveProject(ProjectRole role) {
     return false;
 }
 
-bool Permissions::canDuplicateProject(ProjectRole role) {
-    switch (role) {
-        // Seul le propriétaire peut modifier les permissions des membres
-        case ProjectRole::Owner:
-        case ProjectRole::Editor:
-        case ProjectRole::Viewer:
-            return true;
-    }
 
-    return false;
-}
 
 // ============================================================================
 // Permissions de la page éditeur

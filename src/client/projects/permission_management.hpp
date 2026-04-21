@@ -11,7 +11,6 @@ public:
     static bool canDelete(ProjectRole role);
     static bool canShare(ProjectRole role);
     static bool canExport(ProjectRole role);
-    static bool canDuplicate(ProjectRole role);
     static bool canManagePermissions(ProjectRole role);
     static bool canEditProject(ProjectRole role);
     static bool canLeaveProject(ProjectRole role);

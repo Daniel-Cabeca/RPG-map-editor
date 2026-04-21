@@ -57,12 +57,4 @@ void ToggleSwitch::paintEvent(QPaintEvent* event) {
     painter.setPen(QPen(borderColor, 1.2));
     painter.setBrush(knobColor);
     painter.drawEllipse(knobRect);
-
-    if (hasFocus()) {
-        painter.setPen(QPen(QColor(30, 120, 255), 1.0));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRoundedRect(trackRect.adjusted(-2.0, -2.0, 2.0, 2.0),
-                                radius + 2.0,
-                                radius + 2.0);
-    }
 }

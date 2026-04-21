@@ -149,6 +149,11 @@ private:
     QJsonArray buildRestoreCommandsForLayerSnapshot(const QJsonObject& layerSnapshot) const;
 
     QRect importedVisibleContentBounds() const;
+    void initializeProjectMenuAndToolbar();
+    void initializeSpriteDockAndDnD();
+    void initializeShortcutsAndTracking();
+    void initializeEditorConnections();
+    void initializeStatusWidgetsAndInitialState();
     Ui::MainWindow *ui;
     ToolManager toolManager;
     sprite_loader sprites;

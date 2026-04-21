@@ -42,8 +42,12 @@ set(PROJECT_SOURCES
     editor/mainwindow.ui
     editor/mainwindow/mainwindow_ui.cpp
     editor/mainwindow/mainwindow_archive.cpp
-    editor/minimap.cpp
-    editor/minimap.h
+    editor/mainwindow/mainwindow_layers.cpp
+    editor/mainwindow/mainwindow_network.cpp
+    editor/mainwindow/mainwindow_objects.cpp
+    editor/mainwindow/mainwindow_events.cpp
+    editor/mainwindow/minimap.cpp
+    editor/mainwindow/minimap.h
 
     editor/layers/layer.cpp
     editor/layers/layer.h

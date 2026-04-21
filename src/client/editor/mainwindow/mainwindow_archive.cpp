@@ -12,11 +12,17 @@
 #include <QPainter>
 #include <QSet>
 #include <QWebSocket>
+#include <QUuid>
 
 #include <algorithm>
 #include <utility>
 
 using namespace mainwindow_detail;
+
+QString MainWindow::makeTxnId() const
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
 
 void MainWindow::beginUndoTransaction()
 {

@@ -17,7 +17,7 @@
 
 #include <memory>
 
-#include "editor/minimap.h"
+#include "editor/mainwindow/minimap.h"
 
 #define private public
 #include "editor/mainwindow.h"
@@ -207,11 +207,14 @@ TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWit
     ASSERT_EQ(window.layer_manager.getLayers().size(), 1);
     EXPECT_EQ(layers->count(), 1);
 
-    QMetaObject::invokeMethod(&window, "onAddLayer", Qt::DirectConnection);
+    EXPECT_TRUE(QMetaObject::invokeMethod(&window, "onAddPixelLayer", Qt::DirectConnection));
     qApp->processEvents();
 
     ASSERT_EQ(window.layer_manager.getLayers().size(), 2);
     ASSERT_EQ(layers->count(), 2);
+
+    auto* createdPixelLayer = dynamic_cast<PixelLayer*>(window.layer_manager.getActiveLayer());
+    ASSERT_NE(createdPixelLayer, nullptr);
 
     auto* activeLayer = window.layer_manager.getActiveLayer();
     ASSERT_NE(activeLayer, nullptr);
@@ -248,6 +251,32 @@ TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWit
     qApp->processEvents();
     EXPECT_EQ(window.layer_manager.getLayers().size(), 1);
     EXPECT_EQ(layers->count(), 1);
+}
+
+
+TEST(MainWindowLayerUiTest, AddObjectLayerCreatesAnObjectLayerAndUpdatesTheUi)
+{
+    ConnectedSockets sockets;
+    ASSERT_TRUE(sockets.isReady());
+
+    MainWindow window(640, 480, 1, 1);
+    window.setWs(&sockets.client);
+    showReady(window);
+
+    auto* layers = layerList(window);
+    ASSERT_NE(layers, nullptr);
+    ASSERT_EQ(window.layer_manager.getLayers().size(), 1);
+    EXPECT_EQ(layers->count(), 1);
+
+    EXPECT_TRUE(QMetaObject::invokeMethod(&window, "onAddObjectLayer", Qt::DirectConnection));
+    qApp->processEvents();
+
+    ASSERT_EQ(window.layer_manager.getLayers().size(), 2);
+    ASSERT_EQ(layers->count(), 2);
+
+    auto* createdObjectLayer = dynamic_cast<ObjectLayer*>(window.layer_manager.getActiveLayer());
+    ASSERT_NE(createdObjectLayer, nullptr);
+    EXPECT_EQ(createdObjectLayer->getType(), LayerType::Object);
 }
 
 TEST(MainWindowArchiveTest, ApplyArchiveDocumentRestoresArchiveStateWithoutClampingOrRenamingProject)

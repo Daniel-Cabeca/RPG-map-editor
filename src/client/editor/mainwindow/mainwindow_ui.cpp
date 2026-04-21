@@ -455,7 +455,64 @@ void MainWindow::update_curseur() {
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
-MainWindow::~MainWindow()
-{
-    delete ui;
+
+void MainWindow::toggle_sprite_window() {
+    if (!m_spriteSelector) return; // Safety check
+
+    // Le dock peut avoir été flotté/déplacé : on le rattache à droite avant
+    // de le réafficher pour conserver un comportement cohérent.
+
+    if (m_spriteSelector->isVisible()) {
+        m_spriteSelector->hide();
+    } else {
+        m_spriteSelector->setFloating(false); //rebind to original place
+        addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
+
+        m_spriteSelector->show();
+        m_spriteSelector->raise();
+    }
 }
+
+
+// ============================================================================
+// PERMISSIONS DE LA PAGE ÉDITEUR
+// ============================================================================
+
+bool MainWindow::canEditCurrentProject() const {
+    return Permissions::canEditProject(m_myProjectRole);
+}
+
+bool MainWindow::canUseEditingTools(Layer* layer) const {
+    if (!canEditCurrentProject()) {
+        return false;
+    }
+
+    if (!layer) {
+        return false;
+    }
+
+    return isLayerEditableByMe(layer);
+}
+
+void  MainWindow::disableEditingTools(){
+    bool editable = canEditCurrentProject();
+
+    // outils pixel
+    ui->btn_brosse->setEnabled(editable);
+    ui->btn_gomme->setEnabled(editable);
+
+    // outils créés dynamiquement
+    if (m_btnObjectSelection)
+        m_btnObjectSelection->setEnabled(editable);
+
+    if (m_btnLayerOffset)
+        m_btnLayerOffset->setEnabled(editable);
+
+    // gestion des couches
+    if (ui->btn_addLayer)
+        ui->btn_addLayer->setEnabled(editable);
+
+    if (ui->btn_removeLayer)
+        ui->btn_removeLayer->setEnabled(editable);
+}
+

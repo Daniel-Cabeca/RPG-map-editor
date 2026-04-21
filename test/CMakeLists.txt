@@ -168,9 +168,13 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/mainwindow.ui
         ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_ui.cpp
         ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_archive.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_layers.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_network.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_objects.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_events.cpp
         ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_helpers.h
-        ${PROJECT_ROOT}/src/client/editor/minimap.cpp
-        ${PROJECT_ROOT}/src/client/editor/minimap.h
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/minimap.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/minimap.h
         ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
         ${PROJECT_ROOT}/src/client/projects/permission_management.hpp
     )

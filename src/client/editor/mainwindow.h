@@ -38,8 +38,8 @@ class QWebSocket;
 #include "editor/layers/layerType.h"
 #include "sprite_loader.h"
 #include "../projects/permission_management.hpp"
-
 #include "editor/layers/layer_controller.hpp"
+#include "editor/chat/chatbox.h"
 
 
 
@@ -154,6 +154,7 @@ private:
     void initializeShortcutsAndTracking();
     void initializeEditorConnections();
     void initializeStatusWidgetsAndInitialState();
+    void initializeChattingWindow();
     Ui::MainWindow *ui;
     ToolManager toolManager;
     sprite_loader sprites;
@@ -245,6 +246,8 @@ private:
     QVector<CopiedObjectData> m_copiedObjects;
     QPoint m_copyAnchorWorld;
     int m_pasteCount = 0;
+
+    ChatBox* m_chat = nullptr;
 
     bool isInMapViewport(const QPoint& pos) const;
     void refreshCursorForPosition(const QPoint& pos);

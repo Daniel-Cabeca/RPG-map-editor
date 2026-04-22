@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ChatBox</class>
+ <widget class="QWidget" name="ChatBox">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>300</width>
+    <height>400</height>
+   </rect>
+  </property>
+  <property name="styleSheet">
+   <string>
+    #ChatBox { background: transparent; }
+    #toggleButton {
+    background-color: #2b2d31;
+    color: #c8ccd2;
+    border: 1px solid #444;
+    border-bottom: none;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+    font-weight: bold;
+    padding: 5px;
+    }
+    #chatContent {
+    background-color: rgba(43, 45, 49, 230);
+    border: 1px solid #444;
+    }
+    #messageInput {
+    background-color: #1e1f22;
+    color: white;
+    border: 1px solid #444;
+    border-radius: 3px;
+    padding: 4px;
+    }
+    #btnSend {
+    background-color: #27ae60;
+    color: white;
+    border-radius: 3px;
+    font-weight: bold;
+    }
+   </string>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
+   <item>
+    <widget class="QPushButton" name="toggleButton">
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>35</height>
+      </size>
+     </property>
+     <property name="text">
+      <string>▲ Chat</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QFrame" name="chatContent">
+     <layout class="QVBoxLayout" name="contentLayout">
+      <item>
+       <widget class="QScrollArea" name="scrollArea">
+        <property name="widgetResizable">
+         <bool>true</bool>
+        </property>
+        <widget class="QWidget" name="scrollAreaWidgetContents">
+         <layout class="QVBoxLayout" name="messagesLayout">
+          <item>
+           <spacer name="verticalSpacer">
+            <property name="orientation">
+             <enum>Qt::Vertical</enum>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="inputLayout">
+        <item>
+         <widget class="QLineEdit" name="messageInput">
+          <property name="placeholderText">
+           <string>Type a message...</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btnSend">
+          <property name="text">
+           <string>Send</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

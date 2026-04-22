@@ -70,6 +70,7 @@ MainWindow::MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx,
     initializeShortcutsAndTracking();
     initializeEditorConnections();
     initializeStatusWidgetsAndInitialState();
+    initializeChattingWindow();
 }
 
 MainWindow::~MainWindow() {
@@ -285,4 +286,13 @@ void MainWindow::initializeStatusWidgetsAndInitialState() {
     updateLayerDisplay();
     updateScaleIndicator();
     updateToolSizeLabel(ui->sliderTaille->value());
+}
+
+void MainWindow::initializeChattingWindow(){
+    m_chat = new ChatBox(ui->centralwidget);
+    m_chat->raise(); // Toujours a l'avant de la fenetre
+
+    // Connexion a la logique du chat
+    connect(m_chat, &ChatBox::messageSent, this, [this](const QString &text) {
+    });
 }

@@ -80,6 +80,10 @@ set(PROJECT_SOURCES
     editor/assets/sprite_loader.h
     editor/assets/sprite_window.cpp
     editor/assets/sprite_window.h
+    
+    editor/chat/chatbox.cpp
+    editor/chat/chatbox.h
+    editor/chat/chatbox.ui
 )
 
 

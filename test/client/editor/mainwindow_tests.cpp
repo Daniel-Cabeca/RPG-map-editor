@@ -335,9 +335,11 @@ TEST(MainWindowArchiveTest, ApplyArchiveDocumentRestoresArchiveStateWithoutClamp
     EXPECT_TRUE(target.sprites.containsSprite(customSprite));
 
     EXPECT_EQ(importedObjectLayer->getObjects().at(0).objectId, QStringLiteral("outside-left"));
-    EXPECT_EQ(importedObjectLayer->getObjects().at(0).centre, QPoint(-5, 12));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(0).centre, QPoint(1, 5));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(0).centre + importedObjectLayer->getOffset(), QPoint(-5, 12));
     EXPECT_EQ(importedObjectLayer->getObjects().at(1).objectId, QStringLiteral("inside"));
-    EXPECT_EQ(importedObjectLayer->getObjects().at(1).centre, QPoint(30, 20));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(1).centre, QPoint(36, 13));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(1).centre + importedObjectLayer->getOffset(), QPoint(30, 20));
 
     ASSERT_NE(target.layer_manager.getActiveLayer(), nullptr);
     EXPECT_EQ(target.layer_manager.getActiveLayer()->getId(), objectLayer->getId());

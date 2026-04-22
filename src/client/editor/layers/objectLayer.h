@@ -35,6 +35,7 @@ public:
     QStringList removeObjectsAlongStroke(const QPoint& start, const QPoint& end, float size, StrokeShape shape = StrokeShape::Round);
     bool placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth = 5, const QString& objectId = QString());
     bool placeSpriteImageAt(const QImage& sprite, const QPoint& center, int penWidth = 5, const QString& objectId = QString());
+    bool placeSpriteImageAtLayerPos(const QImage& sprite, const QPoint& layerCenter, int penWidth = 5, const QString& objectId = QString());
     QStringList objectIdsInRect(const QRect& selectionRect) const;
     QString objectIdAt(const QPoint& worldPos) const;
     QRect boundingRectForObjects(const QStringList& objectIds) const;

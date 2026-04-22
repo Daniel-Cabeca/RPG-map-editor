@@ -167,14 +167,15 @@ bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWi
 
 bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth, const QString& objectId)
 {
+    return placeSpriteImageAtLayerPos(spriteOriginal, worldToLayerSpace(center), penWidth, objectId);
+}
+
+bool ObjectLayer::placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const QPoint& layerCenter, int penWidth, const QString& objectId)
+{
     if (spriteOriginal.isNull()) {
         return false;
     }
 
-    // 🎯 CONVERSION WORLD → LAYER SPACE
-    QPoint layerCenter = worldToLayerSpace(center);
-
-    // Vérifier que le centre clampé est bien dans le calque
     const QRect extent = getLayerExtent();
     if (!extent.contains(layerCenter)) {
         return false;

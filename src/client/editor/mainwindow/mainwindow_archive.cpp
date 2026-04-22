@@ -111,13 +111,17 @@ QVector<ObjetPlace> MainWindow::snapshotObjectsByIds(const ObjectLayer* layer, c
 QJsonArray MainWindow::buildRestoreCommandsForObjects(int layerId, const QVector<ObjetPlace>& objects) const
 {
     QJsonArray commands;
+    const QPoint layerOffset = layer_manager.getLayer(layerId)
+        ? layer_manager.getLayer(layerId)->getOffset()
+        : QPoint();
+
     for (const ObjetPlace& object : objects) {
         QJsonObject payload;
         payload["layerId"] = QString::number(layerId);
         payload["spriteIndex"] = -1;
         payload["objectId"] = object.objectId;
-        payload["x"] = object.centre.x();
-        payload["y"] = object.centre.y();
+        payload["x"] = object.centre.x() + layerOffset.x();
+        payload["y"] = object.centre.y() + layerOffset.y();
         payload["size"] = 5;
         payload["imagePngBase64"] = encodeImageToBase64Png(object.sprite);
         commands.append(makeUndoCommand(QStringLiteral("object.sprite.place"), payload));
@@ -205,6 +209,7 @@ QJsonArray MainWindow::buildRestoreCommandsForLayerSnapshot(const QJsonObject& l
             commands.append(makeUndoCommand(QStringLiteral("layer.bitmap.replace"), bitmapPayload));
         }
     } else if (layerType == QStringLiteral("object")) {
+        const QPoint layerOffset(offsetX, offsetY);
         const QJsonArray objectsArray = layerSnapshot.value("objects").toArray();
         for (const QJsonValue& value : objectsArray) {
             const QJsonObject objectJson = value.toObject();
@@ -212,8 +217,8 @@ QJsonArray MainWindow::buildRestoreCommandsForLayerSnapshot(const QJsonObject& l
             payload["layerId"] = QString::number(layerId);
             payload["spriteIndex"] = -1;
             payload["objectId"] = objectJson.value("objectId").toString();
-            payload["x"] = objectJson.value("x").toInt();
-            payload["y"] = objectJson.value("y").toInt();
+            payload["x"] = objectJson.value("x").toInt() + layerOffset.x();
+            payload["y"] = objectJson.value("y").toInt() + layerOffset.y();
             payload["size"] = 5;
             payload["imagePngBase64"] = objectJson.value("spritePngBase64").toString();
             commands.append(makeUndoCommand(QStringLiteral("object.sprite.place"), payload));
@@ -491,11 +496,11 @@ bool MainWindow::applyArchiveDocument(const QJsonObject& archive, QString* error
                     continue;
                 }
 
-                const QPoint worldPos(objectJson.value(QStringLiteral("x")).toInt(),
+                const QPoint layerPos(objectJson.value(QStringLiteral("x")).toInt(),
                                       objectJson.value(QStringLiteral("y")).toInt());
                 const QString objectId = objectJson.value(QStringLiteral("objectId")).toString();
-                objectLayer->placeSpriteImageAt(spriteImage, worldPos, 5, objectId);
-                sendSpritePlacementImage(layerId, spriteImage, worldPos, objectId);
+                objectLayer->placeSpriteImageAtLayerPos(spriteImage, layerPos, 5, objectId);
+                sendSpritePlacementImage(layerId, spriteImage, layerPos + createdLayer->getOffset(), objectId);
             }
         }
     }

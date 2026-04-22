@@ -88,8 +88,6 @@ private slots:
 
     /* helper pour share_clicked */
     void showShareDialog();
-    //void showJoinDialog();
-
     void onProjectSelectionChanged();
     };
 

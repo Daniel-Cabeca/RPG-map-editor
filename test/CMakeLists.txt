@@ -175,6 +175,9 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_helpers.h
         ${PROJECT_ROOT}/src/client/editor/mainwindow/minimap.cpp
         ${PROJECT_ROOT}/src/client/editor/mainwindow/minimap.h
+        ${PROJECT_ROOT}/src/client/editor/chat/chatbox.cpp
+        ${PROJECT_ROOT}/src/client/editor/chat/chatbox.h
+        ${PROJECT_ROOT}/src/client/editor/chat/chatbox.ui
         ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
         ${PROJECT_ROOT}/src/client/projects/permission_management.hpp
     )
@@ -186,9 +189,10 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/assets
         ${PROJECT_ROOT}/src/client/editor/layers
         ${PROJECT_ROOT}/src/client/editor/tools
+        ${PROJECT_ROOT}/src/client/editor/chat
     )
     set_target_properties(mainwindow_test_support PROPERTIES
-        AUTOUIC_SEARCH_PATHS "${PROJECT_ROOT}/src/client/editor;${PROJECT_ROOT}/src/client/projects"
+        AUTOUIC_SEARCH_PATHS "${PROJECT_ROOT}/src/client/editor;${PROJECT_ROOT}/src/client/editor/chat;${PROJECT_ROOT}/src/client/projects"
     )
     target_link_libraries(mainwindow_test_support PUBLIC
         editor_test_support

@@ -718,13 +718,7 @@ QRect MainWindow::worldRectToScreenRect(const QRect& worldRect, int paddingPx) c
     return screen.toAlignedRect().adjusted(-paddingPx, -paddingPx, paddingPx, paddingPx);
 }
 
-void MainWindow::resizeEvent(QResizeEvent *event)
-{
-    QMainWindow::resizeEvent(event);
-    updateTopToolbarLayout();
-    updateLeftPanelLayout();
-    update();
-}
+
 
 QRect MainWindow::strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const
 {
@@ -791,4 +785,25 @@ void MainWindow::dropEvent(QDropEvent *event)
     }
 
     event->ignore();
+}
+
+// ============================================================================
+// Gestion du redimensionnement du chat
+// ============================================================================
+
+void MainWindow::resizeEvent(QResizeEvent *event) {
+    QMainWindow::resizeEvent(event);
+    // Repositionne la barre d'outils et le panel de gauche
+    updateTopToolbarLayout();
+    updateLeftPanelLayout();
+    
+    // Repositionne la fenetre de chat
+    if (m_chat){
+        int x = ui->centralwidget->width() - m_chat->width() - 20;
+        int y = ui->centralwidget->height() - m_chat->height() - 20;
+        m_chat->move(x, y);
+        m_chat->raise();
+    }
+    // Rafraichis le canva
+    update();
 }

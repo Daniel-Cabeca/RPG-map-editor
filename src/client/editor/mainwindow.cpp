@@ -144,6 +144,10 @@ void MainWindow::initializeSpriteDockAndDnD() {
         }
     });
 
+    connect(m_spriteSelector, &QDockWidget::visibilityChanged, this, [this](bool){
+        QTimer::singleShot(50, this, &MainWindow::repositionChat);
+    });
+
     setAcceptDrops(true);
 }
 

@@ -788,8 +788,17 @@ void MainWindow::dropEvent(QDropEvent *event)
 }
 
 // ============================================================================
-// Gestion du redimensionnement du chat
+// Gestion du redimensionnement et déplacement du chat
 // ============================================================================
+void MainWindow::repositionChat() {
+    if (m_chat) {
+        // On utilise la largeur ACTUELLE du centralwidget
+        int x = ui->centralwidget->width() - m_chat->width() - 20;
+        int y = ui->centralwidget->height() - m_chat->height() - 20;
+        m_chat->move(x, y);
+        m_chat->raise(); 
+    }
+}
 
 void MainWindow::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
@@ -798,12 +807,7 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
     updateLeftPanelLayout();
     
     // Repositionne la fenetre de chat
-    if (m_chat){
-        int x = ui->centralwidget->width() - m_chat->width() - 20;
-        int y = ui->centralwidget->height() - m_chat->height() - 20;
-        m_chat->move(x, y);
-        m_chat->raise();
-    }
+    repositionChat();
     // Rafraichis le canva
     update();
 }

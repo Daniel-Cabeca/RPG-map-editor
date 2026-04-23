@@ -922,3 +922,21 @@ if (type == "req.project.undo") {
 
     return true;
 }
+
+ bool can_edit_project_content(std::shared_ptr<Session> session, int projectId, const json& reqId){
+    std::string role = g_db->get_user_role_in_project(projectId, session->userId);
+
+    if (role == "owner" || role == "editor") {
+        return true;
+    }
+
+    send_to_session(session, make_message(
+        "err.operation_failed",
+        json{
+            {"code", "ERR_UNAUTHORIZED"},
+            {"message", "Vous n'avez pas le droit de modifier ce projet"}
+        },
+        reqId
+    ));
+    return false;
+}

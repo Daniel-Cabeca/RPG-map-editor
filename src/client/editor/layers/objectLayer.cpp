@@ -14,8 +14,6 @@ namespace {
 
 QPainterPath buildFootprintPath(const QPointF& center, float size, StrokeShape shape)
 {
-    // Empêche la création d'une empreinte dégénérée lorsque la taille demandée
-    // est trop petite ou nulle.
     const qreal effectiveSize = std::max<qreal>(1.0, size);
     const qreal half = effectiveSize / 2.0;
 
@@ -63,16 +61,13 @@ ObjectLayer::ObjectLayer(sprite_loader* loader, int id_, const QString& name_, i
 
 void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen, StrokeShape)
 {
-    // Impossible de peindre des objets si aucun chargeur de sprites n'est lié.
     if (!spriteLoader) return;
 
-    // 🎯 CONVERSION WORLD → LAYER SPACE + CLIPPING
     QPoint layerStart, layerEnd;
     bool startInLayer, endInLayer;
 
     clampStrokeToLayerExtent(point, arrivee, layerStart, layerEnd, startInLayer, endInLayer);
 
-    // Si AUCUN des deux points n'est dans le calque, ignorer le trait
     if (!startInLayer && !endInLayer) {
         return;
     }
@@ -80,12 +75,10 @@ void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPe
     QImage spriteOriginal = spriteLoader->get_selectedSprite();
     if (spriteOriginal.isNull()) return;
 
-    // Adapte la taille du sprite à l'épaisseur de pinceau actuellement utilisée.
     QImage spriteActuel = redimensionnerSprite(spriteOriginal, pen.width());
 
     QPainter painter(&getImage());
 
-    // Un clic simple pose un seul sprite ; un glisser trace une ligne de sprites.
     if (layerStart == layerEnd) {
         dessinerUnSprite(painter, layerEnd, spriteActuel);
     } else {
@@ -95,13 +88,11 @@ void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPe
 
 void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float taille, StrokeShape shape)
 {
-    // 🎯 CONVERSION WORLD → LAYER SPACE + CLIPPING
     QPoint layerStart, layerEnd;
     bool startInLayer, endInLayer;
 
     clampStrokeToLayerExtent(point, arrivee, layerStart, layerEnd, startInLayer, endInLayer);
 
-    // Si AUCUN des deux points n'est dans le calque, ignorer le trait
     if (!startInLayer && !endInLayer) {
         return;
     }
@@ -118,12 +109,9 @@ QStringList ObjectLayer::removeObjectsAlongStroke(const QPoint& point, const QPo
     const float dy = arrivee.y() - point.y();
     const float distance = std::sqrt((dx * dx) + (dy * dy));
 
-    // On échantillonne la trajectoire de la gomme pour détecter les objets
-    // rencontrés tout au long du trait, et pas uniquement à ses extrémités.
     const float step = std::max(1.0f, std::max(1.0f, taille) / 4.0f);
     const int samples = std::max(1, static_cast<int>(std::ceil(distance / step)));
 
-    // Parcours inverse pour pouvoir supprimer sans invalider les indices restants.
     for (int i = objects.size() - 1; i >= 0; --i) {
         const QRectF objectRect(objects.at(i).rectBounding());
         bool intersects = false;
@@ -146,7 +134,6 @@ QStringList ObjectLayer::removeObjectsAlongStroke(const QPoint& point, const QPo
     }
 
     if (objetSupprime) {
-        // Recompose l'image de la couche à partir des objets encore présents.
         redessinerCouche();
     }
 
@@ -197,7 +184,6 @@ QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
     QStringList ids;
     const QRect normalized = selectionRect.normalized();
 
-    // Un objet est retenu dès que sa boîte englobante intersecte le rectangle.
     for (const ObjetPlace& obj : objects) {
         if (normalized.intersects(obj.rectBounding())) {
             ids.append(obj.objectId);
@@ -209,16 +195,12 @@ QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
 
 QString ObjectLayer::objectIdAt(const QPoint& worldPos) const
 {
-    // 🎯 CONVERSION WORLD → LAYER SPACE
     QPoint layerPos = worldToLayerSpace(worldPos);
 
-    // Vérifier que le point est dans le calque
     if (!getLayerExtent().contains(layerPos)) {
         return QString();
     }
 
-    // Parcours inverse pour récupérer l'objet visuellement au-dessus si plusieurs
-    // boîtes se recouvrent au même endroit.
     for (int i = objects.size() - 1; i >= 0; --i) {
         if (objects.at(i).rectBounding().contains(layerPos)) {
             return objects.at(i).objectId;
@@ -295,7 +277,6 @@ bool ObjectLayer::rotateObjectsBy(const QStringList& objectIds, float angleDelta
         }
 
         obj.rotation += angleDelta;
-        // Normaliser l'angle entre 0 et 360
         while (obj.rotation >= 360.0f) {
             obj.rotation -= 360.0f;
         }
@@ -319,7 +300,6 @@ bool ObjectLayer::setObjectRotation(const QString& objectId, float angle)
         return false;
     }
 
-    // Normaliser l'angle
     while (angle >= 360.0f) {
         angle -= 360.0f;
     }
@@ -339,6 +319,66 @@ float ObjectLayer::getObjectRotation(const QString& objectId) const
         return 0.0f;
     }
     return objects[idx].rotation;
+}
+
+// ✨ NOUVEAU : redimensionnement des objets
+bool ObjectLayer::scaleObjectsBy(const QStringList& objectIds, float scaleFactor)
+{
+    if (objectIds.isEmpty() || scaleFactor <= 0.0f) {
+        return false;
+    }
+
+    const QSet<QString> idSet(objectIds.begin(), objectIds.end());
+    bool scaledAny = false;
+
+    for (ObjetPlace& obj : objects) {
+        if (!idSet.contains(obj.objectId)) {
+            continue;
+        }
+
+        obj.scale *= scaleFactor;
+        // Limiter l'échelle entre 0.1 et 5.0
+        if (obj.scale < 0.1f) {
+            obj.scale = 0.1f;
+        } else if (obj.scale > 5.0f) {
+            obj.scale = 5.0f;
+        }
+        scaledAny = true;
+    }
+
+    if (scaledAny) {
+        redessinerCouche();
+    }
+
+    return scaledAny;
+}
+
+bool ObjectLayer::setObjectScale(const QString& objectId, float scale)
+{
+    int idx = indexOfObjectById(objectId);
+    if (idx < 0 || scale <= 0.0f) {
+        return false;
+    }
+
+    // Limiter l'échelle
+    if (scale < 0.1f) {
+        scale = 0.1f;
+    } else if (scale > 5.0f) {
+        scale = 5.0f;
+    }
+
+    objects[idx].scale = scale;
+    redessinerCouche();
+    return true;
+}
+
+float ObjectLayer::getObjectScale(const QString& objectId) const
+{
+    int idx = indexOfObjectById(objectId);
+    if (idx < 0) {
+        return 1.0f;
+    }
+    return objects[idx].scale;
 }
 
 bool ObjectLayer::removeObjectsByIds(const QStringList& objectIds)
@@ -370,9 +410,8 @@ bool ObjectLayer::removeObjectsByIds(const QStringList& objectIds)
 // Helpers internes de dessin des sprites
 // ============================================================================
 
-void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite, const QString& objectId, float rotation)
+void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite, const QString& objectId, float rotation, float scale)
 {
-    // Sauvegarde l'objet dans la structure mémoire de la couche.
     ObjetPlace nouvelObjet;
     nouvelObjet.objectId = objectId.isEmpty()
         ? QUuid::createUuid().toString(QUuid::WithoutBraces)
@@ -380,12 +419,13 @@ void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, cons
     nouvelObjet.sprite = sprite;
     nouvelObjet.centre = centre;
     nouvelObjet.rotation = rotation;
+    nouvelObjet.scale = scale;
     objects.append(nouvelObjet);
 
-    // Dessine ensuite visuellement le sprite avec rotation.
     painter.save();
     painter.translate(centre);
     painter.rotate(rotation);
+    painter.scale(scale, scale);
     painter.translate(-sprite.width() / 2, -sprite.height() / 2);
     painter.drawImage(0, 0, sprite);
     painter.restore();
@@ -398,7 +438,6 @@ void ObjectLayer::dessinerLigneSprites(QPainter &painter, const QPoint &depart, 
     float distance = std::sqrt((dx * dx) + (dy * dy));
 
     if (distance == 0.0f) {
-        // Sécurité en cas de glisser nul : on retombe sur un placement simple.
         dessinerUnSprite(painter, arrivee, sprite);
         return;
     }
@@ -407,8 +446,6 @@ void ObjectLayer::dessinerLigneSprites(QPainter &painter, const QPoint &depart, 
     int nbEtapes = static_cast<int>(distance / espacement);
 
     for (int i = 0; i <= nbEtapes; ++i) {
-        // Recalcule la position courante le long de la trajectoire en fonction
-        // de l'espacement souhaité entre deux sprites successifs.
         float distanceParcourue = i * espacement;
         float ratio = distanceParcourue / distance;
 
@@ -420,13 +457,10 @@ void ObjectLayer::dessinerLigneSprites(QPainter &painter, const QPoint &depart, 
         dessinerUnSprite(painter, pointActuel, sprite);
     }
 
-    // S'assure qu'un sprite est toujours placé exactement sur le point d'arrivée.
     dessinerUnSprite(painter, arrivee, sprite);
 }
 
 QImage ObjectLayer::redimensionnerSprite(const QImage &spriteOriginal, int penWidth) {
-    // Le facteur 5.0f sert ici de référence empirique pour relier la largeur du
-    // pinceau à la taille affichée des sprites.
     float echelle = penWidth / 5.0f;
     if (echelle <= 0.0f) echelle = 0.1f;
 
@@ -464,7 +498,7 @@ bool ObjectLayer::trajectoireToucheHitbox(const QRect& hitbox, const QPoint& dep
         }
     }
 
-    return false; // Le trait est passé à côté de la hitbox.
+    return false;
 }
 
 float ObjectLayer::calculerEspacement(int largeurSprite) {
@@ -475,7 +509,6 @@ float ObjectLayer::calculerEspacement(int largeurSprite) {
     float multiplicateur = spriteLoader->getEspacement();
     float espacement = largeurSprite * multiplicateur;
 
-    // L'espacement ne doit jamais être inférieur à 1 pixel.
     return std::max(1.0f, espacement);
 }
 
@@ -483,7 +516,6 @@ QRect ObjectLayer::obtenirHitboxGomme(const ObjetPlace& obj, float tailleGomme) 
 {
     QRect hitbox = obj.rectBounding();
 
-    // Élargit la zone de collision pour tenir compte de la taille réelle de la gomme.
     int rayonGomme = static_cast<int>(tailleGomme / 2.0f);
     hitbox.adjust(-rayonGomme, -rayonGomme, rayonGomme, rayonGomme);
 
@@ -511,11 +543,11 @@ void ObjectLayer::redessinerCouche()
 
     QPainter painter(&getImage());
 
-    // Redessine tous les objets mémorisés dans leur ordre courant.
     for (const ObjetPlace& obj : std::as_const(objects)) {
         painter.save();
         painter.translate(obj.centre);
         painter.rotate(obj.rotation);
+        painter.scale(obj.scale, obj.scale);
         painter.translate(-obj.sprite.width() / 2, -obj.sprite.height() / 2);
         painter.drawImage(0, 0, obj.sprite);
         painter.restore();

@@ -408,6 +408,9 @@ void MainWindow::applyIncomingEvent(const QVariantMap& data)
     else if (type == "object.selection.rotate" || type == "evt.object.selection.rotated") {
         receiveObjectRotation(payload);
     }
+    else if (type == "object.selection.scale" || type == "evt.object.selection.scaled") {
+        receiveObjectScale(payload);
+    }
     // Les messages liés aux couches sont délégués à un handler dédié afin
     // de centraliser la logique create/delete/priority/offset/lock.
     else if (type.startsWith("layer.") || type.startsWith("evt.layer.")) {

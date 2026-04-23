@@ -14,14 +14,17 @@ struct ObjetPlace {
     QString objectId;
     QImage sprite;
     QPoint centre;
-    float rotation = 0.0f;  // ✨ NOUVEAU : rotation en degrés
+    float rotation = 0.0f;  // rotation en degrés
+    float scale = 1.0f;     // ✨ NOUVEAU : facteur d'échelle
 
     // Calcule la boîte de collision (hitbox) du sprite
     QRect rectBounding() const {
-        return QRect(centre.x() - sprite.width() / 2,
-                     centre.y() - sprite.height() / 2,
-                     sprite.width(),
-                     sprite.height());
+        int scaledWidth = static_cast<int>(sprite.width() * scale);
+        int scaledHeight = static_cast<int>(sprite.height() * scale);
+        return QRect(centre.x() - scaledWidth / 2,
+                     centre.y() - scaledHeight / 2,
+                     scaledWidth,
+                     scaledHeight);
     }
 };
 
@@ -43,10 +46,15 @@ public:
     bool moveObjectsBy(const QStringList& objectIds, const QPoint& delta);
     bool removeObjectsByIds(const QStringList& objectIds);
     
-    // rotation des objets
+    // Rotation des objets
     bool rotateObjectsBy(const QStringList& objectIds, float angleDelta);
     bool setObjectRotation(const QString& objectId, float angle);
     float getObjectRotation(const QString& objectId) const;
+
+    // redimensionnement des objets
+    bool scaleObjectsBy(const QStringList& objectIds, float scaleFactor);
+    bool setObjectScale(const QString& objectId, float scale);
+    float getObjectScale(const QString& objectId) const;
 
     // Getters spécifiques
     const QVector<ObjetPlace>& getObjects() const { return objects; }
@@ -57,7 +65,7 @@ private:
     QVector<ObjetPlace> objects;
 
     // Méthodes helper privées
-    void dessinerUnSprite(QPainter& painter, const QPoint& center, const QImage& sprite, const QString& objectId = QString(), float rotation = 0.0f);
+    void dessinerUnSprite(QPainter& painter, const QPoint& center, const QImage& sprite, const QString& objectId = QString(), float rotation = 0.0f, float scale = 1.0f);
     void dessinerLigneSprites(QPainter& painter, const QPoint& start, const QPoint& end, const QImage& sprite);
     QImage redimensionnerSprite(const QImage& originalSprite, int penWidth);
 

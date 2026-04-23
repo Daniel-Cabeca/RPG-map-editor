@@ -14,6 +14,7 @@ struct ObjetPlace {
     QString objectId;
     QImage sprite;
     QPoint centre;
+    float rotation = 0.0f;  // ✨ NOUVEAU : rotation en degrés
 
     // Calcule la boîte de collision (hitbox) du sprite
     QRect rectBounding() const {
@@ -41,6 +42,11 @@ public:
     QRect boundingRectForObjects(const QStringList& objectIds) const;
     bool moveObjectsBy(const QStringList& objectIds, const QPoint& delta);
     bool removeObjectsByIds(const QStringList& objectIds);
+    
+    // rotation des objets
+    bool rotateObjectsBy(const QStringList& objectIds, float angleDelta);
+    bool setObjectRotation(const QString& objectId, float angle);
+    float getObjectRotation(const QString& objectId) const;
 
     // Getters spécifiques
     const QVector<ObjetPlace>& getObjects() const { return objects; }
@@ -51,7 +57,7 @@ private:
     QVector<ObjetPlace> objects;
 
     // Méthodes helper privées
-    void dessinerUnSprite(QPainter& painter, const QPoint& center, const QImage& sprite, const QString& objectId = QString());
+    void dessinerUnSprite(QPainter& painter, const QPoint& center, const QImage& sprite, const QString& objectId = QString(), float rotation = 0.0f);
     void dessinerLigneSprites(QPainter& painter, const QPoint& start, const QPoint& end, const QImage& sprite);
     QImage redimensionnerSprite(const QImage& originalSprite, int penWidth);
 

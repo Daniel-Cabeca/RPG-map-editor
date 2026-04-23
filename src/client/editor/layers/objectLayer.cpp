@@ -4,6 +4,7 @@
 #include <QPolygonF>
 #include <QSet>
 #include <QUuid>
+#include <QTransform>
 
 // ============================================================================
 // Fonctions auxiliaires locales au fichier
@@ -278,6 +279,68 @@ bool ObjectLayer::moveObjectsBy(const QStringList& objectIds, const QPoint& delt
     return movedAny;
 }
 
+// ✨ NOUVEAU : rotation des objets
+bool ObjectLayer::rotateObjectsBy(const QStringList& objectIds, float angleDelta)
+{
+    if (objectIds.isEmpty()) {
+        return false;
+    }
+
+    const QSet<QString> idSet(objectIds.begin(), objectIds.end());
+    bool rotatedAny = false;
+
+    for (ObjetPlace& obj : objects) {
+        if (!idSet.contains(obj.objectId)) {
+            continue;
+        }
+
+        obj.rotation += angleDelta;
+        // Normaliser l'angle entre 0 et 360
+        while (obj.rotation >= 360.0f) {
+            obj.rotation -= 360.0f;
+        }
+        while (obj.rotation < 0.0f) {
+            obj.rotation += 360.0f;
+        }
+        rotatedAny = true;
+    }
+
+    if (rotatedAny) {
+        redessinerCouche();
+    }
+
+    return rotatedAny;
+}
+
+bool ObjectLayer::setObjectRotation(const QString& objectId, float angle)
+{
+    int idx = indexOfObjectById(objectId);
+    if (idx < 0) {
+        return false;
+    }
+
+    // Normaliser l'angle
+    while (angle >= 360.0f) {
+        angle -= 360.0f;
+    }
+    while (angle < 0.0f) {
+        angle += 360.0f;
+    }
+
+    objects[idx].rotation = angle;
+    redessinerCouche();
+    return true;
+}
+
+float ObjectLayer::getObjectRotation(const QString& objectId) const
+{
+    int idx = indexOfObjectById(objectId);
+    if (idx < 0) {
+        return 0.0f;
+    }
+    return objects[idx].rotation;
+}
+
 bool ObjectLayer::removeObjectsByIds(const QStringList& objectIds)
 {
     if (objectIds.isEmpty()) {
@@ -307,7 +370,7 @@ bool ObjectLayer::removeObjectsByIds(const QStringList& objectIds)
 // Helpers internes de dessin des sprites
 // ============================================================================
 
-void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite, const QString& objectId)
+void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite, const QString& objectId, float rotation)
 {
     // Sauvegarde l'objet dans la structure mémoire de la couche.
     ObjetPlace nouvelObjet;
@@ -316,12 +379,16 @@ void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, cons
         : objectId;
     nouvelObjet.sprite = sprite;
     nouvelObjet.centre = centre;
+    nouvelObjet.rotation = rotation;
     objects.append(nouvelObjet);
 
-    // Dessine ensuite visuellement le sprite centré sur la position demandée.
-    int x = centre.x() - (sprite.width() / 2);
-    int y = centre.y() - (sprite.height() / 2);
-    painter.drawImage(x, y, sprite);
+    // Dessine ensuite visuellement le sprite avec rotation.
+    painter.save();
+    painter.translate(centre);
+    painter.rotate(rotation);
+    painter.translate(-sprite.width() / 2, -sprite.height() / 2);
+    painter.drawImage(0, 0, sprite);
+    painter.restore();
 }
 
 void ObjectLayer::dessinerLigneSprites(QPainter &painter, const QPoint &depart, const QPoint &arrivee, const QImage &sprite)
@@ -446,8 +513,11 @@ void ObjectLayer::redessinerCouche()
 
     // Redessine tous les objets mémorisés dans leur ordre courant.
     for (const ObjetPlace& obj : std::as_const(objects)) {
-        int x = obj.centre.x() - (obj.sprite.width() / 2);
-        int y = obj.centre.y() - (obj.sprite.height() / 2);
-        painter.drawImage(x, y, obj.sprite);
+        painter.save();
+        painter.translate(obj.centre);
+        painter.rotate(obj.rotation);
+        painter.translate(-obj.sprite.width() / 2, -obj.sprite.height() / 2);
+        painter.drawImage(0, 0, obj.sprite);
+        painter.restore();
     }
 }

@@ -908,3 +908,117 @@ bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
 
     return startObjectBrushStroke(screenPos);
 }
+
+// ============================================================================
+// Rotation des objets sélectionnés
+// ============================================================================
+
+void MainWindow::rotateSelectedObjectsCounterClockwise()
+{
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer || m_objectSelectionTool.selectedObjectIds().isEmpty()) {
+        return;
+    }
+
+    const QStringList& objectIds = m_objectSelectionTool.selectedObjectIds();
+    if (!objectLayer->rotateObjectsBy(objectIds, -ROTATION_STEP)) {
+        return;
+    }
+
+    updateLayerDisplay();
+    update();
+    refreshMinimap();
+    
+    // Envoi au serveur
+    sendObjectRotation(objectLayer->getId(), objectIds, -ROTATION_STEP);
+}
+
+void MainWindow::rotateSelectedObjectsClockwise()
+{
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer || m_objectSelectionTool.selectedObjectIds().isEmpty()) {
+        return;
+    }
+
+    const QStringList& objectIds = m_objectSelectionTool.selectedObjectIds();
+    if (!objectLayer->rotateObjectsBy(objectIds, ROTATION_STEP)) {
+        return;
+    }
+
+    updateLayerDisplay();
+    update();
+    refreshMinimap();
+    
+    // Envoi au serveur
+    sendObjectRotation(objectLayer->getId(), objectIds, ROTATION_STEP);
+}
+
+void MainWindow::sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta)
+{
+    if (!ensureServerConnection() || objectIds.isEmpty()) {
+        return;
+    }
+
+    QJsonArray idsArray;
+    for (const QString& objectId : objectIds) {
+        idsArray.append(objectId);
+    }
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["objectIds"] = idsArray;
+    payload["angleDelta"] = angleDelta;
+
+    QJsonArray undoCommands;
+    QJsonObject undoPayload;
+    undoPayload["layerId"] = QString::number(layerId);
+    undoPayload["objectIds"] = idsArray;
+    undoPayload["angleDelta"] = -angleDelta;  // L'inverse pour l'undo
+    undoCommands.append(makeUndoCommand(QStringLiteral("object.selection.rotate"), undoPayload));
+    attachUndoMetadata(payload, undoCommands);
+
+    QJsonObject message;
+    message["type"] = "req.object.selection.rotate";
+    message["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::receiveObjectRotation(const QVariantMap& rawPayload)
+{
+    if (rawPayload.isEmpty()) {
+        return;
+    }
+
+    QVariantMap rotateData = rawPayload;
+    if (rotateData.contains("rotate") && rotateData["rotate"].canConvert<QVariantMap>()) {
+        rotateData = rotateData["rotate"].toMap();
+    }
+
+    const int layerId = rotateData.value("layerId").toString().toInt();
+    auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getLayer(layerId));
+    if (!objectLayer) {
+        return;
+    }
+
+    QStringList objectIds;
+    const QVariantList idsList = rotateData.value("objectIds").toList();
+    for (const QVariant& idValue : idsList) {
+        const QString objectId = idValue.toString();
+        if (!objectId.isEmpty()) {
+            objectIds.append(objectId);
+        }
+    }
+
+    const float angleDelta = rotateData.value("angleDelta", 0.0).toFloat();
+    if (objectIds.isEmpty()) {
+        return;
+    }
+
+    if (objectLayer->rotateObjectsBy(objectIds, angleDelta)) {
+        if (layerId == m_objectSelectionTool.selectedLayerId()) {
+            m_objectSelectionTool.refreshBounds(selectedObjectLayer());
+        }
+        markVisualStateDirty(false);
+    }
+}

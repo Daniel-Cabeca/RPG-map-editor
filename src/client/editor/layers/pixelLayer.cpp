@@ -8,13 +8,22 @@
 
 namespace {
 
+// ============================================================================
+// Fonctions utilitaires locales pour le tracé des coups de pinceau
+// ============================================================================
+
 QPainterPath buildStrokeShapePath(const QPointF& center, float size, StrokeShape shape)
 {
+    // Garantit une taille minimale strictement positive pour éviter
+    // les formes dégénérées lors du rendu.
     const qreal effectiveSize = std::max<qreal>(1.0, size);
     const qreal half = effectiveSize / 2.0;
 
     QPainterPath path;
 
+    // Pour une taille minimale, on force un pixel plein afin qu'un clic
+    // ponctuel (brosse ou gomme) affecte toujours au moins un pixel,
+    // quelle que soit la forme demandée.
     if (effectiveSize <= 1.0) {
         path.addRect(QRectF(std::floor(center.x()), std::floor(center.y()), 1.0, 1.0));
         return path;
@@ -22,9 +31,12 @@ QPainterPath buildStrokeShapePath(const QPointF& center, float size, StrokeShape
 
     switch (shape) {
     case StrokeShape::Square:
+        // Construit un carré centré sur le point courant de l'échantillon.
         path.addRect(QRectF(center.x() - half, center.y() - half, effectiveSize, effectiveSize));
         break;
+
     case StrokeShape::Diamond: {
+        // Construit un losange centré sur le point courant.
         QPolygonF diamond;
         diamond << QPointF(center.x(), center.y() - half)
                 << QPointF(center.x() + half, center.y())
@@ -34,14 +46,16 @@ QPainterPath buildStrokeShapePath(const QPointF& center, float size, StrokeShape
         path.closeSubpath();
         break;
     }
+
     case StrokeShape::Round:
     default:
+        // Forme par défaut : disque centré sur le point courant.
         path.addEllipse(center, half, half);
         break;
     }
 
     return path;
-}
+} //end namespace
 
 void paintStroke(QImage& image,
                  const QPoint& start,
@@ -52,23 +66,35 @@ void paintStroke(QImage& image,
                  QPainter::CompositionMode compositionMode)
 {
     QPainter painter(&image);
-    painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setCompositionMode(compositionMode);
 
-    //clic simple
-    if (start == end) {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(color);
-        painter.drawPath(buildStrokeShapePath(start, size, shape));
-        return; // On s'arrête là, le clic est géré.
+    if (size <= 1.0f) {
+        painter.setRenderHint(QPainter::Antialiasing, false);
+
+        if (start == end) {
+            // Clic simple : on remplit exactement 1 carré
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            painter.drawRect(start.x(), start.y(), 1, 1);
+        } else {
+            // Trait continu de 1 pixel
+            QPen pen(color);
+            pen.setWidth(1);
+            pen.setCapStyle(Qt::SquareCap);
+            painter.setPen(pen);
+            painter.drawLine(start, end);
+        }
+        return;
     }
 
-    //clic en mouvement
+    // --- Pour les brosses plus larges, on veut des courbes lisses ---
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
     if (shape == StrokeShape::Diamond) {
-        // Le losange n'est pas géré nativement par Qt, on l'échantillonne
-        // mais on fusionne tout dans un seul QPainterPath pour être plus rapide
-        QPainterPath strokePath;
-        strokePath.setFillRule(Qt::WindingFill);
+        // On construit un seul "Path" pour éviter que l'opacité (alpha)
+        // ne se multiplie si on passe plusieurs fois au même endroit
+        QPainterPath path;
+        path.setFillRule(Qt::WindingFill);
 
         const QPointF from(start);
         const QPointF to(end);
@@ -77,28 +103,35 @@ void paintStroke(QImage& image,
         const qreal distance = std::hypot(dx, dy);
 
         const qreal step = std::max<qreal>(1.0, std::max<qreal>(1.0, size) / 4.0);
-        const int samples = std::max(1, static_cast<int>(std::ceil(distance / step)));
+        const int samples = (distance <= 0.0) ? 0 : std::max(1, static_cast<int>(std::ceil(distance / step)));
+        const qreal half = size / 2.0;
 
         for (int i = 0; i <= samples; ++i) {
-            const qreal t = static_cast<qreal>(i) / samples;
+            const qreal t = (samples == 0) ? 0.0 : static_cast<qreal>(i) / samples;
             const QPointF center(from.x() + dx * t, from.y() + dy * t);
-            strokePath.addPath(buildStrokeShapePath(center, size, shape));
+
+            QPolygonF diamond;
+            diamond << QPointF(center.x(), center.y() - half)
+                    << QPointF(center.x() + half, center.y())
+                    << QPointF(center.x(), center.y() + half)
+                    << QPointF(center.x() - half, center.y());
+            path.addPolygon(diamond);
         }
 
         painter.setPen(Qt::NoPen);
         painter.setBrush(color);
-        painter.drawPath(strokePath);
+        painter.drawPath(path);
 
     } else {
-        // Formes natives (Rond / Carré) via l'accélération ultra-rapide QPen
+        // --- Formes natives (Rond/Carré) gérées par le moteur (Zéro lag !) ---
         QPen pen(color);
-        pen.setWidthF(std::max(1.0f, size));
+        pen.setWidthF(size);
         pen.setJoinStyle(Qt::RoundJoin);
 
         if (shape == StrokeShape::Square) {
             pen.setCapStyle(Qt::SquareCap);
         } else {
-            pen.setCapStyle(Qt::RoundCap);
+            pen.setCapStyle(Qt::RoundCap); // Forme ronde par défaut
         }
 
         painter.setPen(pen);
@@ -106,8 +139,7 @@ void paintStroke(QImage& image,
     }
 }
 
-} // namespace
-
+}
 // ============================================================================
 // Construction de la couche pixel
 // ============================================================================

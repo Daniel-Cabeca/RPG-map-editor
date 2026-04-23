@@ -1,3 +1,13 @@
+/////////////////////////////////////////////////////////////////////////////////////////////////////////
+/*
+ * Fenêtre principale de gestion des projets de l'interface graphique.
+ *
+ * Responsabilités :
+ * - afficher la liste des projets accessibles ;
+ * - adapter les actions disponibles selon le rôle de l'utilisateur ;
+ * - envoyer les requêtes liées aux projets via ProjectRepository ;
+ * - ouvrir la fenêtre de gestion des membres pour le propriétaire.
+ */
 #ifndef PROJET_WINDOW_H
 #define PROJET_WINDOW_H
 
@@ -21,15 +31,6 @@ QT_END_NAMESPACE
 
 class MainWindow;
 
-/*
- * Fenêtre principale de gestion des projets.
- *
- * Responsabilités :
- * - afficher la liste des projets accessibles ;
- * - adapter les actions disponibles selon le rôle de l'utilisateur ;
- * - envoyer les requêtes liées aux projets via ProjectRepository ;
- * - ouvrir la fenêtre de gestion des membres pour le propriétaire.
- */
 class GestionProjets : public QMainWindow {
     Q_OBJECT
 
@@ -39,7 +40,7 @@ private:
     std::unique_ptr<ProjectRepository> repo;       // Intermédiaire client <-> serveur
 
     int m_userId;
-    QString m_myUsername;          // FIX: stocke le pseudo pour l'injecter dans MainWindow
+    QString m_myUsername;                           //stocke le pseudo pour l'injecter dans MainWindow
     int m_selectedProjectId = -1;
     ManageMembersDialog* m_manageMembersDialog = nullptr;
     QPointer<MainWindow> m_openEditorWindow;
@@ -65,7 +66,6 @@ private:
     ProjectRole selectedProjectRole() const;
 
 public:
-    // FIX: constructeur étendu avec username
     explicit GestionProjets(QWebSocket* webSocket, int userId, const QString& username, QWidget *parent = nullptr);
     ~GestionProjets();
 
@@ -88,8 +88,6 @@ private slots:
 
     /* helper pour share_clicked */
     void showShareDialog();
-    //void showJoinDialog();
-
     void onProjectSelectionChanged();
     };
 

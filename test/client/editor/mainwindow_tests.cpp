@@ -3,21 +3,83 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCoreApplication>
+#include <QHostAddress>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSlider>
 #include <QWidget>
 #include <QWheelEvent>
+#include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
+#include <QtWebSockets/QWebSocket>
+#include <QtWebSockets/QWebSocketServer>
 
-#include "editor/minimap.h"
+#include <memory>
+
+#include "editor/mainwindow/minimap.h"
 
 #define private public
 #include "editor/mainwindow.h"
 #undef private
 
 namespace {
+
+bool signalReceived(QSignalSpy& spy, int timeoutMs = 2000)
+{
+    return spy.count() > 0 || spy.wait(timeoutMs);
+}
+
+struct ConnectedSockets {
+    QWebSocketServer server{"mainwindow-test", QWebSocketServer::NonSecureMode};
+    QWebSocket client;
+    std::unique_ptr<QWebSocket> serverPeer;
+    bool ready = false;
+
+    ConnectedSockets()
+    {
+        const bool listening = server.listen(QHostAddress::LocalHost, 0);
+        EXPECT_TRUE(listening);
+        if (!listening) {
+            return;
+        }
+
+        QSignalSpy connectedSpy(&client, &QWebSocket::connected);
+        QSignalSpy newConnectionSpy(&server, &QWebSocketServer::newConnection);
+
+        client.open(QUrl(QString("ws://127.0.0.1:%1").arg(server.serverPort())));
+
+        const bool clientConnected = signalReceived(connectedSpy);
+        const bool serverAccepted = signalReceived(newConnectionSpy);
+        EXPECT_TRUE(clientConnected);
+        EXPECT_TRUE(serverAccepted);
+
+        if (!clientConnected || !serverAccepted) {
+            return;
+        }
+
+        if (server.hasPendingConnections()) {
+            serverPeer.reset(server.nextPendingConnection());
+        }
+
+        EXPECT_NE(serverPeer, nullptr);
+        ready = (serverPeer != nullptr);
+    }
+
+    bool isReady() const
+    {
+        return ready;
+    }
+
+    ~ConnectedSockets()
+    {
+        client.close();
+        if (serverPeer) {
+            serverPeer->close();
+        }
+        server.close();
+    }
+};
 
 void showReady(MainWindow& window)
 {
@@ -133,7 +195,11 @@ TEST(MainWindowToolingTest, ToolSizeLabelAndTooltipStayExpressedInMeters)
 
 TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWithLayerManager)
 {
+    ConnectedSockets sockets;
+    ASSERT_TRUE(sockets.isReady());
+
     MainWindow window(640, 480, 1, 1);
+    window.setWs(&sockets.client);
     showReady(window);
 
     auto* layers = layerList(window);
@@ -141,11 +207,14 @@ TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWit
     ASSERT_EQ(window.layer_manager.getLayers().size(), 1);
     EXPECT_EQ(layers->count(), 1);
 
-    QMetaObject::invokeMethod(&window, "onAddLayer", Qt::DirectConnection);
+    EXPECT_TRUE(QMetaObject::invokeMethod(&window, "onAddPixelLayer", Qt::DirectConnection));
     qApp->processEvents();
 
     ASSERT_EQ(window.layer_manager.getLayers().size(), 2);
     ASSERT_EQ(layers->count(), 2);
+
+    auto* createdPixelLayer = dynamic_cast<PixelLayer*>(window.layer_manager.getActiveLayer());
+    ASSERT_NE(createdPixelLayer, nullptr);
 
     auto* activeLayer = window.layer_manager.getActiveLayer();
     ASSERT_NE(activeLayer, nullptr);
@@ -177,14 +246,44 @@ TEST(MainWindowLayerUiTest, AddRemoveVisibilityAndOffsetResetStaySynchronizedWit
             break;
         }
     }
+
     QMetaObject::invokeMethod(&window, "onRemoveLayer", Qt::DirectConnection);
     qApp->processEvents();
     EXPECT_EQ(window.layer_manager.getLayers().size(), 1);
     EXPECT_EQ(layers->count(), 1);
 }
 
+
+TEST(MainWindowLayerUiTest, AddObjectLayerCreatesAnObjectLayerAndUpdatesTheUi)
+{
+    ConnectedSockets sockets;
+    ASSERT_TRUE(sockets.isReady());
+
+    MainWindow window(640, 480, 1, 1);
+    window.setWs(&sockets.client);
+    showReady(window);
+
+    auto* layers = layerList(window);
+    ASSERT_NE(layers, nullptr);
+    ASSERT_EQ(window.layer_manager.getLayers().size(), 1);
+    EXPECT_EQ(layers->count(), 1);
+
+    EXPECT_TRUE(QMetaObject::invokeMethod(&window, "onAddObjectLayer", Qt::DirectConnection));
+    qApp->processEvents();
+
+    ASSERT_EQ(window.layer_manager.getLayers().size(), 2);
+    ASSERT_EQ(layers->count(), 2);
+
+    auto* createdObjectLayer = dynamic_cast<ObjectLayer*>(window.layer_manager.getActiveLayer());
+    ASSERT_NE(createdObjectLayer, nullptr);
+    EXPECT_EQ(createdObjectLayer->getType(), LayerType::Object);
+}
+
 TEST(MainWindowArchiveTest, ApplyArchiveDocumentRestoresArchiveStateWithoutClampingOrRenamingProject)
 {
+    ConnectedSockets sockets;
+    ASSERT_TRUE(sockets.isReady());
+
     MainWindow source(80, 60, 1, 1);
     showReady(source);
     source.setProjectDisplayName(QStringLiteral("Archive Source"));
@@ -214,6 +313,7 @@ TEST(MainWindowArchiveTest, ApplyArchiveDocumentRestoresArchiveStateWithoutClamp
     const QJsonObject archive = source.buildArchiveDocument();
 
     MainWindow target(80, 60, 1, 1);
+    target.setWs(&sockets.client);
     showReady(target);
     target.setProjectDisplayName(QStringLiteral("Imported Copy"));
 
@@ -235,9 +335,11 @@ TEST(MainWindowArchiveTest, ApplyArchiveDocumentRestoresArchiveStateWithoutClamp
     EXPECT_TRUE(target.sprites.containsSprite(customSprite));
 
     EXPECT_EQ(importedObjectLayer->getObjects().at(0).objectId, QStringLiteral("outside-left"));
-    EXPECT_EQ(importedObjectLayer->getObjects().at(0).centre, QPoint(-5, 12));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(0).centre, QPoint(1, 5));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(0).centre + importedObjectLayer->getOffset(), QPoint(-5, 12));
     EXPECT_EQ(importedObjectLayer->getObjects().at(1).objectId, QStringLiteral("inside"));
-    EXPECT_EQ(importedObjectLayer->getObjects().at(1).centre, QPoint(30, 20));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(1).centre, QPoint(36, 13));
+    EXPECT_EQ(importedObjectLayer->getObjects().at(1).centre + importedObjectLayer->getOffset(), QPoint(30, 20));
 
     ASSERT_NE(target.layer_manager.getActiveLayer(), nullptr);
     EXPECT_EQ(target.layer_manager.getActiveLayer()->getId(), objectLayer->getId());

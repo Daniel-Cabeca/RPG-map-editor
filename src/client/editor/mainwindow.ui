@@ -66,17 +66,20 @@ QListWidget::item:hover {
       <layout class="QHBoxLayout" name="layerButtonsLayout">
        <property name="spacing"><number>4</number></property>
        <item>
-        <widget class="QPushButton" name="btn_addLayer">
+        <widget class="QToolButton" name="btn_addLayer">
          <property name="styleSheet">
-          <string>QPushButton {
-    background-color: #27ae60; color: white;
-    border: none; border-radius: 3px;
-    font-weight: bold; padding: 5px 8px;
-}
-QPushButton:hover  { background-color: #229954; }
-QPushButton:pressed{ background-color: #1e8449; }</string>
+          <string>QToolButton {
+            background-color: #27ae60; color: white;
+            border: none; border-radius: 3px;
+            font-weight: bold; padding: 5px 8px;
+        }
+        QToolButton:hover  { background-color: #229954; }
+        QToolButton:pressed{ background-color: #1e8449; }
+        QToolButton::menu-indicator { image: none; }
+        </string>
          </property>
          <property name="text"><string>➕ Ajouter</string></property>
+         <property name="popupMode"><enum>QToolButton::InstantPopup</enum></property>
         </widget>
        </item>
        <item>

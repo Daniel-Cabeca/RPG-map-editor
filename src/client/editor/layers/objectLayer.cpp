@@ -57,13 +57,24 @@ ObjectLayer::ObjectLayer(sprite_loader* loader, int id_, const QString& name_, i
     : Layer(id_, name_, w, h), spriteLoader(loader) {}
 
 // ============================================================================
-// Dessin / suppression via les outils de l'éditeur
+// Dessin / suppression via les outils de l'éditeur avec clipping
 // ============================================================================
 
 void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen, StrokeShape)
 {
     // Impossible de peindre des objets si aucun chargeur de sprites n'est lié.
     if (!spriteLoader) return;
+
+    // 🎯 CONVERSION WORLD → LAYER SPACE + CLIPPING
+    QPoint layerStart, layerEnd;
+    bool startInLayer, endInLayer;
+
+    clampStrokeToLayerExtent(point, arrivee, layerStart, layerEnd, startInLayer, endInLayer);
+
+    // Si AUCUN des deux points n'est dans le calque, ignorer le trait
+    if (!startInLayer && !endInLayer) {
+        return;
+    }
 
     QImage spriteOriginal = spriteLoader->get_selectedSprite();
     if (spriteOriginal.isNull()) return;
@@ -74,16 +85,27 @@ void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPe
     QPainter painter(&getImage());
 
     // Un clic simple pose un seul sprite ; un glisser trace une ligne de sprites.
-    if (point == arrivee) {
-        dessinerUnSprite(painter, arrivee, spriteActuel);
+    if (layerStart == layerEnd) {
+        dessinerUnSprite(painter, layerEnd, spriteActuel);
     } else {
-        dessinerLigneSprites(painter, point, arrivee, spriteActuel);
+        dessinerLigneSprites(painter, layerStart, layerEnd, spriteActuel);
     }
 }
 
 void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float taille, StrokeShape shape)
 {
-    removeObjectsAlongStroke(point, arrivee, taille, shape);
+    // 🎯 CONVERSION WORLD → LAYER SPACE + CLIPPING
+    QPoint layerStart, layerEnd;
+    bool startInLayer, endInLayer;
+
+    clampStrokeToLayerExtent(point, arrivee, layerStart, layerEnd, startInLayer, endInLayer);
+
+    // Si AUCUN des deux points n'est dans le calque, ignorer le trait
+    if (!startInLayer && !endInLayer) {
+        return;
+    }
+
+    removeObjectsAlongStroke(layerStart, layerEnd, taille, shape);
 }
 
 QStringList ObjectLayer::removeObjectsAlongStroke(const QPoint& point, const QPoint& arrivee, float taille, StrokeShape shape)
@@ -131,7 +153,7 @@ QStringList ObjectLayer::removeObjectsAlongStroke(const QPoint& point, const QPo
 }
 
 // ============================================================================
-// Placement explicite d'objets
+// Placement explicite d'objets avec clipping
 // ============================================================================
 
 bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth, const QString& objectId)
@@ -145,13 +167,23 @@ bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWi
 
 bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth, const QString& objectId)
 {
+    return placeSpriteImageAtLayerPos(spriteOriginal, worldToLayerSpace(center), penWidth, objectId);
+}
+
+bool ObjectLayer::placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const QPoint& layerCenter, int penWidth, const QString& objectId)
+{
     if (spriteOriginal.isNull()) {
+        return false;
+    }
+
+    const QRect extent = getLayerExtent();
+    if (!extent.contains(layerCenter)) {
         return false;
     }
 
     const QImage spriteActuel = redimensionnerSprite(spriteOriginal, penWidth);
     QPainter painter(&getImage());
-    dessinerUnSprite(painter, center, spriteActuel, objectId);
+    dessinerUnSprite(painter, layerCenter, spriteActuel, objectId);
     return true;
 }
 
@@ -176,10 +208,18 @@ QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
 
 QString ObjectLayer::objectIdAt(const QPoint& worldPos) const
 {
+    // 🎯 CONVERSION WORLD → LAYER SPACE
+    QPoint layerPos = worldToLayerSpace(worldPos);
+
+    // Vérifier que le point est dans le calque
+    if (!getLayerExtent().contains(layerPos)) {
+        return QString();
+    }
+
     // Parcours inverse pour récupérer l'objet visuellement au-dessus si plusieurs
     // boîtes se recouvrent au même endroit.
     for (int i = objects.size() - 1; i >= 0; --i) {
-        if (objects.at(i).rectBounding().contains(worldPos)) {
+        if (objects.at(i).rectBounding().contains(layerPos)) {
             return objects.at(i).objectId;
         }
     }

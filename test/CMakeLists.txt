@@ -166,8 +166,18 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/mainwindow.cpp
         ${PROJECT_ROOT}/src/client/editor/mainwindow.h
         ${PROJECT_ROOT}/src/client/editor/mainwindow.ui
-        ${PROJECT_ROOT}/src/client/editor/minimap.cpp
-        ${PROJECT_ROOT}/src/client/editor/minimap.h
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_ui.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_archive.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_layers.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_network.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_objects.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_events.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/mainwindow_helpers.h
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/minimap.cpp
+        ${PROJECT_ROOT}/src/client/editor/mainwindow/minimap.h
+        ${PROJECT_ROOT}/src/client/editor/chat/chatbox.cpp
+        ${PROJECT_ROOT}/src/client/editor/chat/chatbox.h
+        ${PROJECT_ROOT}/src/client/editor/chat/chatbox.ui
         ${PROJECT_ROOT}/src/client/projects/permission_management.cpp
         ${PROJECT_ROOT}/src/client/projects/permission_management.hpp
     )
@@ -179,6 +189,10 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/assets
         ${PROJECT_ROOT}/src/client/editor/layers
         ${PROJECT_ROOT}/src/client/editor/tools
+        ${PROJECT_ROOT}/src/client/editor/chat
+    )
+    set_target_properties(mainwindow_test_support PROPERTIES
+        AUTOUIC_SEARCH_PATHS "${PROJECT_ROOT}/src/client/editor;${PROJECT_ROOT}/src/client/editor/chat;${PROJECT_ROOT}/src/client/projects"
     )
     target_link_libraries(mainwindow_test_support PUBLIC
         editor_test_support
@@ -213,11 +227,13 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/auth/authmenu.cpp
         ${PROJECT_ROOT}/src/client/auth/authmenu.h
         ${PROJECT_ROOT}/src/client/auth/authmenu.ui
+        ${PROJECT_ROOT}/src/client/auth/toggle_switch.cpp
+        ${PROJECT_ROOT}/src/client/auth/toggle_switch.h
     )
 
     target_compile_features(auth_unit_tests PRIVATE cxx_std_17)
     target_include_directories(auth_unit_tests PRIVATE
-        ${PROJECT_ROOT}/test/client/stubs
+        ${PROJECT_ROOT}/test/client/auth_stubs
         ${PROJECT_ROOT}/src/client
         ${PROJECT_ROOT}/src/client/auth
     )
@@ -253,6 +269,8 @@ add_library(editor_test_support STATIC
 
     add_executable(project_window_unit_tests
         client/projects/project_window_tests.cpp
+        client/stubs/auth/authmenu.cpp
+        client/stubs/auth/authmenu.h
         ${PROJECT_ROOT}/src/client/projects/project_window.cpp
         ${PROJECT_ROOT}/src/client/projects/project_window.h
         ${PROJECT_ROOT}/src/client/projects/project_window.ui
@@ -392,6 +410,18 @@ add_library(editor_test_support STATIC
     )
 
     register_unit_tests(outilgomme_unit_tests "unit;client;editor;tools")
+
+    add_executable(objectselectiontool_unit_tests
+        client/editor/tools/objectselectiontool_tests.cpp
+    )
+
+    target_compile_features(objectselectiontool_unit_tests PRIVATE cxx_std_17)
+    target_link_libraries(objectselectiontool_unit_tests PRIVATE
+        GTest::gtest
+        editor_test_support
+    )
+
+    register_unit_tests(objectselectiontool_unit_tests "unit;client;editor;tools")
 
 
     add_executable(toolmanager_unit_tests

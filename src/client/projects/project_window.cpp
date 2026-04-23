@@ -32,6 +32,7 @@
 #include <QtGlobal>
 
 #include "project_window.h"
+#include "auth/authmenu.h"
 #include "gestion_projets_basiques.hpp"
 #include "editor/mainwindow.h"
 #include "./ui_project_window.h"
@@ -483,6 +484,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 m_openProjectId = projectId;
                 m_openEditorWindow = mainWindow;
 
+                // Si la fenêtre d'édition est fermée, on revient
+                // sur la fenêtre de gestion des projets et on reset les attributs
                 connect(mainWindow, &QObject::destroyed, this, [this]() {
                     m_openEditorWindow = nullptr;
                     m_openProjectId = -1;
@@ -793,6 +796,19 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
 void GestionProjets::on_listProjects_itemDoubleClicked(QListWidgetItem *item)
 {
     int id = item->data(Qt::UserRole).toInt();
+
+    //si projet deja ouvert ou en cours d'ouverture
+    if (id == m_openProjectId){
+        if(m_openEditorWindow){
+            m_openEditorWindow->raise();
+            m_openEditorWindow->activateWindow();
+        }
+        return;
+    }
+
+    // On marque ce projet comme "en cours d'ouverture"
+    m_openProjectId = id;
+
     repo->sendRequest_join(id);
 }
 
@@ -824,15 +840,20 @@ void GestionProjets::on_btn_pdelete_clicked()
 // (authentification) est réaffichée et le WebSocket est rouvert proprement.
 void GestionProjets::onLogoutTriggered()
 {
-    if (m_webSocket) {
-        if (m_webSocket->state() == QAbstractSocket::ConnectedState) {
-            m_webSocket->close();
+    if (auto* authMenu = qobject_cast<AuthMenu*>(parentWidget())) {
+        authMenu->reconnectToSelectedServer();
+        authMenu->show();
+    } else {
+        if (m_webSocket) {
+            if (m_webSocket->state() == QAbstractSocket::ConnectedState) {
+                m_webSocket->close();
+            }
+            m_webSocket->open(QUrl("ws://127.0.0.1:9002"));
         }
-        m_webSocket->open(QUrl("ws://127.0.0.1:9002"));
-    }
 
-    if (QWidget* p = parentWidget()) {
-        p->show();
+        if (QWidget* p = parentWidget()) {
+            p->show();
+        }
     }
 
     close();

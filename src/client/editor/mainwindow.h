@@ -38,6 +38,9 @@ class QWebSocket;
 #include "editor/layers/layerType.h"
 #include "sprite_loader.h"
 #include "../projects/permission_management.hpp"
+#include "editor/layers/layer_controller.hpp"
+#include "editor/chat/chatbox.h"
+
 
 
 QT_BEGIN_NAMESPACE
@@ -86,7 +89,7 @@ class MainWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx = 1500, int mapHeightPx = 1500, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
+    MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx = 1500, int mapHeightPx = 1500, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
     MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
     ~MainWindow();
 
@@ -96,7 +99,7 @@ public:
 
 
     void update_curseur();
-    void updateLayerDisplay();
+    void updateLayerDisplay();              // cypi
 
     void sendPoints(const QVector<QPoint>& points);
     void receivePoints(const QVariantMap& payload);
@@ -115,6 +118,7 @@ public:
 
     QWebSocket* getWs() const { return m_ws; }
     void setWs(QWebSocket* ws);
+    bool ensureServerConnection();                      // a supp d'ici faut le mettre seulement dans les fichier des requetes/parsing serveur MAIS flemme trop dependant de mainwindow
 
     void setMyUserId(int userId, const QString& username) {m_myUserId = userId; m_myUsername = username;}
     void setProjectDisplayName(const QString& projectName) { m_projectDisplayName = projectName; }
@@ -127,6 +131,7 @@ public:
 
 
 private:
+    int m_projectId = -1;
     int m_myUserId = -1;
     ProjectRole m_myProjectRole = ProjectRole::Viewer;
 
@@ -145,6 +150,12 @@ private:
     QJsonArray buildRestoreCommandsForLayerSnapshot(const QJsonObject& layerSnapshot) const;
 
     QRect importedVisibleContentBounds() const;
+    void initializeProjectMenuAndToolbar();
+    void initializeSpriteDockAndDnD();
+    void initializeShortcutsAndTracking();
+    void initializeEditorConnections();
+    void initializeStatusWidgetsAndInitialState();
+    void initializeChattingWindow();
     Ui::MainWindow *ui;
     ToolManager toolManager;
     sprite_loader sprites;
@@ -156,6 +167,7 @@ private:
     int m_requestCounter = 0;
 
     QWebSocket* m_ws = nullptr;
+    bool m_serverDisconnectHandled = false;
 
     double m_zoom = 1.0;
     QPointF m_camera{0, 0};
@@ -195,6 +207,8 @@ private:
     QPushButton* m_btnLayerOffset     = nullptr;
     QToolButton* m_btnShapes          = nullptr;
     QMenu* m_shapesMenu               = nullptr;
+    QToolButton* m_btnAddLayer          = nullptr;
+    QMenu* m_layerTypeMenu              = nullptr;
 
     // Drag de couche (mode LayerOffset)
     bool   m_isDraggingLayer = false;
@@ -234,6 +248,8 @@ private:
     QVector<CopiedObjectData> m_copiedObjects;
     QPoint m_copyAnchorWorld;
     int m_pasteCount = 0;
+
+    ChatBox* m_chat = nullptr;
 
     bool isInMapViewport(const QPoint& pos) const;
     void refreshCursorForPosition(const QPoint& pos);
@@ -297,11 +313,13 @@ private:
     QImage renderVisibleBaseImage() const;
     void promptExportImage();
     void promptExportArchive();
-    void sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage = QImage());
-    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);
-    void sendLayerVisibility(int layerId, bool visible, int oldVisible = -1);
-    void receiveLayerVisibility(const QVariantMap& rawPayload);
-    void sendProjectSpritesSync(const QVector<QImage>& spritesToSync);
+
+    void sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage = QImage());  //Cypi
+    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);                                          //Cypi
+    void sendLayerVisibility(int layerId, bool visible, int oldVisible = -1);                               //Cypi
+    void receiveLayerVisibility(const QVariantMap& rawPayload);                                             //Cypi
+
+    void sendProjectSpritesSync(const QVector<QImage>& spritesToSync);                 
     void receiveProjectSpritesSync(const QVariantMap& rawPayload);
     void applyIncomingEvent(const QVariantMap& data);
     void markVisualStateDirty(bool layerPanelChanged = false);
@@ -323,7 +341,7 @@ protected:
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
-
+    void repositionChat();
 private slots:
     // ===== OUTILS =====
     void choix_brosse();
@@ -336,11 +354,13 @@ private slots:
     void changer_couleur();
 
     // ===== CALQUES =====
-    void onAddLayer();
-    void onRemoveLayer();
-    void onLayerClicked(QListWidgetItem* item);
+        void setupAddLayerButton();
+    void onAddPixelLayer();
+    void onAddObjectLayer();
+    void onRemoveLayer();                                       //Cypi
+    void onLayerClicked(QListWidgetItem* item);                 //Cypi
     //void onLayerDoubleClicked(QListWidgetItem* item);
-    void onLayerVisibilityChanged(QListWidgetItem* item);
+    void onLayerVisibilityChanged(QListWidgetItem* item);       //Cypi
 
     // ===== CALQUES OFFSET =====
     void choix_layer_offset();
@@ -359,6 +379,7 @@ private slots:
 
     // ===== Synchro =====
     void onTextMessageReceived(const QString &message);
+    void onServerDisconnected();
     void envoyerTraitEnCours();
 
 };

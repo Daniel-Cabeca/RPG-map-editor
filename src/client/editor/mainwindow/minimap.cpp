@@ -1,4 +1,4 @@
-#include "minimap.h"
+#include "editor/mainwindow/minimap.h"
 #include "editor/mainwindow.h"
 #include "editor/layers/layermanager.h"
 #include <QPainter>

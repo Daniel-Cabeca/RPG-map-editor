@@ -1,4 +1,3 @@
-
 // ============================================
 // Fichier : sprite_loader.cpp
 // Description : Ce fichier contient la classe sprite_loader, qui servira à gérer toute la logique derrière l'importation et la gestion
@@ -6,13 +5,16 @@
 // ============================================
 #include "sprite_loader.h"
 
+#include <QBuffer>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QDebug>
 #include <QImageReader>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -25,36 +27,81 @@ namespace {
 // Fonctions utilitaires locales de résolution du dossier des assets
 // ============================================================================
 
-QStringList candidate_asset_dirs()
+QByteArray imageDigest(const QImage& image)
 {
-//Cette liste servira à déterminer tous les endroits éligibles pour le lieu du dossier d'assets, contenu obligatoirement dans res.
+    if (image.isNull()) {
+        return QByteArray();
+    }
+
+    const QImage normalized = image.convertToFormat(QImage::Format_RGBA8888);
+    const qint32 width = normalized.width();
+    const qint32 height = normalized.height();
+    const QByteArray rawBytes(reinterpret_cast<const char*>(normalized.constBits()),
+                              static_cast<qsizetype>(normalized.sizeInBytes()));
+
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(QByteArrayView(reinterpret_cast<const char*>(&width), sizeof(width)));
+    hash.addData(QByteArrayView(reinterpret_cast<const char*>(&height), sizeof(height)));
+    hash.addData(rawBytes);
+    return hash.result().toHex();
+}
+
+QString sanitizedProjectFolderToken(const QString& projectId)
+{
+    QString token = projectId.trimmed();
+    if (token.isEmpty()) {
+        return QString();
+    }
+
+    bool ok = false;
+    const qlonglong numericId = token.toLongLong(&ok);
+    if (ok) {
+        return QString::number(numericId);
+    }
+
+    token.replace(QRegularExpression(QStringLiteral(R"([^A-Za-z0-9_-]+)")), QStringLiteral("_"));
+    token.remove(QRegularExpression(QStringLiteral(R"(^_+|_+$)")));
+    return token;
+}
+
+QStringList candidate_res_dirs()
+{
+//Cette liste servira à déterminer tous les endroits éligibles pour le dossier res.
 //Celui-ci peut se situer dans le dossier parent, parent parent, ou parent parent parent.
     QStringList dirs;
 
 #ifdef APP_ASSETS_DIR
-    // Chemin éventuellement injecté à la compilation.
-    dirs << QString::fromUtf8(APP_ASSETS_DIR);
+    QDir configuredAssets(QString::fromUtf8(APP_ASSETS_DIR));
+    if (configuredAssets.exists()) {
+        configuredAssets.cdUp();
+        dirs << configuredAssets.absolutePath();
+    }
 #endif
 
     // Propose plusieurs chemins relatifs au binaire pour couvrir les modes
     // d'exécution fréquents (build local, lancement depuis un IDE, etc.).
     const QString appDir = QCoreApplication::applicationDirPath();
-    dirs << QDir(appDir).absoluteFilePath("../../res/assets");
-    dirs << QDir(appDir).absoluteFilePath("../../../res/assets");
-    dirs << QDir(appDir).absoluteFilePath("../res/assets");
+    dirs << QDir(appDir).absoluteFilePath("../../res");
+    dirs << QDir(appDir).absoluteFilePath("../../../res");
+    dirs << QDir(appDir).absoluteFilePath("../res");
     dirs.removeDuplicates();
     return dirs;
 }
 
-QString resolve_assets_dir()
+QString resolve_res_root(bool requireExisting)
 {
-    // Retourne le premier dossier d'assets existant parmi les candidats.
-    for (const QString& dir : candidate_asset_dirs()) {
+    const QStringList candidates = candidate_res_dirs();
+    for (const QString& dir : candidates) {
         QFileInfo info(dir);
         if (info.exists() && info.isDir()) {
             return info.absoluteFilePath();
         }
     }
+
+    if (!requireExisting && !candidates.isEmpty()) {
+        return QDir(candidates.first()).absolutePath();
+    }
+
     return QString();
 }
 
@@ -64,28 +111,214 @@ QString resolve_assets_dir()
 // Construction du chargeur de sprites
 // ============================================================================
 
-sprite_loader::sprite_loader()
+sprite_loader::sprite_loader(const QString& projectId)
+    : m_projectId(projectId.trimmed())
 {
 //Constructeur de base de la classe.
     // Localise le dossier contenant les sprites par défaut.
-    const QString assetsDir = resolve_assets_dir();
+    const QString assetsDir = resolveSharedAssetsDir();
     if (assetsDir.isEmpty()) {
         qWarning() << "Impossible de trouver le dossier des sprites (res/assets).";
-        return;
+    } else {
+        // Charge automatiquement tous les sprites PNG présents dans ce dossier.
+        const std::vector<std::string> sharedPaths = retrieve_from_path(assetsDir.toStdString());
+        for (const std::string& path : sharedPaths) {
+            load_from_path(QString::fromStdString(path));
+        }
     }
 
-    // Charge automatiquement tous les sprites PNG présents dans ce dossier.
-    const std::vector<std::string> paths = retrieve_from_path(assetsDir.toStdString());
-    for (const std::string& path : paths) {
-        load_from_path(QString::fromStdString(path));
+    QStringList projectDirs;
+    const QString canonicalProjectDir = resolveProjectAssetsDir();
+    if (!canonicalProjectDir.isEmpty()) {
+        projectDirs << canonicalProjectDir;
     }
+
+    const QString legacyProjectDir = resolveLegacyProjectAssetsDir();
+    if (!legacyProjectDir.isEmpty()) {
+        projectDirs << legacyProjectDir;
+    }
+
+    projectDirs.removeDuplicates();
+    for (const QString& projectDir : projectDirs) {
+        const std::vector<std::string> projectPaths = retrieve_from_path(projectDir.toStdString());
+        for (const std::string& path : projectPaths) {
+            load_from_path(QString::fromStdString(path), true);
+        }
+    }
+}
+
+QString sprite_loader::resolveSharedAssetsDir() const
+{
+    const QString resRoot = resolve_res_root(true);
+    if (resRoot.isEmpty()) {
+        return QString();
+    }
+
+    const QString assetsDir = QDir(resRoot).filePath(QStringLiteral("assets"));
+    QFileInfo info(assetsDir);
+    if (info.exists() && info.isDir()) {
+        return info.absoluteFilePath();
+    }
+
+    return QString();
+}
+
+QString sprite_loader::projectFolderName() const
+{
+    const QString token = sanitizedProjectFolderToken(m_projectId);
+    if (token.isEmpty()) {
+        return QString();
+    }
+
+    return QStringLiteral("project_%1").arg(token);
+}
+
+QString sprite_loader::resolveProjectAssetsDir() const
+{
+    const QString folderName = projectFolderName();
+    if (folderName.isEmpty()) {
+        return QString();
+    }
+
+    const QString resRoot = resolve_res_root(true);
+    if (resRoot.isEmpty()) {
+        return QString();
+    }
+
+    const QString projectDir = QDir(resRoot).filePath(folderName);
+    QFileInfo info(projectDir);
+    if (info.exists() && info.isDir()) {
+        return info.absoluteFilePath();
+    }
+
+    return QString();
+}
+
+QString sprite_loader::resolveLegacyProjectAssetsDir() const
+{
+    if (m_projectId.isEmpty()) {
+        return QString();
+    }
+
+    const QString resRoot = resolve_res_root(true);
+    if (resRoot.isEmpty()) {
+        return QString();
+    }
+
+    const QString legacyDir = QDir(resRoot).filePath(m_projectId);
+    QFileInfo info(legacyDir);
+    if (info.exists() && info.isDir()) {
+        return info.absoluteFilePath();
+    }
+
+    return QString();
+}
+
+QString sprite_loader::resolveImportDestinationDir() const
+{
+    QString destinationDir;
+
+    const QString folderName = projectFolderName();
+    if (!folderName.isEmpty()) {
+        const QString resRoot = resolve_res_root(false);
+        if (!resRoot.isEmpty()) {
+            destinationDir = QDir(resRoot).filePath(folderName);
+        }
+    }
+
+    if (destinationDir.isEmpty()) {
+        destinationDir = resolveSharedAssetsDir();
+    }
+
+    return destinationDir;
+}
+
+QString sprite_loader::persistSpriteImage(const QImage& image) const
+{
+    if (image.isNull() || m_projectId.isEmpty()) {
+        return QString();
+    }
+
+    const QString destinationDir = resolveImportDestinationDir();
+    if (destinationDir.isEmpty()) {
+        return QString();
+    }
+
+    QDir dir(destinationDir);
+    if (!dir.exists() && !QDir().mkpath(destinationDir)) {
+        qWarning() << "Impossible de créer le dossier de sprites du projet :" << destinationDir;
+        return QString();
+    }
+
+    QByteArray pngBytes;
+    QBuffer buffer(&pngBytes);
+    buffer.open(QIODevice::WriteOnly);
+    if (!image.save(&buffer, "PNG")) {
+        qWarning() << "Impossible de sérialiser le sprite en PNG pour le projet" << m_projectId;
+        return QString();
+    }
+
+    const QByteArray digest = imageDigest(image);
+    const QString existingPath = findExistingSpriteByDigest(destinationDir, digest);
+    if (!existingPath.isEmpty()) {
+        return existingPath;
+    }
+
+    const QString fileName = QStringLiteral("sprite_%1.png").arg(QString::fromLatin1(digest.left(24)));
+    const QString destinationPath = dir.filePath(fileName);
+
+    if (QFileInfo::exists(destinationPath)) {
+        return destinationPath;
+    }
+
+    QFile outFile(destinationPath);
+    if (!outFile.open(QIODevice::WriteOnly)) {
+        qWarning() << "Impossible d'ouvrir le fichier sprite du projet :" << destinationPath;
+        return QString();
+    }
+
+    if (outFile.write(pngBytes) != pngBytes.size()) {
+        qWarning() << "Impossible d'écrire complètement le sprite du projet :" << destinationPath;
+        outFile.close();
+        QFile::remove(destinationPath);
+        return QString();
+    }
+
+    outFile.close();
+    return destinationPath;
+}
+
+QString sprite_loader::findExistingSpriteByDigest(const QString& folderPath, const QByteArray& digest) const
+{
+    if (folderPath.isEmpty() || digest.isEmpty()) {
+        return QString();
+    }
+
+    const std::vector<std::string> files = retrieve_from_path(folderPath.toStdString());
+    for (const std::string& filePath : files) {
+        const QString candidatePath = QString::fromStdString(filePath);
+        if (!candidatePath.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive)) {
+            continue;
+        }
+
+        QImage candidateImage;
+        if (!candidateImage.load(candidatePath) || candidateImage.isNull()) {
+            continue;
+        }
+
+        if (imageDigest(candidateImage) == digest) {
+            return candidatePath;
+        }
+    }
+
+    return QString();
 }
 
 // ============================================================================
 // Ajout de sprites personnalisés via une boîte de dialogue
 // ============================================================================
 
-bool sprite_loader::addSprite(QWidget* parent)
+bool sprite_loader::addSprite(QWidget* parent, QVector<QImage>* importedSprites)
 {
 //Cette fonction sert à ajouter un sprite depuis une fenêtre contextuelle.
 //Ce sprite est ensuite enregistré dans le dossier d'assets, pour utilisation future.
@@ -98,10 +331,13 @@ bool sprite_loader::addSprite(QWidget* parent)
     find_files.setOption(QFileDialog::DontUseNativeDialog, true);
     find_files.setStyleSheet(QString());
 
-    // Ouvre le sélecteur directement dans le dossier des assets s'il a été trouvé.
-    const QString assetsDir = resolve_assets_dir();
-    if (!assetsDir.isEmpty()) {
-        find_files.setDirectory(assetsDir);
+    // Ouvre le sélecteur directement dans le dossier des sprites du projet si possible,
+    // sinon dans la bibliothèque partagée.
+    const QString preferredDir = !resolveProjectAssetsDir().isEmpty()
+        ? resolveProjectAssetsDir()
+        : resolveSharedAssetsDir();
+    if (!preferredDir.isEmpty()) {
+        find_files.setDirectory(preferredDir);
     }
 
     // L'utilisateur a fermé la boîte de dialogue ou annulé l'opération.
@@ -110,6 +346,7 @@ bool sprite_loader::addSprite(QWidget* parent)
     }
 
     bool addedAny = false;
+    const QString destinationDir = resolveImportDestinationDir();
     const QStringList files = find_files.selectedFiles();
     for (const QString& file : files) {
         if (file.isEmpty()) {
@@ -124,24 +361,32 @@ bool sprite_loader::addSprite(QWidget* parent)
             continue;
         }
 
-        QString loadPath = file;
-        if (!assetsDir.isEmpty()) {
-            // Copie le sprite dans le dossier des assets avant chargement afin de
-            // le rendre disponible pour les prochaines ouvertures du projet.
-            const QString copiedPath = copyTo(file, assetsDir);
-            if (!copiedPath.isEmpty()) {
-                loadPath = copiedPath;
-            }
+        const QImage spriteImage = reader.read();
+        if (spriteImage.isNull()) {
+            qWarning() << "Impossible de décoder le sprite sélectionné :" << file;
+            continue;
+        }
+
+        if (!addSpriteImage(spriteImage)) {
+            continue;
+        }
+
+        if (!destinationDir.isEmpty()) {
+            copyTo(file, destinationDir);
+        }
+
+        if (importedSprites) {
+            importedSprites->append(spriteImage);
         }
 
         // Conserve true si au moins un sprite a été ajouté avec succès.
-        addedAny = load_from_path(loadPath) || addedAny;
+        addedAny = true;
     }
 
     return addedAny;
 }
 
-bool sprite_loader::addSpriteImage(const QImage& image)
+bool sprite_loader::addSpriteImage(const QImage& image, bool persistToProjectFolder)
 {
 //Cette fonction sert à ajouter une image (QImage) au vecteur de sprites interne chargé lors de l'exécution du programme.
 //Paramètre : QImage image : l'image à ajouter au vecteur
@@ -155,6 +400,11 @@ bool sprite_loader::addSpriteImage(const QImage& image)
     }
 
     sprites_loaded.append(image);
+
+    if (persistToProjectFolder) {
+        persistSpriteImage(image);
+    }
+
     return true;
 }
 
@@ -167,12 +417,13 @@ bool sprite_loader::containsSprite(const QImage& image) const
         return false;
     }
 
-    for (const QImage& existing : sprites_loaded) {
-        if (existing.size() != image.size() || existing.format() != image.format()) {
-            continue;
-        }
+    const QByteArray targetDigest = imageDigest(image);
+    if (targetDigest.isEmpty()) {
+        return false;
+    }
 
-        if (existing == image) {
+    for (const QImage& existing : sprites_loaded) {
+        if (imageDigest(existing) == targetDigest) {
             return true;
         }
     }
@@ -328,7 +579,7 @@ std::vector<std::string> sprite_loader::retrieve_from_path(const std::string& pa
     return liste_fichiers;
 }
 
-bool sprite_loader::load_from_path(const QString& pathQ)
+bool sprite_loader::load_from_path(const QString& pathQ, bool deduplicate)
 {
 //Cette fonction sert à charger une image en mémoire depuis un chemin d'accès.
 //Paramètres : QString& pathQ : chemin d'accès à l'image
@@ -342,6 +593,10 @@ bool sprite_loader::load_from_path(const QString& pathQ)
     if (!image.load(pathQ) || image.isNull()) {
         qWarning() << "Échec du chargement du sprite :" << pathQ;
         return false;
+    }
+
+    if (deduplicate) {
+        return addSpriteImage(image);
     }
 
     sprites_loaded.append(image);
@@ -373,6 +628,17 @@ QString sprite_loader::copyTo(const QString& source, const QString& destination_
     if (!sourceCanonical.isEmpty() && !destinationCanonical.isEmpty() && sourceCanonical == destinationCanonical) {
         // Le fichier est déjà exactement celui du dossier cible.
         return destinationPath;
+    }
+
+    QImage sourceImage;
+    QByteArray sourceDigest;
+    if (sourceImage.load(source) && !sourceImage.isNull()) {
+        sourceDigest = imageDigest(sourceImage);
+    }
+
+    const QString existingPath = findExistingSpriteByDigest(destination_folder, sourceDigest);
+    if (!existingPath.isEmpty()) {
+        return existingPath;
     }
 
     if (QFileInfo::exists(destinationPath)) {

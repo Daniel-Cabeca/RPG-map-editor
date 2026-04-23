@@ -594,7 +594,6 @@ void MainWindow::centerOn(const QPointF& worldPos) {
     update();
 }
 
-
 void MainWindow::keyPressEvent(QKeyEvent *event)
 {
     if (event->modifiers() & Qt::ControlModifier) {
@@ -616,12 +615,11 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
             return;
         }
 
-        // Ne jamais interpréter Ctrl+... comme un déplacement caméra.
         QMainWindow::keyPressEvent(event);
         return;
     }
 
-    // rotation des objets avec E et R
+    // ROTATION : E (anti-horaire) et R (horaire)
     if (event->key() == Qt::Key_E) {
         rotateSelectedObjectsCounterClockwise();
         event->accept();
@@ -630,6 +628,19 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
 
     if (event->key() == Qt::Key_R) {
         rotateSelectedObjectsClockwise();
+        event->accept();
+        return;
+    }
+
+    // REDIMENSIONNEMENT : + et -
+    if (event->key() == Qt::Key_Plus || event->key() == Qt::Key_Equal) {
+        scaleSelectedObjectsUp();
+        event->accept();
+        return;
+    }
+
+    if (event->key() == Qt::Key_Minus) {
+        scaleSelectedObjectsDown();
         event->accept();
         return;
     }

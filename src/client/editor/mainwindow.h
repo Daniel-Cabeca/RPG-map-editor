@@ -212,9 +212,18 @@ private:
     // constante de rotation
     static constexpr float ROTATION_STEP = 5.0f;  // degrés
 
+    // constante de redimensionnement
+    static constexpr float SCALE_STEP = 1.1f;      //  facteur multiplicatif (10% plus grand/petit)
+    static constexpr float SCALE_MIN = 0.1f;       //  échelle minimale
+    static constexpr float SCALE_MAX = 5.0f;       
+
     // Rotation
     void sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta);
     void receiveObjectRotation(const QVariantMap& rawPayload);
+
+    // Redimensionnement
+    void sendObjectScale(int layerId, const QStringList& objectIds, float scaleFactor);
+    void receiveObjectScale(const QVariantMap& rawPayload);
 
     // Drag de couche (mode LayerOffset)
     bool   m_isDraggingLayer = false;
@@ -360,6 +369,10 @@ private slots:
     // rotation des objets
     void rotateSelectedObjectsCounterClockwise();
     void rotateSelectedObjectsClockwise();
+
+    // redimensionnement des objets
+    void scaleSelectedObjectsUp();
+    void scaleSelectedObjectsDown();
 
     // ===== CALQUES =====
         void setupAddLayerButton();

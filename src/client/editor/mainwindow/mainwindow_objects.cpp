@@ -1022,3 +1022,117 @@ void MainWindow::receiveObjectRotation(const QVariantMap& rawPayload)
         markVisualStateDirty(false);
     }
 }
+
+// ============================================================================
+// Redimensionnement des objets sélectionnés
+// ============================================================================
+
+void MainWindow::scaleSelectedObjectsUp()
+{
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer || m_objectSelectionTool.selectedObjectIds().isEmpty()) {
+        return;
+    }
+
+    const QStringList& objectIds = m_objectSelectionTool.selectedObjectIds();
+    if (!objectLayer->scaleObjectsBy(objectIds, SCALE_STEP)) {
+        return;
+    }
+
+    updateLayerDisplay();
+    update();
+    refreshMinimap();
+    
+    // Envoi au serveur
+    sendObjectScale(objectLayer->getId(), objectIds, SCALE_STEP);
+}
+
+void MainWindow::scaleSelectedObjectsDown()
+{
+    auto* objectLayer = selectedObjectLayer();
+    if (!objectLayer || m_objectSelectionTool.selectedObjectIds().isEmpty()) {
+        return;
+    }
+
+    const QStringList& objectIds = m_objectSelectionTool.selectedObjectIds();
+    if (!objectLayer->scaleObjectsBy(objectIds, 1.0f / SCALE_STEP)) {
+        return;
+    }
+
+    updateLayerDisplay();
+    update();
+    refreshMinimap();
+    
+    // Envoi au serveur
+    sendObjectScale(objectLayer->getId(), objectIds, 1.0f / SCALE_STEP);
+}
+
+void MainWindow::sendObjectScale(int layerId, const QStringList& objectIds, float scaleFactor)
+{
+    if (!ensureServerConnection() || objectIds.isEmpty()) {
+        return;
+    }
+
+    QJsonArray idsArray;
+    for (const QString& objectId : objectIds) {
+        idsArray.append(objectId);
+    }
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["objectIds"] = idsArray;
+    payload["scaleFactor"] = scaleFactor;
+
+    QJsonArray undoCommands;
+    QJsonObject undoPayload;
+    undoPayload["layerId"] = QString::number(layerId);
+    undoPayload["objectIds"] = idsArray;
+    undoPayload["scaleFactor"] = 1.0f / scaleFactor;  // L'inverse pour l'undo
+    undoCommands.append(makeUndoCommand(QStringLiteral("object.selection.scale"), undoPayload));
+    attachUndoMetadata(payload, undoCommands);
+
+    QJsonObject message;
+    message["type"] = "req.object.selection.scale";
+    message["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::receiveObjectScale(const QVariantMap& rawPayload)
+{
+    if (rawPayload.isEmpty()) {
+        return;
+    }
+
+    QVariantMap scaleData = rawPayload;
+    if (scaleData.contains("scale") && scaleData["scale"].canConvert<QVariantMap>()) {
+        scaleData = scaleData["scale"].toMap();
+    }
+
+    const int layerId = scaleData.value("layerId").toString().toInt();
+    auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getLayer(layerId));
+    if (!objectLayer) {
+        return;
+    }
+
+    QStringList objectIds;
+    const QVariantList idsList = scaleData.value("objectIds").toList();
+    for (const QVariant& idValue : idsList) {
+        const QString objectId = idValue.toString();
+        if (!objectId.isEmpty()) {
+            objectIds.append(objectId);
+        }
+    }
+
+    const float scaleFactor = scaleData.value("scaleFactor", 1.0).toFloat();
+    if (objectIds.isEmpty() || scaleFactor <= 0.0f) {
+        return;
+    }
+
+    if (objectLayer->scaleObjectsBy(objectIds, scaleFactor)) {
+        if (layerId == m_objectSelectionTool.selectedLayerId()) {
+            m_objectSelectionTool.refreshBounds(selectedObjectLayer());
+        }
+        markVisualStateDirty(false);
+    }
+}

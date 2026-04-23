@@ -788,6 +788,61 @@ if (type == "req.object.selection.delete") {
 }
 
 // ----------------------------------------------------------------
+// OBJECT SELECTION ROTATE
+// ----------------------------------------------------------------
+if (type == "req.object.selection.rotate") {
+    std::string projectId;
+    {
+        std::lock_guard<std::mutex> lk(g_stateMutex);
+        projectId = session->currentProjectId;
+    }
+
+    if (projectId.empty()) {
+        send_to_session(session, make_message("err.operation_failed",
+            json{ {"code","ERR_NO_PROJECT"},
+                  {"message","Rejoignez un projet d'abord"} }, reqId));
+        continue;
+    }
+
+    std::string layerId = payload.value("layerId", "");
+    bool hasObjectIds = payload.contains("objectIds") && payload["objectIds"].is_array();
+    bool hasAngleDelta = payload.contains("angleDelta") && payload["angleDelta"].is_number();
+
+    if (layerId.empty() || !hasObjectIds || !hasAngleDelta) {
+        send_to_session(session, make_message("err.invalid_payload",
+            json{ {"code","ERR_INVALID_PAYLOAD"},
+                  {"message","layerId, objectIds ou angleDelta manquant"} }, reqId));
+        continue;
+    }
+
+    auto ps = get_project_state(projectId);
+    std::uint64_t seq = 0;
+    std::string   timestamp = current_timestamp_iso8601();
+    {
+        std::lock_guard<std::mutex> lk(ps->mtx);
+        ps->serverSeq += 1;
+        seq = ps->serverSeq;
+    }
+
+    g_db->save_event(projectId, layerId, "object.selection.rotate", payload.dump(), seq, timestamp);
+
+    broadcast_to_room(projectId, make_message("evt.object.selection.rotated",
+        json{ {"projectId",  projectId},
+              {"serverSeq",  seq},
+              {"fromConnId", session->id},
+              {"userId",     session->userId},
+              {"rotate",     payload} }
+    ), session->id);
+
+    send_to_session(session, make_message("res.object.selection.rotated",
+        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+
+    std::cout << "Saved object selection rotate (seq=" << seq
+              << ") project=" << projectId << "\n";
+    continue;
+}
+
+// ----------------------------------------------------------------
 // PROJECT UNDO
 // ----------------------------------------------------------------
 if (type == "req.project.undo") {

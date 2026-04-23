@@ -208,6 +208,14 @@ private:
     QToolButton* m_btnAddLayer          = nullptr;
     QMenu* m_layerTypeMenu              = nullptr;
 
+
+    // constante de rotation
+    static constexpr float ROTATION_STEP = 5.0f;  // degrés
+
+    // Rotation
+    void sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta);
+    void receiveObjectRotation(const QVariantMap& rawPayload);
+
     // Drag de couche (mode LayerOffset)
     bool   m_isDraggingLayer = false;
     QPoint m_layerDragLastScreen;
@@ -338,6 +346,7 @@ protected:
     void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void repositionChat();
+
 private slots:
     // ===== OUTILS =====
     void choix_brosse();
@@ -347,6 +356,10 @@ private slots:
     void changer_taille(int valeur);
     void changer_opacite(int valeur);
     void changer_couleur();
+
+    // rotation des objets
+    void rotateSelectedObjectsCounterClockwise();
+    void rotateSelectedObjectsClockwise();
 
     // ===== CALQUES =====
         void setupAddLayerButton();

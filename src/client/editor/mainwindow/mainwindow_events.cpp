@@ -621,6 +621,19 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
         return;
     }
 
+    // rotation des objets avec E et R
+    if (event->key() == Qt::Key_E) {
+        rotateSelectedObjectsCounterClockwise();
+        event->accept();
+        return;
+    }
+
+    if (event->key() == Qt::Key_R) {
+        rotateSelectedObjectsClockwise();
+        event->accept();
+        return;
+    }
+
     if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)
         && !(event->modifiers() & Qt::ControlModifier)) {
         deleteSelectedObjects();

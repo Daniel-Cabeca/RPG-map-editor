@@ -465,7 +465,59 @@ if (type == "req.layer.unlock") {
     continue;
 }
 
+// ----------------------------------------------------------------
+// PIXEL FILL
+// ----------------------------------------------------------------
+if (type == "req.pixel.fill") {
+    std::string projectId;
+    {
+        std::lock_guard<std::mutex> lk(g_stateMutex);
+        projectId = session->currentProjectId;
+    }
 
+    if (projectId.empty()) {
+        send_to_session(session, make_message("err.operation_failed",
+            json{ {"code","ERR_NO_PROJECT"},
+                  {"message","Rejoignez un projet d'abord"} }, reqId));
+        continue;
+    }
+
+    std::string layerId = payload.value("layerId", "");
+    if (layerId.empty() || !payload.contains("x") || !payload.contains("y") || !payload.contains("color")) {
+        send_to_session(session, make_message("err.invalid_payload",
+            json{ {"code","ERR_INVALID_PAYLOAD"},
+                  {"message","layerId, x, y ou color manquant pour le remplissage"} }, reqId));
+        continue;
+    }
+
+    auto ps = get_project_state(projectId);
+    std::uint64_t seq = 0;
+    std::string   timestamp = current_timestamp_iso8601();
+    {
+        std::lock_guard<std::mutex> lk(ps->mtx);
+        ps->serverSeq += 1;
+        seq = ps->serverSeq;
+    }
+
+    //Sauvegarde propre dans ta base de données avec ton format d'événement
+    g_db->save_event(projectId, layerId, "pixel.fill", payload.dump(), seq, timestamp);
+
+    //Broadcast aux autres clients avec la même structure que les autres événements
+    broadcast_to_room(projectId, make_message("evt.pixel.fill.applied",
+        json{ {"projectId",  projectId},
+              {"serverSeq",  seq},
+              {"fromConnId", session->id},
+              {"userId",     session->userId},
+              {"fill",       payload} } // On encapsule les données dans "fill"
+    ), session->id);
+
+    //Accusé de réception
+    send_to_session(session, make_message("res.pixel.fill.accepted",
+        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+
+    std::cout << "Saved pixel fill (seq=" << seq << ") project=" << projectId << "\n";
+    continue;
+}
 // ----------------------------------------------------------------
 // PROJECT SPRITES SYNC
 // ----------------------------------------------------------------

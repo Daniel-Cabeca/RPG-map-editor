@@ -6,6 +6,7 @@
 #include "editor/layers/layermanager.h"
 #include "editor/layers/layer.h"
 #include "editor/layers/pixelLayer.h"
+#include "outilremplissage.h"
 #include "projects/rpgmap_archive.h"
 
 #include <QColorDialog>
@@ -639,8 +640,11 @@ void MainWindow::setupModeButtons()
 
     m_btnObjectSelection = new QPushButton(QStringLiteral("🔲 Sélection"), this);
     m_btnLayerOffset     = new QPushButton(QStringLiteral("⤢ Couche"), this);
+    m_btnRemplissage = new QPushButton(QStringLiteral("🪣 Remplissage"), this);
+
     decorateButton(m_btnObjectSelection);
     decorateButton(m_btnLayerOffset);
+    decorateButton(m_btnRemplissage);
 
     m_btnShapes = new QToolButton(this);
     m_shapesMenu = new QMenu(m_btnShapes);
@@ -684,6 +688,7 @@ void MainWindow::setupModeButtons()
 
     connect(m_btnObjectSelection, &QPushButton::clicked, this, &MainWindow::choix_selection_objets);
     connect(m_btnLayerOffset,     &QPushButton::clicked, this, &MainWindow::choix_layer_offset);
+    connect(m_btnRemplissage,     &QPushButton::clicked, this, &MainWindow::choix_remplissage);
 
     updateShapesButtonLabel();
 }
@@ -722,6 +727,8 @@ void MainWindow::updateModeButtons()
         ui->btn_brosse->setChecked(m_interactionMode == InteractionMode::Brush);
     if (ui->btn_gomme)
         ui->btn_gomme->setChecked(m_interactionMode == InteractionMode::Eraser);
+    if (m_btnRemplissage)
+        m_btnRemplissage->setChecked(m_interactionMode == InteractionMode::Fill);
 }
 
 void MainWindow::updateShapesButtonLabel()
@@ -2509,20 +2516,32 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
             if (worldPos.x() >= 0 && worldPos.x() < getMapWidth() &&
                 worldPos.y() >= 0 && worldPos.y() < getMapHeight()) {
 
-                m_pointsTraitCourant.clear();
-                m_hasSentChunkDuringCurrentStroke = false;
-                beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
+                if (auto* fillTool = dynamic_cast<outilremplissage*>(currentTool)) {
+                    beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
 
-                m_timerReseau->start();
+                    fillTool->appliquer(worldPos, *activeLayer);
+                    sendFill(activeLayer->getId(), worldPos, fillTool->getCouleur());
 
-                currentTool->setDernierePosition(worldPos);
-                currentTool->appliquer(worldPos, *activeLayer);
+                    endUndoTransaction();
+                    update();
+                    refreshMinimap();
+                } else {
+                    // C'est un pinceau ou une gomme classique (ton code d'origine)
+                    m_pointsTraitCourant.clear();
+                    m_hasSentChunkDuringCurrentStroke = false;
+                    beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
 
-                m_pointsTraitCourant.append(worldPos);
+                    m_timerReseau->start();
 
-                int brushSize = static_cast<int>(currentTool->getTailleCurseur());
-                update(strokeDirtyRect(worldPos, worldPos, brushSize));
-                refreshMinimap();
+                    currentTool->setDernierePosition(worldPos);
+                    currentTool->appliquer(worldPos, *activeLayer);
+
+                    m_pointsTraitCourant.append(worldPos);
+
+                    int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+                    update(strokeDirtyRect(worldPos, worldPos, brushSize));
+                    refreshMinimap();
+                }
             }
         }
     }
@@ -2788,6 +2807,32 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 // ============================================================================
 // Choix des outils et mise à jour de l'interface associée
 // ============================================================================
+void MainWindow::choix_remplissage() {
+    // Reset other states
+    m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
+    sprites.clear_selection();
+    if (m_spriteSelector) {
+        m_spriteSelector->setSelectedSprites({});
+    }
+
+    // Ensure we are on a pixel layer
+    ensureActivePixelLayer();
+    updateLayerDisplay();
+
+    // Set the tool (Adjust the index if your fill tool is not at [2])
+    toolManager.setActiveTool(toolManager.getTools()[2]);
+
+    // Set the interaction mode
+    setInteractionMode(InteractionMode::Fill);
+
+    // Update the cursor (You might want to make a bucket cursor in update_curseur later)
+    update_curseur();
+}
 
 void MainWindow::choix_brosse() {
     m_selectedSpritePlacementIndex = -1;
@@ -3344,6 +3389,38 @@ void MainWindow::sendPoints(const QVector<QPoint>& points) {
 
 // ===== RESEAU — RECEPTION =====
 
+void MainWindow::receiveFill(const QVariantMap& rawPayload) {
+    if (rawPayload.isEmpty()) return;
+
+    // Désencapsulation pour gérer à la fois le temps réel (evt.pixel.fill.applied)
+    // et le chargement de l'historique initial (pixel.fill)
+    QVariantMap fillData = rawPayload;
+    if (fillData.contains("fill") && fillData["fill"].canConvert<QVariantMap>()) {
+        fillData = fillData["fill"].toMap();
+    }
+
+    if (fillData.isEmpty()) return;
+
+    int targetLayerId = fillData["layerId"].toString().toInt();
+    Layer* targetLayer = layer_manager.getLayer(targetLayerId);
+
+    if (auto* pixelLayer = dynamic_cast<PixelLayer*>(targetLayer)) {
+        int x = fillData["x"].toInt();
+        int y = fillData["y"].toInt();
+
+        QVariantMap colorMap = fillData["color"].toMap();
+        QColor fillColor(
+            colorMap["r"].toInt(),
+            colorMap["g"].toInt(),
+            colorMap["b"].toInt()
+            );
+        fillColor.setAlphaF(colorMap.value("a", 1.0).toDouble());
+
+        pixelLayer->fill(QPoint(x, y), fillColor);
+
+        markVisualStateDirty(false);
+    }
+}
 void MainWindow::receivePoints(const QVariantMap &rawPayload) {
     if (rawPayload.isEmpty()) return;
 
@@ -3469,6 +3546,10 @@ void MainWindow::applyIncomingEvent(const QVariantMap& data)
     else if (type.startsWith("layer.") || type.startsWith("evt.layer.")) {
         receivedMsgLayer(type, payload);
     }
+    else if (type == "evt.pixel.fill.applied" || type == "pixel.fill") { // pixel.fill pour la lecture de l'historique initial
+        receiveFill(payload);
+    }
+
 }
 
 void MainWindow::loadProjectHistory(const QJsonArray& history)
@@ -3781,8 +3862,6 @@ void MainWindow::showLayerLockedWarning(const QString& lockedByUsername)
 }
 
 
-
-
 // ===== UTILITAIRES =====
 // ============================================================================
 // Caméra, zoom, clavier et branchement WebSocket
@@ -3796,6 +3875,36 @@ void MainWindow::refreshMinimap() {
     if (m_minimap) {
         m_minimap->update();
     }
+}
+void MainWindow::sendFill(int layerId, const QPoint& point, const QColor& color) {
+    if (!m_ws || !m_ws->isValid()) return;
+
+    QJsonObject colorObj;
+    colorObj["r"] = color.red();
+    colorObj["g"] = color.green();
+    colorObj["b"] = color.blue();
+    colorObj["a"] = color.alphaF();
+
+    QJsonObject payload;
+    payload["layerId"] = QString::number(layerId);
+    payload["x"] = point.x();
+    payload["y"] = point.y();
+    payload["color"] = colorObj;
+
+    QJsonArray undoCommands;
+    if (m_pendingPixelUndoLayerId == layerId && !m_pendingPixelUndoBeforeImage.isNull()) {
+        QJsonObject undoPayload;
+        undoPayload["layerId"] = QString::number(layerId);
+        undoPayload["imagePngBase64"] = encodeImageToBase64Png(m_pendingPixelUndoBeforeImage);
+        undoCommands.append(makeUndoCommand(QStringLiteral("layer.bitmap.replace"), undoPayload));
+    }
+    attachUndoMetadata(payload, undoCommands);
+
+    QJsonObject message;
+    message["type"] = "req.pixel.fill";
+    message["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
 }
 
 void MainWindow::envoyerTraitEnCours() {
@@ -4114,6 +4223,9 @@ void  MainWindow::disableEditingTools(){
 
     if (m_btnLayerOffset)
         m_btnLayerOffset->setEnabled(editable);
+
+    if (m_btnRemplissage)
+        m_btnRemplissage->setEnabled(editable);
 
     // gestion des couches
     if (ui->btn_addLayer)

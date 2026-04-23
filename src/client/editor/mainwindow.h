@@ -51,7 +51,8 @@ enum class InteractionMode {
     Eraser,
     ObjectSelection,
     ObjectMove,
-    LayerOffset
+    LayerOffset,
+    Fill
 };
 
 enum class ShapeDrawMode {
@@ -189,6 +190,7 @@ private:
 
     QCursor m_mapCursor;
 
+    QPushButton* m_btnRemplissage = nullptr;
     QPushButton* m_btnObjectSelection = nullptr;
     QPushButton* m_btnLayerOffset     = nullptr;
     QToolButton* m_btnShapes          = nullptr;
@@ -289,6 +291,8 @@ private:
     void pasteCopiedObjects();
     bool sendSpritePlacementImage(int layerId, const QImage& spriteImage, const QPoint& worldPos, const QString& objectId);
     bool tryPlaceSelectedSpriteAt(const QPoint& screenPos);
+    void sendFill(int layerId, const QPoint& point, const QColor& color);
+    void receiveFill(const QVariantMap& payload);
 
     QImage renderVisibleBaseImage() const;
     void promptExportImage();
@@ -326,6 +330,7 @@ private slots:
     void choix_gomme();
     void choix_selection_objets();
     void choix_decalage_objets();
+    void choix_remplissage();
     void changer_taille(int valeur);
     void changer_opacite(int valeur);
     void changer_couleur();

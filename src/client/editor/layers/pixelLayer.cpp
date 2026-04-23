@@ -55,7 +55,7 @@ QPainterPath buildStrokeShapePath(const QPointF& center, float size, StrokeShape
     }
 
     return path;
-}
+} //end namespace
 
 void paintStroke(QImage& image,
                  const QPoint& start,
@@ -65,37 +65,63 @@ void paintStroke(QImage& image,
                  StrokeShape shape,
                  QPainter::CompositionMode compositionMode)
 {
-    // Dessine un trait continu en échantillonnant plusieurs formes
-    // intermédiaires entre le point de départ et le point d'arrivée.
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setCompositionMode(compositionMode);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(color);
 
-    const QPointF from(start);
-    const QPointF to(end);
+    //Configurer le stylo (QPen)
+    QPen pen(color);
+    pen.setWidthF(std::max(1.0f, size));
+    pen.setJoinStyle(Qt::RoundJoin); // Pour que les angles soient doux
 
-    const qreal dx = to.x() - from.x();
-    const qreal dy = to.y() - from.y();
-    const qreal distance = std::hypot(dx, dy);
+    //Définir la forme de la brosse via le CapStyle
+    switch (shape) {
+    case StrokeShape::Square:
+        pen.setCapStyle(Qt::SquareCap);
+        break;
+    case StrokeShape::Round:
+    default:
+        pen.setCapStyle(Qt::RoundCap);
+        break;
+    }
 
-    // Plus la brosse est large, plus l'espacement entre deux échantillons peut
-    // être grand sans créer de trous visibles dans le trait.
-    const qreal step = std::max<qreal>(1.0, std::max<qreal>(1.0, size) / 4.0);
-    const int samples = (distance <= 0.0)
-                            ? 0
-                            : std::max(1, static_cast<int>(std::ceil(distance / step)));
+    painter.setPen(pen);
 
-    for (int i = 0; i <= samples; ++i) {
-        const qreal t = (samples == 0) ? 0.0 : static_cast<qreal>(i) / samples;
-        const QPointF center(from.x() + dx * t, from.y() + dy * t);
-        painter.drawPath(buildStrokeShapePath(center, size, shape));
+    //Dessiner la ligne en UN SEUL appel
+    //QPainter gère nativement le cas où start == end en dessinant juste un point (cap).
+    painter.drawLine(start, end);
+
+    // --- GESTION DU LOSANGE (Cas particulier) ---
+    if (shape == StrokeShape::Diamond) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+
+        const QPointF from(start);
+        const QPointF to(end);
+        const qreal dx = to.x() - from.x();
+        const qreal dy = to.y() - from.y();
+        const qreal distance = std::hypot(dx, dy);
+
+        const qreal step = std::max<qreal>(1.0, std::max<qreal>(1.0, size) / 4.0);
+        const int samples = (distance <= 0.0) ? 0 : std::max(1, static_cast<int>(std::ceil(distance / step)));
+
+        for (int i = 0; i <= samples; ++i) {
+            const qreal t = (samples == 0) ? 0.0 : static_cast<qreal>(i) / samples;
+            const QPointF center(from.x() + dx * t, from.y() + dy * t);
+
+            // Code inliné pour le losange pour éviter d'appeler buildStrokeShapePath
+            const qreal half = size / 2.0;
+            QPolygonF diamond;
+            diamond << QPointF(center.x(), center.y() - half)
+                    << QPointF(center.x() + half, center.y())
+                    << QPointF(center.x(), center.y() + half)
+                    << QPointF(center.x() - half, center.y());
+            painter.drawPolygon(diamond);
+        }
     }
 }
 
-} // namespace
-
+}
 // ============================================================================
 // Construction de la couche pixel
 // ============================================================================

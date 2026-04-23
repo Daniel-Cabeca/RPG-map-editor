@@ -337,7 +337,7 @@ protected:
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
-
+    void repositionChat();
 private slots:
     // ===== OUTILS =====
     void choix_brosse();

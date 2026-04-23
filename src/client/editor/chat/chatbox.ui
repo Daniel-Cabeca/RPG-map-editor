@@ -12,7 +12,9 @@
   </property>
   <property name="styleSheet">
    <string>
-    #ChatBox { background: transparent; }
+    #ChatBox {
+    background: transparent;
+    }
     #toggleButton {
     background-color: #2b2d31;
     color: #c8ccd2;
@@ -27,6 +29,17 @@
     background-color: rgba(43, 45, 49, 230);
     border: 1px solid #444;
     }
+    #scrollArea {
+    background-color: transparent;
+    border: none;
+    }
+    #scrollAreaViewport {
+    background-color: rgba(43, 45, 49, 230);
+    border: none;
+    }
+    #scrollAreaWidgetContents {
+    background-color: rgba(43, 45, 49, 230);
+    }
     #messageInput {
     background-color: #1e1f22;
     color: white;
@@ -39,6 +52,11 @@
     color: white;
     border-radius: 3px;
     font-weight: bold;
+    }
+    QLabel[chatMessage="true"] {
+    color: white;
+    background: transparent;
+    margin-bottom: 5px;
     }
    </string>
   </property>

@@ -15,6 +15,28 @@ QWidget {
     font-size: 13px;
 }
 
+
+/* ===== Zones scrollables / vues abstraites ===== */
+/* CORRECTION : certains widgets complexes (QScrollArea, viewport, vues Qt)
+   continuaient à utiliser le thème natif de l'OS sur certaines machines,
+   ce qui provoquait des fonds blancs malgré le thème sombre global.        */
+QAbstractScrollArea,
+QAbstractItemView,
+QScrollArea,
+QListView,
+QTreeView,
+QTableView {
+    background-color: #23252b;
+    color: #f2f4f8;
+    border: 1px solid #3d414b;
+    selection-background-color: #4f8cff;
+    selection-color: white;
+}
+
+QAbstractScrollArea > QWidget > QWidget {
+    background-color: #23252b;
+}
+
 /* ===== Dialogues génériques ===== */
 QDialog {
     background-color: #1e1f22;

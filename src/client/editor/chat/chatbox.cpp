@@ -1,12 +1,29 @@
 #include "chatbox.h"
 #include "ui_chatbox.h"
-#include <QLabel>
-#include <QTimer>
-#include <QScrollBar>
-#include <QResizeEvent>
 #include <QApplication>
+#include <QLabel>
+#include <QResizeEvent>
+#include <QScrollBar>
+#include <QTimer>
+
 ChatBox::ChatBox(QWidget *parent) : QWidget(parent), ui(new Ui::ChatBox) {
     ui->setupUi(this);
+
+    // Force le fond stylé sur les conteneurs critiques du chat pour éviter
+    // que certains sous-widgets retombent sur le thème natif de l'OS
+    this->setAttribute(Qt::WA_StyledBackground, true);
+    ui->chatContent->setAttribute(Qt::WA_StyledBackground, true);
+    ui->scrollAreaWidgetContents->setAttribute(Qt::WA_StyledBackground, true);
+
+    // Le viewport du QScrollArea n'existe pas dans le .ui : on lui donne donc
+    // un objectName afin qu'il puisse être stylé par la feuille de style
+    ui->scrollArea->viewport()->setObjectName("scrollAreaViewport");
+    ui->scrollArea->viewport()->setAttribute(Qt::WA_StyledBackground, true);
+    ui->scrollArea->viewport()->setAutoFillBackground(false);
+
+    // Reapplique la feuille de style locale maintenant que tous les objectName
+    // nécessaires existent réellement
+    this->setStyleSheet(this->styleSheet());
 
     // Apparait sous sa forme compacte
     ui->chatContent->setVisible(false);
@@ -66,9 +83,16 @@ void ChatBox::onSendClicked() {
 }
 
 void ChatBox::addMessage(const QString &user, const QString &text) {
-    QLabel *msgLabel = new QLabel(QString("<b>%1:</b> %2").arg(user, text), this);
+    const QString safeUser = user.toHtmlEscaped();
+    const QString safeText = text.toHtmlEscaped();
+
+    QLabel *msgLabel = new QLabel(
+        QString("<span style=\"color: white;\"><b>%1:</b> %2</span>").arg(safeUser, safeText),
+        ui->scrollAreaWidgetContents
+    );
     msgLabel->setWordWrap(true);
-    msgLabel->setStyleSheet("color: white; margin-bottom: 5px;");
+    msgLabel->setTextFormat(Qt::RichText);
+    msgLabel->setProperty("chatMessage", true);
 
     ui->messagesLayout->insertWidget(ui->messagesLayout->count() - 1, msgLabel);
 

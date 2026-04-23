@@ -1,21 +1,15 @@
 #include "mainwindow.h"
 #include "editor/tools/outilbrosse.h"
 #include "editor/tools/outilgomme.h"
-#include "minimap.h"
+#include "editor/mainwindow/minimap.h"
 #include "./ui_mainwindow.h"
 #include "editor/layers/layermanager.h"
 #include "editor/layers/layer.h"
 #include "editor/layers/pixelLayer.h"
-#include "outilremplissage.h"
 #include "projects/rpgmap_archive.h"
 
 #include <QColorDialog>
 #include <QAction>
-#include <QActionGroup>
-#include <QFileDialog>
-#include <QFileInfo>
-#include <QImageWriter>
-#include <QMenuBar>
 #include <QMessageBox>
 #include <QVector>
 #include <QBuffer>
@@ -30,10 +24,8 @@
 #include <QCheckBox>
 #include <QSet>
 #include <QSizePolicy>
-#include <QUuid>
 #include <QtGlobal>
 #include <QLabel>
-#include <QRegularExpression>
 #include <QStatusBar>
 #include <QShortcut>
 #include <algorithm>
@@ -42,131 +34,10 @@
 #include <QInputDialog>
 
 // ============================================================================
-// Fonctions utilitaires locales au fichier
-// ============================================================================
-
-namespace {
-constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
-constexpr double SHAPE_PI = 3.14159265358979323846;
-
-QString brushShapeName(StrokeShape shape)
-{
-    switch (shape) {
-    case StrokeShape::Square:  return QStringLiteral("Carrée");
-    case StrokeShape::Diamond: return QStringLiteral("Losange");
-    case StrokeShape::Round:
-    default:                   return QStringLiteral("Ronde");
-    }
-}
-
-QString brushShapeToPayload(StrokeShape shape)
-{
-    switch (shape) {
-    case StrokeShape::Square:  return QStringLiteral("square");
-    case StrokeShape::Diamond: return QStringLiteral("diamond");
-    case StrokeShape::Round:
-    default:                   return QStringLiteral("round");
-    }
-}
-
-StrokeShape brushShapeFromPayload(const QString& shape)
-{
-    if (shape == QStringLiteral("square")) {
-        return StrokeShape::Square;
-    }
-    if (shape == QStringLiteral("diamond")
-        || shape == QStringLiteral("flat")
-        || shape == QStringLiteral("line")) {
-        return StrokeShape::Diamond;
-    }
-    return StrokeShape::Round;
-}
-
-void appendUniquePoint(QVector<QPoint>& points, const QPoint& point)
-{
-    if (points.isEmpty() || points.last() != point) {
-        points.append(point);
-    }
-}
-
-void appendLinePoints(QVector<QPoint>& points, QPoint start, QPoint end)
-{
-    int x0 = start.x();
-    int y0 = start.y();
-    const int x1 = end.x();
-    const int y1 = end.y();
-
-    const int dx = std::abs(x1 - x0);
-    const int sx = (x0 < x1) ? 1 : -1;
-    const int dy = -std::abs(y1 - y0);
-    const int sy = (y0 < y1) ? 1 : -1;
-    int err = dx + dy;
-
-    while (true) {
-        appendUniquePoint(points, QPoint(x0, y0));
-        if (x0 == x1 && y0 == y1) {
-            break;
-        }
-        const int e2 = 2 * err;
-        if (e2 >= dy) {
-            err += dy;
-            x0 += sx;
-        }
-        if (e2 <= dx) {
-            err += dx;
-            y0 += sy;
-        }
-    }
-}
-QString encodeImageToBase64Png(const QImage& image)
-{
-    if (image.isNull()) {
-        return QString();
-    }
-
-    QByteArray pngBytes;
-    QBuffer buffer(&pngBytes);
-    buffer.open(QIODevice::WriteOnly);
-    image.save(&buffer, "PNG");
-    return QString::fromLatin1(pngBytes.toBase64());
-}
-
-QImage decodeImageFromBase64Png(const QString& base64)
-{
-    if (base64.isEmpty()) {
-        return QImage();
-    }
-
-    const QByteArray bytes = QByteArray::fromBase64(base64.toLatin1());
-    QImage image;
-    image.loadFromData(bytes, "PNG");
-    return image;
-}
-
-QString defaultProjectFileStem(const QString& name)
-{
-    QString stem = name.trimmed();
-    if (stem.isEmpty()) {
-        stem = QStringLiteral("project");
-    }
-
-    stem.replace(QRegularExpression(QStringLiteral(R"([^A-Za-z0-9_\-]+)")), QStringLiteral("_"));
-    stem.replace(QRegularExpression(QStringLiteral(R"(_+)")), QStringLiteral("_"));
-    stem.remove(QRegularExpression(QStringLiteral(R"(^_+|_+$)")));
-
-    if (stem.isEmpty()) {
-        stem = QStringLiteral("project");
-    }
-    return stem;
-}
-}
-
-// ============================================================================
 // Configuration globale de l'éditeur
 // ============================================================================
 
-int REFRESH_RATE = 5; //in ms, refresh rate of sending to the server
-float BRUSH_SIZE_INCREMENT = 10; // incrément interne en pixels équivalents
+constexpr int REFRESH_RATE = 5; //in ms, refresh rate of sending to the server
 
 // ============================================================================
 // Construction de la fenêtre principale et initialisation de l'éditeur
@@ -177,11 +48,12 @@ MainWindow::MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters, int sca
 {
 }
 
-MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
+MainWindow::MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx, int mapHeightPx, int scaleMeters, int scalePixels, QWidget *parent)
     : QMainWindow(parent)
-    , ui(new Ui::MainWindow)
-    , m_myUserId(myUserId)
+    , m_projectId(projectId)
     , m_myProjectRole(myProjectRole)
+    , ui(new Ui::MainWindow)
+    , sprites(projectId >= 0 ? QString::number(projectId) : QString())
     , layer_manager(qMax(1, mapWidthPx), qMax(1, mapHeightPx))
     , m_mapWidthPx(qMax(1, mapWidthPx))
     , m_mapHeightPx(qMax(1, mapHeightPx))
@@ -189,13 +61,24 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
     , m_scalePixels(qMax(1, scalePixels))
     , m_metersPerPixel(static_cast<double>(qMax(1, scaleMeters)) / static_cast<double>(qMax(1, scalePixels)))
 {
-    // Initialise les widgets générés par Qt Designer et branche le chargeur
-    // de sprites par défaut utilisé par le gestionnaire de couches.
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
 
-    disableEditingTools();      //si spectateur, desactiver les outils d'edition
+    disableEditingTools(); //si spectateur, desactiver les outils d'edition
 
+    initializeProjectMenuAndToolbar();
+    initializeSpriteDockAndDnD();
+    initializeShortcutsAndTracking();
+    initializeEditorConnections();
+    initializeStatusWidgetsAndInitialState();
+    initializeChattingWindow();
+}
+
+MainWindow::~MainWindow() {
+    delete ui;
+}
+
+void MainWindow::initializeProjectMenuAndToolbar() {
     if (ui->menubar) {
         QMenu* projectMenu = ui->menubar->addMenu(QStringLiteral("Projet"));
         QAction* exportImageAction = projectMenu->addAction(QStringLiteral("Exporter l'image…"));
@@ -205,19 +88,18 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
         connect(exportArchiveAction, &QAction::triggered, this, &MainWindow::promptExportArchive);
     }
 
-    // Prépare les boutons de modes puis positionne la barre d'outils supérieure.
     setupModeButtons();
     setupOffsetButtons();
+    setupAddLayerButton();
     updateTopToolbarLayout();
+}
 
-    // ------------------------------------------------------------------------
-    // Sélecteur de sprites dockable : ouverture, synchronisation de la sélection
-    // et insertion rapide d'un sprite sur double-clic.
-    // ------------------------------------------------------------------------
-    m_spriteSelector = new sprite_window(this); //pour le sélecteur de sprites
+void MainWindow::initializeSpriteDockAndDnD() {
+    m_spriteSelector = new sprite_window(this);
     addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
     m_spriteSelector->hide();
     reloadSpriteWindow();
+
     connect(m_spriteSelector, &sprite_window::spriteToggled, this, [this](int index, bool selected) {
         if (selected != this->sprites.isSelected(index)) {
             this->sprites.toggle_sprite_selection(index);
@@ -235,6 +117,7 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
             this->update_curseur();
         }
     });
+
     connect(m_spriteSelector, &sprite_window::spriteDoubleClicked, this, [this](int index) {
         if (!this->sprites.isSelected(index)) {
             this->sprites.toggle_sprite_selection(index);
@@ -251,15 +134,25 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
         this->update_curseur();
         this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
     });
+
     connect(m_spriteSelector, &sprite_window::addSpriteRequested, this, [this]() {
-        if (this->sprites.addSprite(this->m_spriteSelector)) {
+        QVector<QImage> importedSprites;
+        if (this->sprites.addSprite(this->m_spriteSelector, &importedSprites)) {
             this->reloadSpriteWindow();
+            if (!importedSprites.isEmpty()) {
+                this->sendProjectSpritesSync(importedSprites);
+            }
         }
     });
-    setAcceptDrops(true); // Allow the window to receive drops
 
-    // Les widgets d'interface gardent un curseur standard afin de réserver
-    // les curseurs spéciaux à la zone de dessin.
+    connect(m_spriteSelector, &QDockWidget::visibilityChanged, this, [this](bool){
+        QTimer::singleShot(50, this, &MainWindow::repositionChat);
+    });
+
+    setAcceptDrops(true);
+}
+
+void MainWindow::initializeShortcutsAndTracking() {
     const QList<QWidget*> widgetsUI = {
         ui->layerPanel,
         ui->layerList,
@@ -284,16 +177,17 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
     };
 
     for (QWidget* w : widgetsUI) {
-        if (w) w->setCursor(Qt::ArrowCursor);
+        if (w) {
+            w->setCursor(Qt::ArrowCursor);
+        }
     }
 
-    // Raccourcis de navigation clavier dans la carte (flèches + ZQSD).
-    auto addMoveShortcut = [&](int key, const QPointF& d){
+    auto addMoveShortcut = [&](int key, const QPointF& d) {
         auto* act = new QAction(this);
         act->setShortcut(QKeySequence(key));
         act->setShortcutContext(Qt::ApplicationShortcut);
-        this->addAction(act);
-        connect(act, &QAction::triggered, this, [this, d]{
+        addAction(act);
+        connect(act, &QAction::triggered, this, [this, d] {
             m_camera += d * (50.0 / m_zoom);
             update();
         });
@@ -308,7 +202,6 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
     addMoveShortcut(Qt::Key_Q,     QPointF(-1, 0));
     addMoveShortcut(Qt::Key_D,     QPointF(+1, 0));
 
-    // Raccourcis Ctrl+... robustes même quand le focus est sur un widget enfant.
     auto* undoShortcut = new QShortcut(QKeySequence::Undo, this);
     undoShortcut->setContext(Qt::WindowShortcut);
     connect(undoShortcut, &QShortcut::activated, this, [this] {
@@ -327,62 +220,63 @@ MainWindow::MainWindow(int myUserId, ProjectRole myProjectRole, int mapWidthPx, 
         pasteCopiedObjects();
     });
 
-    // Action rapide pour revenir à la fenêtre des projets.
-    auto* backAction = new QAction(QStringLiteral("\u2190 Projets"), this);
-    ui->menubar->addAction(backAction);
+    auto* backAction = new QAction(QStringLiteral("← Projets"), this);
+    if (ui->menubar) {
+        ui->menubar->addAction(backAction);
+    }
     connect(backAction, &QAction::triggered, this, &QWidget::close);
 
-    this->setWindowTitle("RPG Layer Editor - Paint App");
-    this->setMouseTracking(true);
+    setWindowTitle("RPG Layer Editor - Paint App");
+    setMouseTracking(true);
 
     if (centralWidget()) {
         enableMouseTrackingRecursively(centralWidget());
     }
 
     update_curseur();
+}
 
-    // La minimap reflète l'état courant des couches et de la caméra.
-    m_minimap = new Minimap(&layer_manager, this, ui->minimapContainer);
-    QVBoxLayout* minimapLayout = new QVBoxLayout(ui->minimapContainer);
-    minimapLayout->setContentsMargins(0, 0, 0, 0);
-    minimapLayout->addWidget(m_minimap);
-
-    // Appel initial du layout gauche (APRÈS updateTopToolbarLayout)
-    updateLeftPanelLayout();
-
-    // ===== CONNEXIONS OUTILS =====
+void MainWindow::initializeEditorConnections() {
     connect(ui->btn_brosse, &QPushButton::clicked, this, &MainWindow::choix_brosse);
     connect(ui->btn_gomme,  &QPushButton::clicked, this, &MainWindow::choix_gomme);
     connect(ui->sprites, &QPushButton::clicked, this, &MainWindow::toggle_sprite_window);
+
     connect(ui->slider_espacement, &QSlider::valueChanged, [this](int value) {
         sprites.setEspacement(value);
     });
     ui->slider_espacement->setValue(static_cast<int>(sprites.getEspacement() * 100));
-    connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v){
+
+    connect(ui->sliderTaille, &QSlider::valueChanged, this, [this](int v) {
         updateToolSizeLabel(v);
         changer_taille(v);
         if (toolManager.getActiveTool()) {
             update_curseur();
         }
     });
-    connect(ui->sliderOpacite, &QSlider::valueChanged, this, [this](int v){
+
+    connect(ui->sliderOpacite, &QSlider::valueChanged, this, [this](int v) {
         ui->opacityLabel->setText(QString::number(v) + " %");
         changer_opacite(v);
     });
 
     connect(ui->btn_couleur, &QPushButton::clicked, this, &MainWindow::changer_couleur);
 
-    // ===== CONNEXIONS CALQUES =====
-    connect(ui->btn_addLayer,    &QPushButton::clicked, this, &MainWindow::onAddLayer);
     connect(ui->btn_removeLayer, &QPushButton::clicked, this, &MainWindow::onRemoveLayer);
     connect(ui->layerList, &QListWidget::itemClicked, this, &MainWindow::onLayerClicked);
-    //connect(ui->layerList, &QListWidget::itemDoubleClicked, this, &MainWindow::onLayerDoubleClicked);
     connect(ui->layerList, &QListWidget::itemChanged, this, &MainWindow::onLayerVisibilityChanged);
 
-    // Timer utilisé pour envoyer les traits pixel par paquets pendant le dessin.
     m_timerReseau = new QTimer(this);
     m_timerReseau->setInterval(REFRESH_RATE);
     connect(m_timerReseau, &QTimer::timeout, this, &MainWindow::envoyerTraitEnCours);
+}
+
+void MainWindow::initializeStatusWidgetsAndInitialState() {
+    m_minimap = new Minimap(&layer_manager, this, ui->minimapContainer);
+    QVBoxLayout* minimapLayout = new QVBoxLayout(ui->minimapContainer);
+    minimapLayout->setContentsMargins(0, 0, 0, 0);
+    minimapLayout->addWidget(m_minimap);
+
+    updateLeftPanelLayout();
 
     if (ui->statusbar) {
         m_scaleIndicator = new QLabel(this);
@@ -640,11 +534,8 @@ void MainWindow::setupModeButtons()
 
     m_btnObjectSelection = new QPushButton(QStringLiteral("🔲 Sélection"), this);
     m_btnLayerOffset     = new QPushButton(QStringLiteral("⤢ Couche"), this);
-    m_btnRemplissage = new QPushButton(QStringLiteral("🪣 Remplissage"), this);
-
     decorateButton(m_btnObjectSelection);
     decorateButton(m_btnLayerOffset);
-    decorateButton(m_btnRemplissage);
 
     m_btnShapes = new QToolButton(this);
     m_shapesMenu = new QMenu(m_btnShapes);
@@ -688,7 +579,6 @@ void MainWindow::setupModeButtons()
 
     connect(m_btnObjectSelection, &QPushButton::clicked, this, &MainWindow::choix_selection_objets);
     connect(m_btnLayerOffset,     &QPushButton::clicked, this, &MainWindow::choix_layer_offset);
-    connect(m_btnRemplissage,     &QPushButton::clicked, this, &MainWindow::choix_remplissage);
 
     updateShapesButtonLabel();
 }
@@ -727,8 +617,6 @@ void MainWindow::updateModeButtons()
         ui->btn_brosse->setChecked(m_interactionMode == InteractionMode::Brush);
     if (ui->btn_gomme)
         ui->btn_gomme->setChecked(m_interactionMode == InteractionMode::Eraser);
-    if (m_btnRemplissage)
-        m_btnRemplissage->setChecked(m_interactionMode == InteractionMode::Fill);
 }
 
 void MainWindow::updateShapesButtonLabel()
@@ -2516,32 +2404,20 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
             if (worldPos.x() >= 0 && worldPos.x() < getMapWidth() &&
                 worldPos.y() >= 0 && worldPos.y() < getMapHeight()) {
 
-                if (auto* fillTool = dynamic_cast<outilremplissage*>(currentTool)) {
-                    beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
+                m_pointsTraitCourant.clear();
+                m_hasSentChunkDuringCurrentStroke = false;
+                beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
 
-                    fillTool->appliquer(worldPos, *activeLayer);
-                    sendFill(activeLayer->getId(), worldPos, fillTool->getCouleur());
+                m_timerReseau->start();
 
-                    endUndoTransaction();
-                    update();
-                    refreshMinimap();
-                } else {
-                    // C'est un pinceau ou une gomme classique (ton code d'origine)
-                    m_pointsTraitCourant.clear();
-                    m_hasSentChunkDuringCurrentStroke = false;
-                    beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
+                currentTool->setDernierePosition(worldPos);
+                currentTool->appliquer(worldPos, *activeLayer);
 
-                    m_timerReseau->start();
+                m_pointsTraitCourant.append(worldPos);
 
-                    currentTool->setDernierePosition(worldPos);
-                    currentTool->appliquer(worldPos, *activeLayer);
-
-                    m_pointsTraitCourant.append(worldPos);
-
-                    int brushSize = static_cast<int>(currentTool->getTailleCurseur());
-                    update(strokeDirtyRect(worldPos, worldPos, brushSize));
-                    refreshMinimap();
-                }
+                int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+                update(strokeDirtyRect(worldPos, worldPos, brushSize));
+                refreshMinimap();
             }
         }
     }
@@ -2807,32 +2683,6 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 // ============================================================================
 // Choix des outils et mise à jour de l'interface associée
 // ============================================================================
-void MainWindow::choix_remplissage() {
-    // Reset other states
-    m_selectedSpritePlacementIndex = -1;
-    m_isObjectBrushStroke = false;
-    m_isObjectEraserStroke = false;
-    m_isDraggingShape = false;
-    m_shapeDrawMode = ShapeDrawMode::None;
-    updateShapesButtonLabel();
-    sprites.clear_selection();
-    if (m_spriteSelector) {
-        m_spriteSelector->setSelectedSprites({});
-    }
-
-    // Ensure we are on a pixel layer
-    ensureActivePixelLayer();
-    updateLayerDisplay();
-
-    // Set the tool (Adjust the index if your fill tool is not at [2])
-    toolManager.setActiveTool(toolManager.getTools()[2]);
-
-    // Set the interaction mode
-    setInteractionMode(InteractionMode::Fill);
-
-    // Update the cursor (You might want to make a bucket cursor in update_curseur later)
-    update_curseur();
-}
 
 void MainWindow::choix_brosse() {
     m_selectedSpritePlacementIndex = -1;
@@ -3389,38 +3239,6 @@ void MainWindow::sendPoints(const QVector<QPoint>& points) {
 
 // ===== RESEAU — RECEPTION =====
 
-void MainWindow::receiveFill(const QVariantMap& rawPayload) {
-    if (rawPayload.isEmpty()) return;
-
-    // Désencapsulation pour gérer à la fois le temps réel (evt.pixel.fill.applied)
-    // et le chargement de l'historique initial (pixel.fill)
-    QVariantMap fillData = rawPayload;
-    if (fillData.contains("fill") && fillData["fill"].canConvert<QVariantMap>()) {
-        fillData = fillData["fill"].toMap();
-    }
-
-    if (fillData.isEmpty()) return;
-
-    int targetLayerId = fillData["layerId"].toString().toInt();
-    Layer* targetLayer = layer_manager.getLayer(targetLayerId);
-
-    if (auto* pixelLayer = dynamic_cast<PixelLayer*>(targetLayer)) {
-        int x = fillData["x"].toInt();
-        int y = fillData["y"].toInt();
-
-        QVariantMap colorMap = fillData["color"].toMap();
-        QColor fillColor(
-            colorMap["r"].toInt(),
-            colorMap["g"].toInt(),
-            colorMap["b"].toInt()
-            );
-        fillColor.setAlphaF(colorMap.value("a", 1.0).toDouble());
-
-        pixelLayer->fill(QPoint(x, y), fillColor);
-
-        markVisualStateDirty(false);
-    }
-}
 void MainWindow::receivePoints(const QVariantMap &rawPayload) {
     if (rawPayload.isEmpty()) return;
 
@@ -3546,10 +3364,6 @@ void MainWindow::applyIncomingEvent(const QVariantMap& data)
     else if (type.startsWith("layer.") || type.startsWith("evt.layer.")) {
         receivedMsgLayer(type, payload);
     }
-    else if (type == "evt.pixel.fill.applied" || type == "pixel.fill") { // pixel.fill pour la lecture de l'historique initial
-        receiveFill(payload);
-    }
-
 }
 
 void MainWindow::loadProjectHistory(const QJsonArray& history)
@@ -3862,6 +3676,8 @@ void MainWindow::showLayerLockedWarning(const QString& lockedByUsername)
 }
 
 
+
+
 // ===== UTILITAIRES =====
 // ============================================================================
 // Caméra, zoom, clavier et branchement WebSocket
@@ -3875,36 +3691,6 @@ void MainWindow::refreshMinimap() {
     if (m_minimap) {
         m_minimap->update();
     }
-}
-void MainWindow::sendFill(int layerId, const QPoint& point, const QColor& color) {
-    if (!m_ws || !m_ws->isValid()) return;
-
-    QJsonObject colorObj;
-    colorObj["r"] = color.red();
-    colorObj["g"] = color.green();
-    colorObj["b"] = color.blue();
-    colorObj["a"] = color.alphaF();
-
-    QJsonObject payload;
-    payload["layerId"] = QString::number(layerId);
-    payload["x"] = point.x();
-    payload["y"] = point.y();
-    payload["color"] = colorObj;
-
-    QJsonArray undoCommands;
-    if (m_pendingPixelUndoLayerId == layerId && !m_pendingPixelUndoBeforeImage.isNull()) {
-        QJsonObject undoPayload;
-        undoPayload["layerId"] = QString::number(layerId);
-        undoPayload["imagePngBase64"] = encodeImageToBase64Png(m_pendingPixelUndoBeforeImage);
-        undoCommands.append(makeUndoCommand(QStringLiteral("layer.bitmap.replace"), undoPayload));
-    }
-    attachUndoMetadata(payload, undoCommands);
-
-    QJsonObject message;
-    message["type"] = "req.pixel.fill";
-    message["payload"] = payload;
-
-    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
 }
 
 void MainWindow::envoyerTraitEnCours() {
@@ -4223,9 +4009,6 @@ void  MainWindow::disableEditingTools(){
 
     if (m_btnLayerOffset)
         m_btnLayerOffset->setEnabled(editable);
-
-    if (m_btnRemplissage)
-        m_btnRemplissage->setEnabled(editable);
 
     // gestion des couches
     if (ui->btn_addLayer)

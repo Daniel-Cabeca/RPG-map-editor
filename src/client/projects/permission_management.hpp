@@ -1,3 +1,7 @@
+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/* Permet d'accorder des permissions aux membres du projet, les permissions sont initialiser ici en fonction du role
+*/
+
 #pragma once
 #include "project_member.hpp"
 
@@ -7,7 +11,6 @@ public:
     static bool canDelete(ProjectRole role);
     static bool canShare(ProjectRole role);
     static bool canExport(ProjectRole role);
-    static bool canDuplicate(ProjectRole role);
     static bool canManagePermissions(ProjectRole role);
     static bool canEditProject(ProjectRole role);
     static bool canLeaveProject(ProjectRole role);

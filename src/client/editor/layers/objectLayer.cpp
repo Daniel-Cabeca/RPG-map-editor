@@ -4,6 +4,7 @@
 #include <QPolygonF>
 #include <QSet>
 #include <QUuid>
+#include <QTransform>
 
 // ============================================================================
 // Fonctions auxiliaires locales au fichier
@@ -57,13 +58,24 @@ ObjectLayer::ObjectLayer(sprite_loader* loader, int id_, const QString& name_, i
     : Layer(id_, name_, w, h), spriteLoader(loader) {}
 
 // ============================================================================
-// Dessin / suppression via les outils de l'éditeur
+// Dessin / suppression via les outils de l'éditeur avec clipping
 // ============================================================================
 
 void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPen &pen, StrokeShape)
 {
     // Impossible de peindre des objets si aucun chargeur de sprites n'est lié.
     if (!spriteLoader) return;
+
+    // 🎯 CONVERSION WORLD → LAYER SPACE + CLIPPING
+    QPoint layerStart, layerEnd;
+    bool startInLayer, endInLayer;
+
+    clampStrokeToLayerExtent(point, arrivee, layerStart, layerEnd, startInLayer, endInLayer);
+
+    // Si AUCUN des deux points n'est dans le calque, ignorer le trait
+    if (!startInLayer && !endInLayer) {
+        return;
+    }
 
     QImage spriteOriginal = spriteLoader->get_selectedSprite();
     if (spriteOriginal.isNull()) return;
@@ -74,16 +86,27 @@ void ObjectLayer::dessiner(const QPoint &point, const QPoint &arrivee, const QPe
     QPainter painter(&getImage());
 
     // Un clic simple pose un seul sprite ; un glisser trace une ligne de sprites.
-    if (point == arrivee) {
-        dessinerUnSprite(painter, arrivee, spriteActuel);
+    if (layerStart == layerEnd) {
+        dessinerUnSprite(painter, layerEnd, spriteActuel);
     } else {
-        dessinerLigneSprites(painter, point, arrivee, spriteActuel);
+        dessinerLigneSprites(painter, layerStart, layerEnd, spriteActuel);
     }
 }
 
 void ObjectLayer::supprimer(const QPoint &point, const QPoint &arrivee, float taille, StrokeShape shape)
 {
-    removeObjectsAlongStroke(point, arrivee, taille, shape);
+    // 🎯 CONVERSION WORLD → LAYER SPACE + CLIPPING
+    QPoint layerStart, layerEnd;
+    bool startInLayer, endInLayer;
+
+    clampStrokeToLayerExtent(point, arrivee, layerStart, layerEnd, startInLayer, endInLayer);
+
+    // Si AUCUN des deux points n'est dans le calque, ignorer le trait
+    if (!startInLayer && !endInLayer) {
+        return;
+    }
+
+    removeObjectsAlongStroke(layerStart, layerEnd, taille, shape);
 }
 
 QStringList ObjectLayer::removeObjectsAlongStroke(const QPoint& point, const QPoint& arrivee, float taille, StrokeShape shape)
@@ -131,7 +154,7 @@ QStringList ObjectLayer::removeObjectsAlongStroke(const QPoint& point, const QPo
 }
 
 // ============================================================================
-// Placement explicite d'objets
+// Placement explicite d'objets avec clipping
 // ============================================================================
 
 bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth, const QString& objectId)
@@ -145,13 +168,23 @@ bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWi
 
 bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth, const QString& objectId)
 {
+    return placeSpriteImageAtLayerPos(spriteOriginal, worldToLayerSpace(center), penWidth, objectId);
+}
+
+bool ObjectLayer::placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const QPoint& layerCenter, int penWidth, const QString& objectId)
+{
     if (spriteOriginal.isNull()) {
+        return false;
+    }
+
+    const QRect extent = getLayerExtent();
+    if (!extent.contains(layerCenter)) {
         return false;
     }
 
     const QImage spriteActuel = redimensionnerSprite(spriteOriginal, penWidth);
     QPainter painter(&getImage());
-    dessinerUnSprite(painter, center, spriteActuel, objectId);
+    dessinerUnSprite(painter, layerCenter, spriteActuel, objectId);
     return true;
 }
 
@@ -176,10 +209,18 @@ QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
 
 QString ObjectLayer::objectIdAt(const QPoint& worldPos) const
 {
+    // 🎯 CONVERSION WORLD → LAYER SPACE
+    QPoint layerPos = worldToLayerSpace(worldPos);
+
+    // Vérifier que le point est dans le calque
+    if (!getLayerExtent().contains(layerPos)) {
+        return QString();
+    }
+
     // Parcours inverse pour récupérer l'objet visuellement au-dessus si plusieurs
     // boîtes se recouvrent au même endroit.
     for (int i = objects.size() - 1; i >= 0; --i) {
-        if (objects.at(i).rectBounding().contains(worldPos)) {
+        if (objects.at(i).rectBounding().contains(layerPos)) {
             return objects.at(i).objectId;
         }
     }
@@ -238,6 +279,68 @@ bool ObjectLayer::moveObjectsBy(const QStringList& objectIds, const QPoint& delt
     return movedAny;
 }
 
+// ✨ NOUVEAU : rotation des objets
+bool ObjectLayer::rotateObjectsBy(const QStringList& objectIds, float angleDelta)
+{
+    if (objectIds.isEmpty()) {
+        return false;
+    }
+
+    const QSet<QString> idSet(objectIds.begin(), objectIds.end());
+    bool rotatedAny = false;
+
+    for (ObjetPlace& obj : objects) {
+        if (!idSet.contains(obj.objectId)) {
+            continue;
+        }
+
+        obj.rotation += angleDelta;
+        // Normaliser l'angle entre 0 et 360
+        while (obj.rotation >= 360.0f) {
+            obj.rotation -= 360.0f;
+        }
+        while (obj.rotation < 0.0f) {
+            obj.rotation += 360.0f;
+        }
+        rotatedAny = true;
+    }
+
+    if (rotatedAny) {
+        redessinerCouche();
+    }
+
+    return rotatedAny;
+}
+
+bool ObjectLayer::setObjectRotation(const QString& objectId, float angle)
+{
+    int idx = indexOfObjectById(objectId);
+    if (idx < 0) {
+        return false;
+    }
+
+    // Normaliser l'angle
+    while (angle >= 360.0f) {
+        angle -= 360.0f;
+    }
+    while (angle < 0.0f) {
+        angle += 360.0f;
+    }
+
+    objects[idx].rotation = angle;
+    redessinerCouche();
+    return true;
+}
+
+float ObjectLayer::getObjectRotation(const QString& objectId) const
+{
+    int idx = indexOfObjectById(objectId);
+    if (idx < 0) {
+        return 0.0f;
+    }
+    return objects[idx].rotation;
+}
+
 bool ObjectLayer::removeObjectsByIds(const QStringList& objectIds)
 {
     if (objectIds.isEmpty()) {
@@ -267,7 +370,7 @@ bool ObjectLayer::removeObjectsByIds(const QStringList& objectIds)
 // Helpers internes de dessin des sprites
 // ============================================================================
 
-void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite, const QString& objectId)
+void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, const QImage &sprite, const QString& objectId, float rotation)
 {
     // Sauvegarde l'objet dans la structure mémoire de la couche.
     ObjetPlace nouvelObjet;
@@ -276,12 +379,16 @@ void ObjectLayer::dessinerUnSprite(QPainter &painter, const QPoint &centre, cons
         : objectId;
     nouvelObjet.sprite = sprite;
     nouvelObjet.centre = centre;
+    nouvelObjet.rotation = rotation;
     objects.append(nouvelObjet);
 
-    // Dessine ensuite visuellement le sprite centré sur la position demandée.
-    int x = centre.x() - (sprite.width() / 2);
-    int y = centre.y() - (sprite.height() / 2);
-    painter.drawImage(x, y, sprite);
+    // Dessine ensuite visuellement le sprite avec rotation.
+    painter.save();
+    painter.translate(centre);
+    painter.rotate(rotation);
+    painter.translate(-sprite.width() / 2, -sprite.height() / 2);
+    painter.drawImage(0, 0, sprite);
+    painter.restore();
 }
 
 void ObjectLayer::dessinerLigneSprites(QPainter &painter, const QPoint &depart, const QPoint &arrivee, const QImage &sprite)
@@ -406,8 +513,11 @@ void ObjectLayer::redessinerCouche()
 
     // Redessine tous les objets mémorisés dans leur ordre courant.
     for (const ObjetPlace& obj : std::as_const(objects)) {
-        int x = obj.centre.x() - (obj.sprite.width() / 2);
-        int y = obj.centre.y() - (obj.sprite.height() / 2);
-        painter.drawImage(x, y, obj.sprite);
+        painter.save();
+        painter.translate(obj.centre);
+        painter.rotate(obj.rotation);
+        painter.translate(-obj.sprite.width() / 2, -obj.sprite.height() / 2);
+        painter.drawImage(0, 0, obj.sprite);
+        painter.restore();
     }
 }

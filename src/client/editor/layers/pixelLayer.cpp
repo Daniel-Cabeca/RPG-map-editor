@@ -119,16 +119,27 @@ PixelLayer::PixelLayer(int id_, const QString& name_, int w, int h)
     : Layer(id_, name_, w, h) {}
 
 // ============================================================================
-// Dessin sur la couche pixel
+// Dessin sur la couche pixel avec clipping aux limites du calque
 // ============================================================================
 
 void PixelLayer::dessiner(const QPoint& start, const QPoint& end, const QPen& pen, StrokeShape shape)
 {
+    // 🎯 CONVERSION WORLD → LAYER SPACE + CLIPPING
+    QPoint layerStart, layerEnd;
+    bool startInLayer, endInLayer;
+
+    clampStrokeToLayerExtent(start, end, layerStart, layerEnd, startInLayer, endInLayer);
+
+    // Si AUCUN des deux points n'est dans le calque, ignorer le trait
+    if (!startInLayer && !endInLayer) {
+        return;
+    }
+
     // Utilise le mode SourceOver pour peindre normalement par-dessus
     // le contenu déjà présent sur l'image.
     paintStroke(image,
-                start,
-                end,
+                layerStart,
+                layerEnd,
                 static_cast<float>(std::max(1, pen.width())),
                 pen.color(),
                 shape,
@@ -136,29 +147,53 @@ void PixelLayer::dessiner(const QPoint& start, const QPoint& end, const QPen& pe
 }
 
 // ============================================================================
-// Suppression / effacement sur la couche pixel
+// Suppression / effacement sur la couche pixel avec clipping
 // ============================================================================
 
 void PixelLayer::supprimer(const QPoint& start, const QPoint& end, float size, StrokeShape shape)
 {
+    // 🎯 CONVERSION WORLD → LAYER SPACE + CLIPPING
+    QPoint layerStart, layerEnd;
+    bool startInLayer, endInLayer;
+
+    clampStrokeToLayerExtent(start, end, layerStart, layerEnd, startInLayer, endInLayer);
+
+    // Si AUCUN des deux points n'est dans le calque, ignorer le trait
+    if (!startInLayer && !endInLayer) {
+        return;
+    }
+
     // Utilise le mode Clear pour rendre transparente la zone couverte
     // par le coup de gomme.
     paintStroke(image,
-                start,
-                end,
+                layerStart,
+                layerEnd,
                 std::max(1.0f, size),
                 QColor(0, 0, 0, 255),
                 shape,
                 QPainter::CompositionMode_Clear);
 }
 
+// ============================================================================
+// Remplissage avec clipping
+// ============================================================================
+
 void PixelLayer::fill(QPoint startPoint, QColor newColor) {
-    QColor targetColor = image.pixelColor(startPoint); //point de départ
+    // 🎯 CONVERSION WORLD → LAYER SPACE
+    QPoint layerPos = worldToLayerSpace(startPoint);
+
+    // Vérifier que le point est bien dans le calque
+    const QRect extent = getLayerExtent();
+    if (!extent.contains(layerPos)) {
+        return;  // Ignorer le remplissage si le point est hors du calque
+    }
+
+    QColor targetColor = image.pixelColor(layerPos); //point de départ
 
     if (targetColor == newColor) return;
 
     QStack<QPoint> stack;
-    stack.push(startPoint);
+    stack.push(layerPos);
 
     while (!stack.isEmpty()) {
         QPoint p = stack.pop();

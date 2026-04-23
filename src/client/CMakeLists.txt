@@ -21,6 +21,8 @@ set(PROJECT_SOURCES
     auth/authmenu.cpp
     auth/authmenu.h
     auth/authmenu.ui
+    auth/toggle_switch.cpp
+    auth/toggle_switch.h
 
     projects/project_window.cpp
     projects/project_window.h
@@ -38,8 +40,14 @@ set(PROJECT_SOURCES
     editor/mainwindow.cpp
     editor/mainwindow.h
     editor/mainwindow.ui
-    editor/minimap.cpp
-    editor/minimap.h
+    editor/mainwindow/mainwindow_ui.cpp
+    editor/mainwindow/mainwindow_archive.cpp
+    editor/mainwindow/mainwindow_layers.cpp
+    editor/mainwindow/mainwindow_network.cpp
+    editor/mainwindow/mainwindow_objects.cpp
+    editor/mainwindow/mainwindow_events.cpp
+    editor/mainwindow/minimap.cpp
+    editor/mainwindow/minimap.h
 
     editor/layers/layer.cpp
     editor/layers/layer.h
@@ -49,6 +57,11 @@ set(PROJECT_SOURCES
     editor/layers/objectLayer.h
     editor/layers/layermanager.cpp
     editor/layers/layermanager.h
+    # editor/layers/layer_controller.cpp
+    # editor/layers/layer_controller.hpp
+    # editor/layers/layer_network.cpp
+    # editor/layers/layer_network.hpp
+
 
     editor/tools/outil.cpp
     editor/tools/outil.h
@@ -67,6 +80,10 @@ set(PROJECT_SOURCES
     editor/assets/sprite_loader.h
     editor/assets/sprite_window.cpp
     editor/assets/sprite_window.h
+    
+    editor/chat/chatbox.cpp
+    editor/chat/chatbox.h
+    editor/chat/chatbox.ui
 )
 
 
@@ -92,6 +109,10 @@ target_include_directories(main PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/editor/layers
     ${CMAKE_CURRENT_SOURCE_DIR}/editor/tools
     ${CMAKE_CURRENT_SOURCE_DIR}/editor/assets
+)
+
+set_target_properties(main PROPERTIES
+    AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/auth;${CMAKE_CURRENT_SOURCE_DIR}/projects;${CMAKE_CURRENT_SOURCE_DIR}/editor"
 )
 
 get_filename_component(ABSOLUTE_RES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../res" ABSOLUTE)

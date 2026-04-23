@@ -9,16 +9,14 @@
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QScreen>
+#include <QAbstractSocket>
 
 
 // ============================================================================
 // Construction / destruction de la fenêtre d'authentification
 // ============================================================================
 
-AuthMenu::AuthMenu(QWidget *parent)
-    : QMainWindow(parent)
-    , ui(new Ui::AuthMenu)
-{   
+AuthMenu::AuthMenu(QWidget *parent) : QMainWindow(parent), ui(new Ui::AuthMenu) {
     // Initialise les widgets générés depuis authmenu.ui
     ui->setupUi(this);
 
@@ -31,10 +29,14 @@ AuthMenu::AuthMenu(QWidget *parent)
     ui->password->setMinimumHeight(38);
     ui->login->setMinimumHeight(36);
     ui->signup->setMinimumHeight(36);
+    ui->ipDefaultSwitch->setMinimumHeight(36);
+    ui->serverIpInput->setMinimumHeight(36);
 
     // Texte indicatif affiché dans les champs de saisie (username & password)
     ui->pseudo->setPlaceholderText("Pseudonyme");
     ui->password->setPlaceholderText("Mot de passe");
+    ui->serverIpInput->setPlaceholderText(default_server_host);
+    ui->serverIpInput->setToolTip("Sélectionner une adresse IP valide");
 
     // Autorise le retour à la ligne pour les labels de conditions
     ui->label_condition->setWordWrap(true);
@@ -44,6 +46,11 @@ AuthMenu::AuthMenu(QWidget *parent)
     ui->label_condition->setText(condition_member);
     ui->label_condition_2->setText(condition_member2);
 
+    // Par défaut, le client utilise 127.0.0.1:9002 et le champ reste grisé.
+    ui->ipDefaultSwitch->setChecked(true);
+    ui->serverIpInput->setText(default_server_host);
+    ui->serverIpInput->setEnabled(false);
+
     // Place le curseur directement dans le champ pseudo
     ui->pseudo->setFocus();
 
@@ -51,12 +58,11 @@ AuthMenu::AuthMenu(QWidget *parent)
     connect(&m_webSocket, &QWebSocket::connected, this, &AuthMenu::onConnected);
     connect(&m_webSocket, &QWebSocket::textMessageReceived, this, &AuthMenu::onTextMessageReceived);
 
-    // Tente immédiatement une connexion au serveur local
-    m_webSocket.open(QUrl("ws://127.0.0.1:9002"));
+    // Tente immédiatement une connexion au serveur par défaut
+    reconnectToSelectedServer();
 }
 
-AuthMenu::~AuthMenu()
-{
+AuthMenu::~AuthMenu() {
     delete ui;
 }
 
@@ -64,8 +70,7 @@ AuthMenu::~AuthMenu()
 // Gestion de l'affichage de la fenêtre
 // ============================================================================
 
-void AuthMenu::showEvent(QShowEvent *event)
-{   
+void AuthMenu::showEvent(QShowEvent *event) {
     // Laisse d'abord Qt exécuter le comportement standard d'affichage
     QMainWindow::showEvent(event);
 
@@ -90,8 +95,7 @@ void AuthMenu::showEvent(QShowEvent *event)
 // Envoi des requêtes d'authentification au serveur
 // ============================================================================
 
-void AuthMenu::sendRequest(const QString& type)
-{   
+void AuthMenu::sendRequest(const QString& type) {
     // Construit le payload commun aux requêtes login/signup
     QJsonObject payload;
     payload["username"] = pseudo;
@@ -108,22 +112,47 @@ void AuthMenu::sendRequest(const QString& type)
     m_webSocket.sendTextMessage(doc.toJson(QJsonDocument::Compact));
 }
 
-void AuthMenu::sendSignUpRequest()
-{   
-    // N'envoie rien si la connexion WebSocket n'est pas valide
-    if (!m_webSocket.isValid()) {
-        QMessageBox::warning(this, "Erreur", serv_error);
+QString AuthMenu::selectedServerHost() const {
+    if (ui->ipDefaultSwitch->isChecked()) {
+        return default_server_host;
+    }
+
+    const QString customHost = ui->serverIpInput->text().trimmed();
+    return customHost.isEmpty() ? default_server_host : customHost;
+}
+
+QUrl AuthMenu::selectedServerUrl() const {
+    return QUrl(QString("ws://%1:%2").arg(selectedServerHost()).arg(default_server_port));
+}
+
+bool AuthMenu::ensureSocketReady(const QString& requestType) {
+    const QUrl targetUrl = selectedServerUrl();
+    const bool alreadyConnected = (m_webSocket.state() == QAbstractSocket::ConnectedState);
+    const bool sameServer = (m_currentServerUrl == targetUrl);
+
+    if (alreadyConnected && sameServer) {
+        return true;
+    }
+
+    m_pendingRequestType = requestType;
+
+    if (!sameServer || m_webSocket.state() != QAbstractSocket::ConnectingState) {
+        reconnectToSelectedServer();
+    }
+
+    return false;
+}
+
+void AuthMenu::sendSignUpRequest() {
+    if (!ensureSocketReady("req.auth.signup")) {
         return;
     }
 
     sendRequest("req.auth.signup");
 }
 
-void AuthMenu::sendLoginRequest()
-{   
-    // N'envoie rien si la connexion WebSocket n'est pas valide
-    if (!m_webSocket.isValid()) {
-        QMessageBox::warning(this, "Erreur", serv_error);
+void AuthMenu::sendLoginRequest() {
+    if (!ensureSocketReady("req.auth.login")) {
         return;
     }
 
@@ -134,8 +163,7 @@ void AuthMenu::sendLoginRequest()
 // Lecture des champs et validation locale des entrées utilisateur
 // ============================================================================
 
-int AuthMenu::check_condition()
-{   
+int AuthMenu::check_condition() {
     // Met à jour les attributs pseudo/password à partir des champs de l'interface
     updateCredentialsFromUi();
 
@@ -143,7 +171,7 @@ int AuthMenu::check_condition()
     if (pseudo.toStdString().length() < 3 || pseudo.toStdString().length() > 15) {
         ui->label_condition->setText(condition_member);
         ui->label_condition->setStyleSheet("color: red;");
-        
+
         // Le mot de passe n'est pas forcément en erreur ici : on remet son label à l'état neutre
         ui->label_condition_2->setText(condition_member2);
         ui->label_condition_2->setStyleSheet("");
@@ -168,12 +196,28 @@ int AuthMenu::check_condition()
 }
 
 // Copie les valeurs de l’UI dans les attributs pseudo et password
-void AuthMenu::updateCredentialsFromUi()
-{
+void AuthMenu::updateCredentialsFromUi() {
     // Le pseudo est normalisé en minuscules pour rendre la connexion
     // insensible à la casse côté client
     pseudo = ui->pseudo->text().toLower();
     password = ui->password->text();
+}
+
+void AuthMenu::reconnectToSelectedServer() {
+    const QUrl targetUrl = selectedServerUrl();
+
+    if (m_webSocket.state() == QAbstractSocket::ConnectedState &&
+        m_currentServerUrl == targetUrl) {
+        return;
+    }
+
+    m_currentServerUrl = targetUrl;
+
+    if (m_webSocket.state() != QAbstractSocket::UnconnectedState) {
+        m_webSocket.abort();
+    }
+
+    m_webSocket.open(targetUrl);
 }
 
 
@@ -181,19 +225,25 @@ void AuthMenu::updateCredentialsFromUi()
 // Slots associés aux boutons de l'interface
 // ============================================================================
 
-void AuthMenu::on_login_clicked()
-{   
+void AuthMenu::on_login_clicked() {
     // Envoie la demande de connexion uniquement si la validation locale réussit
     if ((condition = check_condition()) == 0) {
         sendLoginRequest();
     }
 }
 
-void AuthMenu::on_signup_clicked()
-{   
+void AuthMenu::on_signup_clicked() {
     // Envoie la demande d'inscription uniquement si la validation locale réussit
     if ((condition = check_condition()) == 0) {
         sendSignUpRequest();
+    }
+}
+
+void AuthMenu::on_ipDefaultSwitch_toggled(bool checked) {
+    ui->serverIpInput->setEnabled(!checked);
+
+    if (checked) {
+        ui->serverIpInput->setText(default_server_host);
     }
 }
 
@@ -201,13 +251,19 @@ void AuthMenu::on_signup_clicked()
 // Callbacks WebSocket
 // ============================================================================
 
-void AuthMenu::onConnected()
-{ 
-    std::cout << "Connecté au serveur Boost sur le port 9002 !" << std::endl;
+void AuthMenu::onConnected() {
+    std::cout << "Connecté au serveur Boost sur "
+              << m_currentServerUrl.toString().toStdString()
+              << " !" << std::endl;
+
+    if (!m_pendingRequestType.isEmpty()) {
+        const QString requestType = m_pendingRequestType;
+        m_pendingRequestType.clear();
+        sendRequest(requestType);
+    }
 }
 
-void AuthMenu::onTextMessageReceived(QString message)
-{   
+void AuthMenu::onTextMessageReceived(QString message) {
     // Tente d'interpréter le message reçu comme un objet JSON
     QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
     if (doc.isNull() || !doc.isObject()) {
@@ -241,7 +297,7 @@ void AuthMenu::onTextMessageReceived(QString message)
 
         int userId = payload["userId"].toInt();
 
-        // On transmet aussi le pseudo pour que la fenêtre suivante (gestion de projets) 
+        // On transmet aussi le pseudo pour que la fenêtre suivante (gestion de projets)
         // puisse connaître l'identité de l'utilisateur connecté.
         GestionProjets *menu = new GestionProjets(&m_webSocket, userId, pseudo, this);
         menu->setAttribute(Qt::WA_DeleteOnClose, true);

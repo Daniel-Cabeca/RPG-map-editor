@@ -3,6 +3,7 @@
 
 #include <QMainWindow>
 #include <QShowEvent>
+#include <QUrl>
 #include <QtWebSockets/QWebSocket>
 
 QT_BEGIN_NAMESPACE
@@ -19,12 +20,15 @@ public:
     AuthMenu(QWidget *parent = nullptr);
     ~AuthMenu();
 
+    void reconnectToSelectedServer();
+
 protected:
     void showEvent(QShowEvent *event) override;
 
 private slots:
     void on_login_clicked();
     void on_signup_clicked();
+    void on_ipDefaultSwitch_toggled(bool checked);
 
 private:
     Ui::AuthMenu *ui;
@@ -37,6 +41,11 @@ private:
     const QString serv_error = "Pas de connexion au serveur";
     int condition = 0;
 
+    const QString default_server_host = "127.0.0.1";
+    static constexpr int default_server_port = 9002;
+    QUrl m_currentServerUrl;
+    QString m_pendingRequestType;
+
     void onConnected();
     void onTextMessageReceived(QString message);
     void updateCredentialsFromUi();
@@ -44,6 +53,9 @@ private:
     void sendSignUpRequest();
     void sendLoginRequest();
     void sendRequest(const QString& type);
+    QString selectedServerHost() const;
+    QUrl selectedServerUrl() const;
+    bool ensureSocketReady(const QString& requestType);
 };
 
 #endif // AUTHMENU_H

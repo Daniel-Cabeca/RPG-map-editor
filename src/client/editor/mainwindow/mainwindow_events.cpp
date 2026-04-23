@@ -1,0 +1,826 @@
+#include "editor/mainwindow.h"
+
+#include "editor/layers/layer.h"
+#include "editor/layers/objectLayer.h"
+#include "editor/layers/pixelLayer.h"
+#include "editor/tools/outilbrosse.h"
+#include "editor/tools/outilgomme.h"
+#include "ui_mainwindow.h"
+
+#include <QColorDialog>
+#include <QCursor>
+#include <QKeyEvent>
+#include <QMimeData>
+#include <QPainter>
+
+namespace {
+constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
+constexpr float BRUSH_SIZE_INCREMENT = 10;
+} // namespace
+
+QRect MainWindow::calculateBoundingRect(const QVector<QPoint>& points) {
+    if (points.isEmpty()) return QRect();
+
+    int minX = points[0].x(), maxX = points[0].x();
+    int minY = points[0].y(), maxY = points[0].y();
+
+    for (const QPoint& p : points) {
+        if (p.x() < minX) minX = p.x();
+        if (p.x() > maxX) maxX = p.x();
+        if (p.y() < minY) minY = p.y();
+        if (p.y() > maxY) maxY = p.y();
+    }
+
+    int padding = 2;
+    return QRect(minX - padding, minY - padding,
+                 maxX - minX + 2*padding, maxY - minY + 2*padding);
+}
+
+void MainWindow::mousePressEvent(QMouseEvent *event) {
+    // L'ordre des tests donne la priorité aux modes spécialisés
+    // (décalage, sélection d'objets, gomme objet, formes...) avant le trait pixel classique.
+    if (event->button() != Qt::LeftButton) {
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::LayerOffset) {
+        if (isInMapViewport(event->pos()) && layer_manager.getActiveLayer()) {
+            beginUndoTransaction();
+            m_isDraggingLayer = true;
+            m_layerDragLastScreen = event->pos();
+            m_layerDragInitialOffset = layer_manager.getActiveLayer()->getOffset();
+            refreshCursorForPosition(event->pos());
+        }
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::ObjectSelection) {
+        Layer* activeLayer = layer_manager.getActiveLayer();
+        if (!isLayerEditableByMe(activeLayer)) { // bloquer l'action en cas de verrouillage du layer
+            showLayerLockedWarning(activeLayer->lockedByUsername());
+            return;
+        }
+
+        if (!isInMapViewport(event->pos())) {
+            return;
+        }
+
+        auto* objectLayer = currentEditableObjectLayer(false);
+        if (!objectLayer) {
+            return;
+        }
+
+        const QPoint worldPos = screenToClampedWorldInMap(event->pos());
+
+        if (event->modifiers() & Qt::ControlModifier) {
+            const QString objectId = objectLayer->objectIdAt(worldPos);
+            if (!objectId.isEmpty()) {
+                m_objectSelectionTool.toggleObject(objectLayer, objectId);
+                layer_manager.setActiveLayer(objectLayer->getId());
+                updateLayerDisplay();
+                update();
+            }
+            refreshCursorForPosition(event->pos());
+            return;
+        }
+
+        if (m_objectSelectionTool.beginMove(selectedObjectLayer(), worldPos)) {
+            beginUndoTransaction();
+            refreshCursorForPosition(event->pos());
+            return;
+        }
+
+        if (m_objectSelectionTool.beginSelection(objectLayer, worldPos, event->pos())) {
+            layer_manager.setActiveLayer(objectLayer->getId());
+            updateLayerDisplay();
+            update();
+        }
+        return;
+    }
+
+    if (startObjectEraserStroke(event->pos())) {
+        return;
+    }
+
+    if (tryPlaceSelectedSpriteAt(event->pos())) {
+        return;
+    }
+
+    if (isShapeDrawingActive()) {
+        auto* activePixelLayer = dynamic_cast<PixelLayer*>(layer_manager.getActiveLayer());
+        if (!isInMapViewport(event->pos()) || !toolManager.getActiveTool() || !activePixelLayer) {
+            return;
+        }
+
+        m_timerReseau->stop();
+        m_pointsTraitCourant.clear();
+        m_hasSentChunkDuringCurrentStroke = false;
+        beginPixelStrokeUndo(activePixelLayer);
+        m_isDraggingShape = true;
+        m_shapeAnchorWorld = screenToClampedWorldInMap(event->pos());
+        m_shapeCurrentWorld = m_shapeAnchorWorld;
+        update();
+        return;
+    }
+
+    outil* currentTool  = toolManager.getActiveTool();
+    Layer* activeLayer = layer_manager.getActiveLayer();
+
+    if (currentTool && activeLayer) {
+        if (!isLayerEditableByMe(activeLayer)) { // bloquer l'action en cas de verrouillage du layer
+            showLayerLockedWarning(activeLayer->lockedByUsername());
+            return;
+        }
+
+        if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
+            QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
+            QPoint worldPos = screenToWorld(posSurViewport);
+
+            if (worldPos.x() >= 0 && worldPos.x() < getMapWidth() &&
+                worldPos.y() >= 0 && worldPos.y() < getMapHeight()) {
+
+                m_pointsTraitCourant.clear();
+                m_hasSentChunkDuringCurrentStroke = false;
+                beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
+
+                m_timerReseau->start();
+
+                currentTool->setDernierePosition(worldPos);
+                currentTool->appliquer(worldPos, *activeLayer);
+
+                m_pointsTraitCourant.append(worldPos);
+
+                int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+                update(strokeDirtyRect(worldPos, worldPos, brushSize));
+                refreshMinimap();
+            }
+        }
+    }
+}
+
+void MainWindow::mouseMoveEvent(QMouseEvent *event) {
+
+    if (m_spriteSelector && m_spriteSelector->isVisible()) {
+        QPoint globalPos = event->globalPosition().toPoint();
+
+        if (m_spriteSelector->rect().contains(m_spriteSelector->mapFromGlobal(globalPos))) {
+            setCursor(Qt::ArrowCursor);
+            return;
+        }
+    }
+    refreshCursorForPosition(event->pos());
+
+    if (m_isDraggingLayer && (event->buttons() & Qt::LeftButton)) {
+        const QPoint screenDelta = event->pos() - m_layerDragLastScreen;
+        const QPoint worldDelta(qRound(screenDelta.x() / m_zoom),
+                                qRound(screenDelta.y() / m_zoom));
+        if (!worldDelta.isNull()) {
+            Layer* active = layer_manager.getActiveLayer();
+            if (active) {
+                layer_manager.moveLayerOffset(active->getId(), worldDelta);
+                update();
+            }
+            m_layerDragLastScreen = event->pos();
+        }
+        return;
+    }
+
+    if (m_objectSelectionTool.isSelecting()) {
+        if (isInMapViewport(event->pos())) {
+            m_objectSelectionTool.updateSelection(screenToClampedWorldInMap(event->pos()), event->pos());
+            update();
+        }
+        return;
+    }
+
+    if (m_objectSelectionTool.isMoving()) {
+        if (isInMapViewport(event->pos())
+            && m_objectSelectionTool.updateMove(selectedObjectLayer(), screenToClampedWorldInMap(event->pos()))) {
+            update();
+        }
+        return;
+    }
+
+    if (m_isDraggingShape && (event->buttons() & Qt::LeftButton)) {
+        const QPoint newWorld = screenToClampedWorldInMap(event->pos());
+        if (newWorld != m_shapeCurrentWorld) {
+            m_shapeCurrentWorld = newWorld;
+            update();
+        }
+        return;
+    }
+
+    if (m_isObjectBrushStroke && (event->buttons() & Qt::LeftButton)) {
+        updateObjectBrushStroke(event->pos());
+        return;
+    }
+
+    if (m_isObjectEraserStroke && (event->buttons() & Qt::LeftButton)) {
+        updateObjectEraserStroke(event->pos());
+        return;
+    }
+
+    if (m_interactionMode != InteractionMode::Brush && m_interactionMode != InteractionMode::Eraser) {
+        return;
+    }
+
+    if (event->buttons() & Qt::LeftButton) {
+        outil* currentTool  = toolManager.getActiveTool();
+        Layer* activeLayer = layer_manager.getActiveLayer();
+
+        if (currentTool && activeLayer) {
+            if (!isLayerEditableByMe(activeLayer)) { return; }
+
+            if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
+                QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
+                QPoint worldPos = screenToWorld(posSurViewport);
+
+                if (worldPos.x() >= 0 && worldPos.x() < getMapWidth() &&
+                    worldPos.y() >= 0 && worldPos.y() < getMapHeight()) {
+
+                    QPoint prevWorld = m_pointsTraitCourant.isEmpty()
+                                       ? worldPos : m_pointsTraitCourant.last();
+                    currentTool->appliquer(worldPos, *activeLayer);
+
+                    if (m_pointsTraitCourant.isEmpty() ||
+                        m_pointsTraitCourant.last() != worldPos) {
+                        m_pointsTraitCourant.append(worldPos);
+                    }
+
+                    int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+                    update(strokeDirtyRect(prevWorld, worldPos, brushSize));
+                    refreshMinimap();
+                }
+            }
+        }
+    }
+}
+
+void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
+    if (event->button() != Qt::LeftButton) {
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::LayerOffset) {
+        m_isDraggingLayer = false;
+        // Envoyer l'offset final au serveur une seule fois, à la fin du drag
+        Layer* active = layer_manager.getActiveLayer();
+        if (active) {
+            const QPoint off = active->getOffset();
+            sendMsgLayerOffset(active->getId(), off.x(), off.y(), m_layerDragInitialOffset.x(), m_layerDragInitialOffset.y());
+        }
+        endUndoTransaction();
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::ObjectSelection) {
+        if (m_objectSelectionTool.isMoving()) {
+            const QPoint delta = m_objectSelectionTool.finishMove();
+            auto* objectLayer = selectedObjectLayer();
+            if (objectLayer && !delta.isNull() && !m_objectSelectionTool.selectedObjectIds().isEmpty()) {
+                sendObjectMove(objectLayer->getId(), m_objectSelectionTool.selectedObjectIds(), delta);
+            }
+            m_objectSelectionTool.refreshBounds(selectedObjectLayer());
+            update();
+            endUndoTransaction();
+        } else {
+            m_objectSelectionTool.finishSelection(selectedObjectLayer());
+            update();
+        }
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_isObjectBrushStroke) {
+        finishObjectBrushStroke();
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_isObjectEraserStroke) {
+        finishObjectEraserStroke();
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_isDraggingShape) {
+        m_shapeCurrentWorld = screenToClampedWorldInMap(event->pos());
+
+        auto* activePixelLayer = dynamic_cast<PixelLayer*>(layer_manager.getActiveLayer());
+        outil* currentTool = toolManager.getActiveTool();
+        const QVector<QPoint> shapePoints = buildShapeStrokePoints(currentShapeRectWorld());
+
+        if (activePixelLayer && currentTool && !shapePoints.isEmpty()) {
+            currentTool->setDernierePosition(shapePoints.first());
+            for (const QPoint& point : shapePoints) {
+                currentTool->appliquer(point, *activePixelLayer);
+            }
+            sendPoints(shapePoints);
+        }
+
+        m_isDraggingShape = false;
+        endUndoTransaction();
+        update();
+        refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    m_timerReseau->stop();
+
+    bool shouldSendFinal =
+        (!m_pointsTraitCourant.isEmpty() && !m_hasSentChunkDuringCurrentStroke) ||
+        (m_pointsTraitCourant.size() >= 2);
+
+    if (shouldSendFinal) {
+        sendPoints(m_pointsTraitCourant);
+    }
+
+    m_pointsTraitCourant.clear();
+    m_hasSentChunkDuringCurrentStroke = false;
+    endUndoTransaction();
+
+    refreshCursorForPosition(event->pos());
+}
+
+void MainWindow::paintEvent(QPaintEvent *event) {
+    QPainter painter(this);
+
+    // Ordre de rendu : fond général, viewport, damier, couches visibles,
+    // overlays de sélection/forme, puis contour de la carte.
+    painter.fillRect(rect(), QColor("#2b2d31"));
+
+    const QRect viewport(m_offsetX, m_offsetY, width() - m_offsetX, height() - m_offsetY);
+
+    // Clip au viewport
+    painter.setClipRect(viewport);
+
+    const QRect exposed = event->rect().intersected(viewport);
+    if (exposed.isEmpty()) return;
+    painter.fillRect(viewport, QColor("#1c1e21"));
+
+    painter.save();
+    painter.translate(m_offsetX, m_offsetY);
+    painter.scale(m_zoom, m_zoom);
+    painter.translate(-m_camera);
+
+    QRectF exposedWorld(
+        m_camera.x() + (exposed.x() - m_offsetX) / m_zoom,
+        m_camera.y() + (exposed.y() - m_offsetY) / m_zoom,
+        exposed.width() / m_zoom,
+        exposed.height() / m_zoom
+    );
+
+    QRectF documentRect(0, 0, getMapWidth(), getMapHeight());
+    QRectF clippedWorld = exposedWorld.intersected(documentRect);
+    if (clippedWorld.isEmpty()) {
+        painter.restore();
+        return;
+    }
+
+    static QPixmap checker(32, 32);
+    static bool checkerInit = false;
+    if (!checkerInit) {
+        checker.fill(Qt::white);
+        QPainter pC(&checker);
+        pC.fillRect(0, 0, 16, 16, QColor(210, 210, 210));
+        pC.fillRect(16, 16, 16, 16, QColor(210, 210, 210));
+        pC.end();
+        checkerInit = true;
+    }
+    painter.fillRect(clippedWorld, QBrush(checker));
+
+    // Dessine les couches avec leurs limites visibles
+    for (Layer* layer : layer_manager.getLayers()) {
+        if (!layer || !layer->isVisible()) continue;
+        const QPoint off = layer->getOffset();
+        const QRectF src = clippedWorld.translated(-off.x(), -off.y());
+        painter.drawImage(clippedWorld, layer->getImage(), src);
+
+        // 🎯 AFFICHAGE DES LIMITES DU CALQUE
+        // Affiche une bordure autour du calque actif
+        if (layer == layer_manager.getActiveLayer()) {
+            QRect layerBounds = layer->getLayerExtent().translated(off);
+            QPen boundsPen(QColor(100, 200, 255, 180), 2.0 / m_zoom);
+            boundsPen.setStyle(Qt::DashLine);
+            painter.setPen(boundsPen);
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(layerBounds);
+
+            // Optionnel : étiquette du calque aux coins
+            QPen cornerPen(QColor(100, 200, 255, 220), 1.0 / m_zoom);
+            painter.setPen(cornerPen);
+            painter.setBrush(QColor(100, 200, 255, 50));
+            int cornerSize = 6;
+            painter.drawRect(layerBounds.topLeft().x() - cornerSize/2, 
+                           layerBounds.topLeft().y() - cornerSize/2, cornerSize, cornerSize);
+        }
+    }
+
+    if (m_objectSelectionTool.selectionRectWorld().isValid() && !m_objectSelectionTool.selectionRectWorld().isNull()) {
+        const QRect selectionRect = m_objectSelectionTool.selectionRectWorld().normalized();
+        QPen selectionPen(QColor(26, 83, 178, 220), 2.0 / m_zoom);
+        painter.setPen(selectionPen);
+        painter.setBrush(QColor(80, 160, 255, 70));
+        painter.drawRect(selectionRect);
+    }
+
+    drawShapePreview(painter);
+
+    painter.setPen(QPen(Qt::red, 2.0 / m_zoom));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(documentRect);
+
+    painter.restore();
+}
+
+// ============================================================================
+// Choix des outils et mise à jour de l'interface associée
+// ============================================================================
+
+void MainWindow::choix_brosse() {
+    m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
+    sprites.clear_selection();
+    if (m_spriteSelector) {
+        m_spriteSelector->setSelectedSprites({});
+    }
+    ensureActivePixelLayer();
+    updateLayerDisplay();
+
+    toolManager.setActiveTool(toolManager.getTools()[0]);
+    setInteractionMode(InteractionMode::Brush);
+    int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
+    ui->sliderTaille->setValue(tailleActuelle);
+    if (auto* brosse = dynamic_cast<outilbrosse*>(toolManager.getActiveTool())) {
+        ui->sliderOpacite->setValue(qBound(0, qRound(brosse->getOpacity() * 100.0f), 100));
+    }
+    update_curseur();
+}
+
+void MainWindow::choix_gomme() {
+    m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
+    sprites.clear_selection();
+    if (m_spriteSelector) {
+        m_spriteSelector->setSelectedSprites({});
+    }
+    updateLayerDisplay();
+
+    toolManager.setActiveTool(toolManager.getTools()[1]);
+    setInteractionMode(InteractionMode::Eraser);
+    int tailleActuelle = static_cast<int>(toolManager.getActiveTool()->getTailleCurseur());
+    ui->sliderTaille->setValue(tailleActuelle);
+    update_curseur();
+}
+
+void MainWindow::choix_selection_objets()
+{
+    m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    updateShapesButtonLabel();
+    sprites.clear_selection();
+    if (m_spriteSelector) {
+        m_spriteSelector->setSelectedSprites({});
+    }
+    if (auto* objectLayer = currentEditableObjectLayer(true)) {
+        layer_manager.setActiveLayer(objectLayer->getId());
+        updateLayerDisplay();
+    }
+    setInteractionMode(InteractionMode::ObjectSelection);
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+}
+
+void MainWindow::choix_decalage_objets()
+{
+    choix_selection_objets();
+}
+
+void MainWindow::changer_couleur() {
+    outil* currentTool = toolManager.getActiveTool();
+    if (outilbrosse* brosse = dynamic_cast<outilbrosse*>(currentTool)) {
+        QColor couleurActuelle = brosse->getCouleur();
+        QColor nouvelle = QColorDialog::getColor(couleurActuelle, this);
+        if (nouvelle.isValid()) {
+            nouvelle.setAlphaF(couleurActuelle.alphaF());
+            brosse->setCouleur(nouvelle);
+        }
+    }
+}
+
+void MainWindow::changer_taille(int valeur) {
+    outil* currentTool = toolManager.getActiveTool();
+    if (currentTool) {
+        const double meters = toolSizeMetersFromPixels(valeur);
+        currentTool->setTailleCurseur(static_cast<float>(toolSizePixelsFromMeters(meters)));
+    }
+}
+
+void MainWindow::changer_opacite(int valeur) {
+    outil* currentTool = toolManager.getActiveTool();
+    if (outilbrosse* brosse = dynamic_cast<outilbrosse*>(currentTool)) {
+        brosse->setOpacity(static_cast<float>(qBound(0, valeur, 100)) / 100.0f);
+    }
+}
+
+// ===== LAYERS UI =====
+// ============================================================================
+// Panneau des couches et interactions associées
+// ============================================================================
+
+
+// ===== UTILITAIRES =====
+// ============================================================================
+// Caméra, zoom, clavier et branchement WebSocket
+// ============================================================================
+
+QPoint MainWindow::screenToWorld(const QPoint& p) const {
+    return (m_camera + p / m_zoom).toPoint();
+}
+
+
+void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
+    QPointF worldBefore = m_camera + screenPos / m_zoom;
+    m_zoom *= zoomFactor;
+    if (m_zoom < 0.1)  m_zoom = 0.1;
+    if (m_zoom > 10.0) m_zoom = 10.0;
+    m_camera = worldBefore - screenPos / m_zoom;
+    updateScaleIndicator();
+    update();
+}
+
+void MainWindow::wheelEvent(QWheelEvent *event) {
+    if (event->modifiers() & Qt::ControlModifier) { //va changer la taille de l'outil
+        int currentVal = ui->sliderTaille->value(); //via le sliderTaille, connecté à l'outil
+
+        if (event->angleDelta().y() > 0) {
+            ui->sliderTaille->setValue(currentVal + BRUSH_SIZE_INCREMENT);
+        } else {
+            ui->sliderTaille->setValue(currentVal - BRUSH_SIZE_INCREMENT);
+        }
+
+        event->accept();
+    }
+    else { //va modifier le zoom dezoom minimap
+        QPoint mousePos = event->position().toPoint();
+        if (!isInMapViewport(mousePos)) {
+            event->ignore();
+            return;
+        }
+        QPoint posSurViewport = event->position().toPoint() - QPoint(m_offsetX, m_offsetY);
+        double steps  = event->angleDelta().y() / 120.0;
+        double factor = std::pow(1.15, steps);
+        applyZoomAt(posSurViewport, factor);
+        event->accept();
+    }
+}
+
+void MainWindow::centerOn(const QPointF& worldPos) {
+    double viewW = (width()  - m_offsetX) / m_zoom;
+    double viewH = (height() - m_offsetY) / m_zoom;
+    m_camera.setX(worldPos.x() - viewW / 2.0);
+    m_camera.setY(worldPos.y() - viewH / 2.0);
+    update();
+}
+
+
+void MainWindow::keyPressEvent(QKeyEvent *event)
+{
+    if (event->modifiers() & Qt::ControlModifier) {
+        if (event->key() == Qt::Key_Z) {
+            sendUndoRequest();
+            event->accept();
+            return;
+        }
+
+        if (event->key() == Qt::Key_C) {
+            copySelectedObjects();
+            event->accept();
+            return;
+        }
+
+        if (event->key() == Qt::Key_V) {
+            pasteCopiedObjects();
+            event->accept();
+            return;
+        }
+
+        // Ne jamais interpréter Ctrl+... comme un déplacement caméra.
+        QMainWindow::keyPressEvent(event);
+        return;
+    }
+
+    // rotation des objets avec E et R
+    if (event->key() == Qt::Key_E) {
+        rotateSelectedObjectsCounterClockwise();
+        event->accept();
+        return;
+    }
+
+    if (event->key() == Qt::Key_R) {
+        rotateSelectedObjectsClockwise();
+        event->accept();
+        return;
+    }
+
+    if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)
+        && !(event->modifiers() & Qt::ControlModifier)) {
+        deleteSelectedObjects();
+        event->accept();
+        return;
+    }
+
+    double moveAmount = 50.0 / m_zoom;
+    QPointF delta(0, 0);
+
+    switch (event->key()) {
+        case Qt::Key_Up:    delta.setY(-moveAmount); break;
+        case Qt::Key_Down:  delta.setY(+moveAmount); break;
+        case Qt::Key_Left:  delta.setX(-moveAmount); break;
+        case Qt::Key_Right: delta.setX(+moveAmount); break;
+        case Qt::Key_Z:     delta.setY(-moveAmount); break;
+        case Qt::Key_S:     delta.setY(+moveAmount); break;
+        case Qt::Key_Q:     delta.setX(-moveAmount); break;
+        case Qt::Key_D:     delta.setX(+moveAmount); break;
+        default:
+            QMainWindow::keyPressEvent(event);
+            return;
+    }
+
+    m_camera += delta;
+    update();
+}
+
+// ============================================================================
+// Gestion du curseur, redimensionnement et drag & drop
+// ============================================================================
+
+bool MainWindow::isInMapViewport(const QPoint& pos) const {
+    QRect viewport(m_offsetX, m_offsetY, width() - m_offsetX, height() - m_offsetY);
+    return viewport.contains(pos);
+}
+
+void MainWindow::refreshCursorForPosition(const QPoint& pos) {
+    if (!isInMapViewport(pos)) {
+        unsetCursor();
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::LayerOffset) {
+        setCursor(m_isDraggingLayer ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::ObjectSelection) {
+        if (m_objectSelectionTool.isMoving()) {
+            setCursor(Qt::ClosedHandCursor);
+            return;
+        }
+
+        auto* objectLayer = selectedObjectLayer();
+        if (m_objectSelectionTool.selectionContains(screenToClampedWorldInMap(pos), objectLayer)) {
+            setCursor(Qt::OpenHandCursor);
+            return;
+        }
+
+        setCursor(Qt::CrossCursor);
+        return;
+    }
+
+    if (m_selectedSpritePlacementIndex >= 0) {
+        setCursor(Qt::CrossCursor);
+        return;
+    }
+
+    if (!m_mapCursor.pixmap().isNull()) {
+        setCursor(m_mapCursor);
+    } else {
+        setCursor(Qt::CrossCursor);
+    }
+}
+
+void MainWindow::enterEvent(QEnterEvent *event) {
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+    QMainWindow::enterEvent(event);
+}
+
+void MainWindow::leaveEvent(QEvent *event) {
+    unsetCursor();
+    QMainWindow::leaveEvent(event);
+}
+
+QRect MainWindow::worldRectToScreenRect(const QRect& worldRect, int paddingPx) const
+{
+    QRectF screen(
+        m_offsetX + (worldRect.x() - m_camera.x()) * m_zoom,
+        m_offsetY + (worldRect.y() - m_camera.y()) * m_zoom,
+        worldRect.width()  * m_zoom,
+        worldRect.height() * m_zoom
+    );
+    return screen.toAlignedRect().adjusted(-paddingPx, -paddingPx, paddingPx, paddingPx);
+}
+
+
+
+QRect MainWindow::strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const
+{
+    QRect worldRect = QRect(a, b).normalized();
+    int pad = brushSize + 4;
+    worldRect.adjust(-pad, -pad, pad, pad);
+    return worldRectToScreenRect(worldRect, 2);
+}
+
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (event->mimeData()->hasFormat(SPRITE_MIME_TYPE) && isInMapViewport(event->position().toPoint())) {
+        event->acceptProposedAction();
+        return;
+    }
+
+    event->ignore();
+}
+
+void MainWindow::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (event->mimeData()->hasFormat(SPRITE_MIME_TYPE) && isInMapViewport(event->position().toPoint())) {
+        event->acceptProposedAction();
+        return;
+    }
+
+    event->ignore();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    // Le drag & drop transporte uniquement l'index du sprite sélectionné ;
+    // l'image réelle est récupérée depuis le SpriteLoader côté client.
+    if (!event->mimeData()->hasFormat(SPRITE_MIME_TYPE)) {
+        event->ignore();
+        return;
+    }
+
+    bool ok = false;
+    const int spriteIndex = QString::fromUtf8(event->mimeData()->data(SPRITE_MIME_TYPE)).toInt(&ok);
+    if (!ok || spriteIndex < 0 || !isInMapViewport(event->position().toPoint())) {
+        event->ignore();
+        return;
+    }
+
+    const QPoint worldPos = screenToClampedWorldInMap(event->position().toPoint());
+
+    if (placeSpriteOnMap(spriteIndex, worldPos)) {
+        m_selectedSpritePlacementIndex = spriteIndex;
+        sprites.select_sprite(spriteIndex);
+        if (m_spriteSelector) {
+            m_spriteSelector->setSelectedSprites(sprites.getSelectedIndices());
+        }
+        m_shapeDrawMode = ShapeDrawMode::None;
+        m_isDraggingShape = false;
+        updateShapesButtonLabel();
+        toolManager.setActiveTool(toolManager.getTools()[0]);
+        setInteractionMode(InteractionMode::Brush);
+        update_curseur();
+        refreshCursorForPosition(event->position().toPoint());
+        event->acceptProposedAction();
+        return;
+    }
+
+    event->ignore();
+}
+
+// ============================================================================
+// Gestion du redimensionnement et déplacement du chat
+// ============================================================================
+void MainWindow::repositionChat() {
+    if (m_chat) {
+        // On utilise la largeur ACTUELLE du centralwidget
+        int x = ui->centralwidget->width() - m_chat->width() - 20;
+        int y = ui->centralwidget->height() - m_chat->height() - 20;
+        m_chat->move(x, y);
+        m_chat->raise(); 
+    }
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event) {
+    QMainWindow::resizeEvent(event);
+    // Repositionne la barre d'outils et le panel de gauche
+    updateTopToolbarLayout();
+    updateLeftPanelLayout();
+    
+    // Repositionne la fenetre de chat
+    repositionChat();
+    // Rafraichis le canva
+    update();
+}

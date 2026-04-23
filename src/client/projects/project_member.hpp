@@ -1,3 +1,8 @@
+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/* structure de donnees metier qui represente un membre d’un projet.
+*/
+
+
 #pragma once
 
 #include <QString>
@@ -7,7 +12,7 @@ enum class ProjectRole {
     Owner,
     Editor,
     Viewer,
-    Unknown //si pas acces au projet
+    Unknown //par defaut pour initialiser la structure
 };
 
 struct ProjectMember {

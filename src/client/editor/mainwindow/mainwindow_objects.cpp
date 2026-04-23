@@ -1,5 +1,6 @@
 #include "editor/mainwindow.h"
-
+#include "editor/mainwindow/mainwindow_helpers.h"
+using namespace mainwindow_detail;
 #include "editor/layers/layer.h"
 #include "editor/layers/objectLayer.h"
 #include "editor/layers/pixelLayer.h"

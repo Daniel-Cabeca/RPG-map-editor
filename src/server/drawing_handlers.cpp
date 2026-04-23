@@ -12,11 +12,10 @@ bool handle_drawing_request(const std::shared_ptr<Session>& session,
     do {
 if (type == "req.layer.create") {
     std::string projectId;
-    // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
-    // if (!can_edit_project_content(projectRole)) {
-    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
-    //     continue;
-    // }
+
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
 
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
@@ -81,6 +80,10 @@ if (type == "req.layer.delete")
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -132,6 +135,10 @@ if (type == "req.layer.priority") {
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
         projectId = session->currentProjectId;
+    }
+
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
     }
 
     if (projectId.empty()) {
@@ -195,6 +202,10 @@ if (type == "req.layer.offset") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -252,6 +263,10 @@ if (type == "req.layer.visibility") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -302,6 +317,10 @@ if (type == "req.layer.bitmap.replace") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -350,6 +369,10 @@ if (type == "req.layer.lock") {
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
         projectId = session->currentProjectId;
+    }
+
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
     }
 
     if (projectId.empty()) {
@@ -415,6 +438,10 @@ if (type == "req.layer.unlock") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{{"code","ERR_NO_PROJECT"},{"message","Rejoignez un projet d'abord"}}, reqId));
@@ -476,6 +503,10 @@ if (type == "req.project.sprites.sync") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -523,6 +554,10 @@ if (type == "req.layer.rename") {
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
         projectId = session->currentProjectId;
+    }
+
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
     }
 
     if (projectId.empty()) {
@@ -584,6 +619,10 @@ if (type == "req.pixel.brush.stroke") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+    
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -629,6 +668,10 @@ if (type == "req.object.sprite.place") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+    
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -686,6 +729,10 @@ if (type == "req.object.selection.move") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+    
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -743,6 +790,10 @@ if (type == "req.object.selection.delete") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+    
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
@@ -908,6 +959,10 @@ if (type == "req.project.undo") {
         projectId = session->currentProjectId;
     }
 
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
+    }
+    
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{{"code","ERR_NO_PROJECT"},
@@ -1034,8 +1089,9 @@ if (type == "req.project.undo") {
     return true;
 }
 
- bool can_edit_project_content(std::shared_ptr<Session> session, int projectId, const json& reqId){
-    std::string role = g_db->get_user_role_in_project(projectId, session->userId);
+ bool can_edit_project_content(std::shared_ptr<Session> session, const std::string& projectId, const json& reqId){
+    int projectId_int = std::stoi(projectId);
+    std::string role = g_db->get_user_role_in_project(projectId_int, session->userId);
 
     if (role == "owner" || role == "editor") {
         return true;

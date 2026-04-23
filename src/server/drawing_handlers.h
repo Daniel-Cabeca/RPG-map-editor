@@ -9,4 +9,4 @@ bool handle_drawing_request(const std::shared_ptr<Session>& session,
 
 
 //helper pour verif_role si spectateur
-bool can_edit_project_content(std::shared_ptr<Session> session, int projectId, const json& reqId);
+bool can_edit_project_content(std::shared_ptr<Session> session, const std::string& projectId, const json& reqId);

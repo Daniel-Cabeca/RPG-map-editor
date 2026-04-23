@@ -66,35 +66,35 @@ void paintStroke(QImage& image,
                  QPainter::CompositionMode compositionMode)
 {
     QPainter painter(&image);
-    painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setCompositionMode(compositionMode);
 
-    //Configurer le stylo (QPen)
-    QPen pen(color);
-    pen.setWidthF(std::max(1.0f, size));
-    pen.setJoinStyle(Qt::RoundJoin); // Pour que les angles soient doux
+    if (size <= 1.0f) {
+        painter.setRenderHint(QPainter::Antialiasing, false);
 
-    //Définir la forme de la brosse via le CapStyle
-    switch (shape) {
-    case StrokeShape::Square:
-        pen.setCapStyle(Qt::SquareCap);
-        break;
-    case StrokeShape::Round:
-    default:
-        pen.setCapStyle(Qt::RoundCap);
-        break;
+        if (start == end) {
+            // Clic simple : on remplit exactement 1 carré
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            painter.drawRect(start.x(), start.y(), 1, 1);
+        } else {
+            // Trait continu de 1 pixel
+            QPen pen(color);
+            pen.setWidth(1);
+            pen.setCapStyle(Qt::SquareCap);
+            painter.setPen(pen);
+            painter.drawLine(start, end);
+        }
+        return;
     }
 
-    painter.setPen(pen);
+    // --- Pour les brosses plus larges, on veut des courbes lisses ---
+    painter.setRenderHint(QPainter::Antialiasing, true);
 
-    //Dessiner la ligne en UN SEUL appel
-    //QPainter gère nativement le cas où start == end en dessinant juste un point (cap).
-    painter.drawLine(start, end);
-
-    // --- GESTION DU LOSANGE (Cas particulier) ---
     if (shape == StrokeShape::Diamond) {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(color);
+        // On construit un seul "Path" pour éviter que l'opacité (alpha)
+        // ne se multiplie si on passe plusieurs fois au même endroit
+        QPainterPath path;
+        path.setFillRule(Qt::WindingFill);
 
         const QPointF from(start);
         const QPointF to(end);
@@ -104,20 +104,38 @@ void paintStroke(QImage& image,
 
         const qreal step = std::max<qreal>(1.0, std::max<qreal>(1.0, size) / 4.0);
         const int samples = (distance <= 0.0) ? 0 : std::max(1, static_cast<int>(std::ceil(distance / step)));
+        const qreal half = size / 2.0;
 
         for (int i = 0; i <= samples; ++i) {
             const qreal t = (samples == 0) ? 0.0 : static_cast<qreal>(i) / samples;
             const QPointF center(from.x() + dx * t, from.y() + dy * t);
 
-            // Code inliné pour le losange pour éviter d'appeler buildStrokeShapePath
-            const qreal half = size / 2.0;
             QPolygonF diamond;
             diamond << QPointF(center.x(), center.y() - half)
                     << QPointF(center.x() + half, center.y())
                     << QPointF(center.x(), center.y() + half)
                     << QPointF(center.x() - half, center.y());
-            painter.drawPolygon(diamond);
+            path.addPolygon(diamond);
         }
+
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawPath(path);
+
+    } else {
+        // --- Formes natives (Rond/Carré) gérées par le moteur (Zéro lag !) ---
+        QPen pen(color);
+        pen.setWidthF(size);
+        pen.setJoinStyle(Qt::RoundJoin);
+
+        if (shape == StrokeShape::Square) {
+            pen.setCapStyle(Qt::SquareCap);
+        } else {
+            pen.setCapStyle(Qt::RoundCap); // Forme ronde par défaut
+        }
+
+        painter.setPen(pen);
+        painter.drawLine(start, end);
     }
 }
 

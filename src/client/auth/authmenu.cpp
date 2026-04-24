@@ -145,6 +145,7 @@ bool AuthMenu::ensureSocketReady(const QString& requestType) {
 
 void AuthMenu::sendSignUpRequest() {
     if (!ensureSocketReady("req.auth.signup")) {
+        QMessageBox::warning(this, "Erreur", serv_error);
         return;
     }
 
@@ -153,6 +154,7 @@ void AuthMenu::sendSignUpRequest() {
 
 void AuthMenu::sendLoginRequest() {
     if (!ensureSocketReady("req.auth.login")) {
+        QMessageBox::warning(this, "Erreur", serv_error);
         return;
     }
 

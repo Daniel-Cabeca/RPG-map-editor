@@ -93,6 +93,7 @@ public:
     ~MainWindow();
 
     //permissions ui
+    void setViewerBlockedStyle(QWidget* w, bool blocked);
     bool canEditCurrentProject() const;
     bool canUseEditingTools(Layer* layer) const;
     void updateEditingPerms();                          //block pour viewer certaines perms

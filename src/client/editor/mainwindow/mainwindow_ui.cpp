@@ -217,7 +217,7 @@ void MainWindow::updateBrushOpacityControls()
 {
     const bool brushMode = (m_interactionMode == InteractionMode::Brush && m_selectedSpritePlacementIndex < 0);
     outilbrosse* brosse = dynamic_cast<outilbrosse*>(toolManager.getActiveTool());
-    const bool enabled = (brushMode && brosse != nullptr);
+    const bool enabled = canEditCurrentProject() && brushMode && brosse != nullptr;
 
     if (ui->opacityTitleLabel) {
         ui->opacityTitleLabel->setEnabled(enabled);
@@ -495,43 +495,61 @@ bool MainWindow::canUseEditingTools(Layer* layer) const {
     return isLayerEditableByMe(layer);
 }
 
+// permet de blocker les boutons de la barre d'outils en fonction de la permission
 void MainWindow::updateEditingPerms()
 {
-    bool editable = canEditCurrentProject();
+    bool blocked = !canEditCurrentProject();
 
     // outils pixel
-    if (ui->btn_brosse)      
-        ui->btn_brosse->setEnabled(editable);
-    if (ui->btn_gomme)       
-        ui->btn_gomme->setEnabled(editable);
+    setViewerBlockedStyle(ui->btn_brosse, blocked);
+    setViewerBlockedStyle(ui->btn_gomme, blocked);
+    setViewerBlockedStyle(m_btnShapes, blocked);
+    if(ui->btn_couleur) ui->btn_couleur->setVisible(!blocked);                  // supprimer le bouton pour qu'il n'aparaisse pas si on ne peut pas modifier le projet
 
     // gestion des couches
-    if (ui->btn_addLayer)
-        ui->btn_addLayer->setEnabled(editable);
+    setViewerBlockedStyle(ui->btn_addLayer, blocked);
+    setViewerBlockedStyle(ui->btn_removeLayer, blocked);
+    setViewerBlockedStyle(m_btnLayerOffset, blocked);
+    setViewerBlockedStyle(m_btnOffsetReset, blocked);
 
-    if (ui->btn_removeLayer)
-        ui->btn_removeLayer->setEnabled(editable);
-        
-    // outils créés dynamiquement
-    if (m_btnObjectSelection)
-        m_btnObjectSelection->setEnabled(editable);
+    //gestion des objets
+    setViewerBlockedStyle(m_btnObjectSelection, blocked);
+    if (ui->sprites) ui->sprites->setVisible(!blocked);                         //if () pour check pour nullptr si bouton pas encore construit
+    if (ui->slider_espacement) ui->slider_espacement->setVisible(!blocked);
+    
 
-    if (m_btnLayerOffset)
-        m_btnLayerOffset->setEnabled(editable);
+    // parametre d'outils
+    if (ui->sliderTaille) ui->sliderTaille->setVisible(!blocked);
+    if (ui->sliderOpacite) ui->sliderOpacite->setVisible(!blocked);
+    if (ui->opacityTitleLabel) ui->opacityTitleLabel->setVisible(!blocked);
+    if (ui->opacityLabel) ui->opacityLabel->setVisible(!blocked);
 
-    if (m_btnShapes)
-        m_btnShapes->setEnabled(editable);
-
-    if (m_btnOffsetReset)
-        m_btnOffsetReset->setEnabled(editable);
-
-
-
-    if (!editable) {
+    //dans le cas ou un editeur perd ses permissions en editant:
+    if (blocked) {
         m_isDraggingLayer = false;
         m_isObjectBrushStroke = false;
         m_isObjectEraserStroke = false;
+        m_isDraggingShape = false;
         m_pointsTraitCourant.clear();
         update_curseur();
+    }
+}
+//helper updateEditingPerms, permet de bloquer un bouton en fonction de la permission
+void MainWindow::setViewerBlockedStyle(QWidget* w, bool blocked) {
+    if (!w) return;
+
+    w->setEnabled(!blocked);
+
+    if (blocked) {
+        w->setStyleSheet(
+            "QPushButton:disabled, QToolButton:disabled {"
+            "  color: #9a9a9a;"
+            "  background-color: #3f434a;"
+            "  border: 1px solid #555a63;"
+            "}"
+        );
+    } 
+    else {
+        w->setStyleSheet("");
     }
 }

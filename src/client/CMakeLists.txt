@@ -57,11 +57,6 @@ set(PROJECT_SOURCES
     editor/layers/objectLayer.h
     editor/layers/layermanager.cpp
     editor/layers/layermanager.h
-    # editor/layers/layer_controller.cpp
-    # editor/layers/layer_controller.hpp
-    # editor/layers/layer_network.cpp
-    # editor/layers/layer_network.hpp
-
 
     editor/tools/outil.cpp
     editor/tools/outil.h

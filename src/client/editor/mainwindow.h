@@ -27,9 +27,10 @@
 #include <QResizeEvent>
 #include <QImage>
 #include <QVariantMap>
+#include <QObject>
+#include <QWebSocket>
 
 class Minimap;
-class QWebSocket;
 
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
@@ -38,7 +39,6 @@ class QWebSocket;
 #include "editor/layers/layerType.h"
 #include "sprite_loader.h"
 #include "../projects/permission_management.hpp"
-#include "editor/layers/layer_controller.hpp"
 #include "editor/chat/chatbox.h"
 
 

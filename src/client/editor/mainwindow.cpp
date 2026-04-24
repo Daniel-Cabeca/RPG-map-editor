@@ -63,14 +63,14 @@ MainWindow::MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx,
     ui->setupUi(this);
     layer_manager.setDefaultSpriteLoader(&sprites);
 
-    disableEditingTools(); //si spectateur, desactiver les outils d'edition
-
     initializeProjectMenuAndToolbar();
     initializeSpriteDockAndDnD();
     initializeShortcutsAndTracking();
     initializeEditorConnections();
     initializeStatusWidgetsAndInitialState();
     initializeChattingWindow();
+
+    updateEditingPerms(); //si viewer, desactiver les outils d'edition
 }
 
 MainWindow::~MainWindow() {

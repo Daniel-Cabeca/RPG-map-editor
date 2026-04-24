@@ -3,6 +3,7 @@
 #include "editor/tools/outilbrosse.h"
 #include "editor/tools/outilgomme.h"
 #include "ui_mainwindow.h"
+#include "editor/mainwindow.h"
 
 #include <QActionGroup>
 #include <QCursor>
@@ -494,19 +495,15 @@ bool MainWindow::canUseEditingTools(Layer* layer) const {
     return isLayerEditableByMe(layer);
 }
 
-void  MainWindow::disableEditingTools(){
+void MainWindow::updateEditingPerms()
+{
     bool editable = canEditCurrentProject();
 
     // outils pixel
-    ui->btn_brosse->setEnabled(editable);
-    ui->btn_gomme->setEnabled(editable);
-
-    // outils créés dynamiquement
-    if (m_btnObjectSelection)
-        m_btnObjectSelection->setEnabled(editable);
-
-    if (m_btnLayerOffset)
-        m_btnLayerOffset->setEnabled(editable);
+    if (ui->btn_brosse)      
+        ui->btn_brosse->setEnabled(editable);
+    if (ui->btn_gomme)       
+        ui->btn_gomme->setEnabled(editable);
 
     // gestion des couches
     if (ui->btn_addLayer)
@@ -514,5 +511,27 @@ void  MainWindow::disableEditingTools(){
 
     if (ui->btn_removeLayer)
         ui->btn_removeLayer->setEnabled(editable);
-}
+        
+    // outils créés dynamiquement
+    if (m_btnObjectSelection)
+        m_btnObjectSelection->setEnabled(editable);
 
+    if (m_btnLayerOffset)
+        m_btnLayerOffset->setEnabled(editable);
+
+    if (m_btnShapes)
+        m_btnShapes->setEnabled(editable);
+
+    if (m_btnOffsetReset)
+        m_btnOffsetReset->setEnabled(editable);
+
+
+
+    if (!editable) {
+        m_isDraggingLayer = false;
+        m_isObjectBrushStroke = false;
+        m_isObjectEraserStroke = false;
+        m_pointsTraitCourant.clear();
+        update_curseur();
+    }
+}

@@ -340,6 +340,9 @@ bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
         return false;
     }
 
+    if (!canEditCurrentProject()) return false;
+    
+
     const QPoint clampedPos = clampWorldToMap(worldPos);
     const int spriteSize = qMax(1, ui->sliderTaille->value());
     const QString objectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -361,6 +364,9 @@ void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint&
     if (!ensureServerConnection()) {
         return;
     }
+
+    if (!canEditCurrentProject()) return;
+    
 
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
@@ -447,6 +453,9 @@ void MainWindow::sendObjectMove(int layerId, const QStringList& objectIds, const
         return;
     }
 
+    if (!canEditCurrentProject()) return;
+    
+
     QJsonArray idsArray;
     for (const QString& objectId : objectIds) {
         idsArray.append(objectId);
@@ -519,6 +528,9 @@ void MainWindow::sendObjectDelete(int layerId, const QStringList& objectIds, con
         return;
     }
 
+    if (!canEditCurrentProject()) return;
+    
+
     QJsonArray idsArray;
     for (const QString& objectId : objectIds) {
         if (!objectId.isEmpty()) {
@@ -590,6 +602,9 @@ void MainWindow::deleteSelectedObjects()
         return;
     }
 
+    if (!canEditCurrentProject()) return;
+    
+
     const QStringList objectIdsToDelete = m_objectSelectionTool.selectedObjectIds();
     const QVector<ObjetPlace> deletedObjects = snapshotObjectsByIds(objectLayer, objectIdsToDelete);
     if (!objectLayer->removeObjectsByIds(objectIdsToDelete)) {
@@ -609,6 +624,9 @@ bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage
     if (!ensureServerConnection() || spriteImage.isNull()) {
         return false;
     }
+
+    if (!canEditCurrentProject()) return false;
+    
 
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
@@ -645,6 +663,9 @@ bool MainWindow::sendSpritePlacementImage(int layerId, const QImage& spriteImage
 
 void MainWindow::copySelectedObjects()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     m_copiedObjects.clear();
     m_copyAnchorWorld = QPoint();
     m_pasteCount = 0;
@@ -679,6 +700,9 @@ void MainWindow::pasteCopiedObjects()
     if (m_copiedObjects.isEmpty()) {
         return;
     }
+
+    if (!canEditCurrentProject()) return;
+    
 
     beginUndoTransaction();
 
@@ -735,6 +759,9 @@ void MainWindow::eraseObjectsOnObjectLayer(ObjectLayer* objectLayer, const QPoin
         return;
     }
 
+    if (!canEditCurrentProject()) return;
+    
+
     auto* eraser = dynamic_cast<outilgomme*>(toolManager.getActiveTool());
     if (!eraser) {
         return;
@@ -769,6 +796,9 @@ bool MainWindow::startObjectBrushStroke(const QPoint& screenPos)
         return false;
     }
 
+    if (!canEditCurrentProject()) return false;
+    
+
     const int spriteIndex = chooseRandomSelectedSpriteIndex();
     if (spriteIndex < 0) {
         return false;
@@ -798,6 +828,9 @@ void MainWindow::updateObjectBrushStroke(const QPoint& screenPos)
     if (!m_isObjectBrushStroke || !isInMapViewport(screenPos)) {
         return;
     }
+
+    if (!canEditCurrentProject()) return;
+    
 
     const QPointF targetWorld(screenToClampedWorldInMap(screenPos));
     QPointF segmentStart = m_lastObjectBrushCursorWorld;
@@ -840,6 +873,9 @@ void MainWindow::updateObjectBrushStroke(const QPoint& screenPos)
 
 void MainWindow::finishObjectBrushStroke()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     m_isObjectBrushStroke = false;
     m_distanceSinceLastObjectPlacement = 0.0;
     m_nextObjectPlacementSpacing = 1.0;
@@ -851,6 +887,9 @@ bool MainWindow::startObjectEraserStroke(const QPoint& screenPos)
     if (m_interactionMode != InteractionMode::Eraser || !isInMapViewport(screenPos)) {
         return false;
     }
+
+    if (!canEditCurrentProject()) return false;
+    
 
     auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer());
     if (!objectLayer) {
@@ -876,6 +915,9 @@ void MainWindow::updateObjectEraserStroke(const QPoint& screenPos)
         return;
     }
 
+    if (!canEditCurrentProject()) return;
+    
+
     auto* objectLayer = dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer());
     if (!objectLayer) {
         return;
@@ -892,6 +934,9 @@ void MainWindow::updateObjectEraserStroke(const QPoint& screenPos)
 
 void MainWindow::finishObjectEraserStroke()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     m_isObjectEraserStroke = false;
     endUndoTransaction();
 }
@@ -901,7 +946,10 @@ void MainWindow::finishObjectEraserStroke()
 // ============================================================================
 
 bool MainWindow::tryPlaceSelectedSpriteAt(const QPoint& screenPos)
-{
+{   
+
+    if (!canEditCurrentProject()) return false;
+    
     if (m_interactionMode != InteractionMode::Brush) {
         return false;
     }

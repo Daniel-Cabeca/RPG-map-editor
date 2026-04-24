@@ -85,6 +85,8 @@ void MainWindow::sendLayerBitmapReplace(int layerId, const QImage& image, const 
     if (!ensureServerConnection() || image.isNull()) {
         return;
     }
+    
+    if (!canEditCurrentProject()) return;
 
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
@@ -133,6 +135,8 @@ void MainWindow::sendLayerVisibility(int layerId, bool visible, int oldVisible)
         return;
     }
 
+    if (!canEditCurrentProject()) return;
+
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
     payload["visible"] = visible;
@@ -177,6 +181,8 @@ void MainWindow::sendProjectSpritesSync(const QVector<QImage>& spritesToSync)
     if (!ensureServerConnection() || spritesToSync.isEmpty()) {
         return;
     }
+
+    if (!canEditCurrentProject()) return;
 
     QJsonArray spritesArray;
     for (const QImage& spriteImage : spritesToSync) {
@@ -226,6 +232,8 @@ void MainWindow::receiveProjectSpritesSync(const QVariantMap& rawPayload)
 void MainWindow::sendPoints(const QVector<QPoint>& points) {
     if (!ensureServerConnection()) return;
 
+    if (!canEditCurrentProject()) return;
+    
     outil*  outil_actuel  = toolManager.getActiveTool();
     Layer* activeLayer = layer_manager.getActiveLayer();
     if (!outil_actuel || !activeLayer) return;

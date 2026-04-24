@@ -43,6 +43,8 @@ void MainWindow::sendUndoRequest()
         return;
     }
 
+    if (!canEditCurrentProject()) return;
+
     QJsonObject message;
     message["type"] = "req.project.undo";
     message["payload"] = QJsonObject{};

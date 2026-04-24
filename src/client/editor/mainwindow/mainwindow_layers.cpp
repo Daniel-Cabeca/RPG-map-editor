@@ -309,6 +309,9 @@ void MainWindow::setupAddLayerButton()
 
 void MainWindow::onAddPixelLayer()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     Layer* newLayer = layer_manager.createPixelLayer("", getMapWidth(), getMapHeight());
     int layerId = newLayer->getId();
     LayerType layerType = newLayer->getType();
@@ -321,6 +324,9 @@ void MainWindow::onAddPixelLayer()
 
 void MainWindow::onAddObjectLayer()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     Layer* newLayer = layer_manager.createObjectLayer(&sprites, "", getMapWidth(), getMapHeight());
     int layerId = newLayer->getId();
     LayerType layerType = newLayer->getType();
@@ -333,6 +339,9 @@ void MainWindow::onAddObjectLayer()
 
 void MainWindow::onRemoveLayer()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     int row = ui->layerList->currentRow();
     if (row >= 0) {
         QListWidgetItem* item = ui->layerList->item(row);
@@ -353,6 +362,9 @@ void MainWindow::onRemoveLayer()
 
 void MainWindow::onLayerClicked(QListWidgetItem* item)
 {
+
+    if (!canEditCurrentProject()) return;
+    
     if (!item) {
         qDebug() << "ERROR: item is null in onLayerClicked";
         return;
@@ -365,6 +377,9 @@ void MainWindow::onLayerClicked(QListWidgetItem* item)
 
 void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 {
+
+    if (!canEditCurrentProject()) return;
+    
     if (!item) return;
     int layerId = item->data(Qt::UserRole).toInt();
     Layer* layer = layer_manager.getLayer(layerId);
@@ -380,6 +395,9 @@ void MainWindow::onLayerVisibilityChanged(QListWidgetItem* item)
 
 void MainWindow::choix_layer_offset()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     m_selectedSpritePlacementIndex = -1;
     m_isObjectBrushStroke = false;
     m_isObjectEraserStroke = false;
@@ -397,6 +415,9 @@ void MainWindow::choix_layer_offset()
 
 void MainWindow::onLayerOffsetReset()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     Layer* active = layer_manager.getActiveLayer();
     if (!active) return;
     const QPoint oldOffset = active->getOffset();
@@ -417,6 +438,9 @@ void MainWindow::sendMsgLayerCreationSuppr(const QString& action, int layerId, c
     if (!ensureServerConnection()) {
         return;
     }
+
+    if (!canEditCurrentProject()) return;
+    
 
     if (action == "create") {
         QJsonObject layerPayload;
@@ -463,6 +487,8 @@ void MainWindow::sendMsgLayerPriority(int layerId, int newIndex, int oldIndex)
 {
     if (!ensureServerConnection()) return;
 
+    if (!canEditCurrentProject()) return;
+    
     QJsonObject layerPayload;
     layerPayload["layerId"]  = QString::number(layerId);
     layerPayload["newIndex"] = newIndex;
@@ -493,6 +519,9 @@ void MainWindow::sendMsgLayerPriority(int layerId, int newIndex, int oldIndex)
 void MainWindow::sendMsgLayerOffset(int layerId, int offsetX, int offsetY, int oldOffsetX, int oldOffsetY)
 {
     if (!ensureServerConnection()) return;
+
+    if (!canEditCurrentProject()) return;
+    
 
     QJsonObject layerPayload;
     layerPayload["layerId"] = QString::number(layerId);
@@ -528,6 +557,9 @@ void MainWindow::sendMsgLayerLock(int layerId)
 {
     if (!ensureServerConnection()) return;
 
+    if (!canEditCurrentProject()) return;
+    
+
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
 
@@ -541,6 +573,9 @@ void MainWindow::sendMsgLayerLock(int layerId)
 void MainWindow::sendMsgLayerUnlock(int layerId)
 {
     if (!ensureServerConnection()) return;
+
+    if (!canEditCurrentProject()) return;
+    
 
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
@@ -559,6 +594,9 @@ void MainWindow::sendMsgLayerUnlock(int layerId)
 void MainWindow::sendMsgLayerRename(int layerId, const QString& newName)
 {
     if (!ensureServerConnection()) return;
+
+    if (!canEditCurrentProject()) return;
+    
 
     QJsonObject layerPayload;
     layerPayload["layerId"] = QString::number(layerId);

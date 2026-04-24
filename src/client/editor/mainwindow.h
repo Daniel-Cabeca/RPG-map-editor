@@ -92,13 +92,14 @@ public:
     MainWindow(int mapWidthPx, int mapHeightPx, int scaleMeters = 1, int scalePixels = 1, QWidget *parent = nullptr);
     ~MainWindow();
 
+    //permissions ui
     bool canEditCurrentProject() const;
     bool canUseEditingTools(Layer* layer) const;
-    void disableEditingTools();
+    void updateEditingPerms();                          //block pour viewer certaines perms
 
 
     void update_curseur();
-    void updateLayerDisplay();              // cypi
+    void updateLayerDisplay();
 
     void sendPoints(const QVector<QPoint>& points);
     void receivePoints(const QVariantMap& payload);
@@ -327,10 +328,10 @@ private:
     void promptExportImage();
     void promptExportArchive();
 
-    void sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage = QImage());  //Cypi
-    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);                                          //Cypi
-    void sendLayerVisibility(int layerId, bool visible, int oldVisible = -1);                               //Cypi
-    void receiveLayerVisibility(const QVariantMap& rawPayload);                                             //Cypi
+    void sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage = QImage());  
+    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);                                          
+    void sendLayerVisibility(int layerId, bool visible, int oldVisible = -1);                               
+    void receiveLayerVisibility(const QVariantMap& rawPayload);                                             
 
     void sendProjectSpritesSync(const QVector<QImage>& spritesToSync);                 
     void receiveProjectSpritesSync(const QVariantMap& rawPayload);
@@ -378,10 +379,10 @@ private slots:
         void setupAddLayerButton();
     void onAddPixelLayer();
     void onAddObjectLayer();
-    void onRemoveLayer();                                       //Cypi
-    void onLayerClicked(QListWidgetItem* item);                 //Cypi
+    void onRemoveLayer();                                       
+    void onLayerClicked(QListWidgetItem* item);                 
     //void onLayerDoubleClicked(QListWidgetItem* item);
-    void onLayerVisibilityChanged(QListWidgetItem* item);       //Cypi
+    void onLayerVisibilityChanged(QListWidgetItem* item);       
 
     // ===== CALQUES OFFSET =====
     void choix_layer_offset();

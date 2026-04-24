@@ -43,6 +43,9 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
         return;
     }
 
+    if (!canEditCurrentProject())  return;
+    
+
     if (m_interactionMode == InteractionMode::LayerOffset) {
         if (isInMapViewport(event->pos()) && layer_manager.getActiveLayer()) {
             beginUndoTransaction();
@@ -170,6 +173,8 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
     }
     refreshCursorForPosition(event->pos());
 
+    if (!canEditCurrentProject()) return;
+
     if (m_isDraggingLayer && (event->buttons() & Qt::LeftButton)) {
         const QPoint screenDelta = event->pos() - m_layerDragLastScreen;
         const QPoint worldDelta(qRound(screenDelta.x() / m_zoom),
@@ -260,6 +265,9 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() != Qt::LeftButton) {
         return;
     }
+
+    if (!canEditCurrentProject()) return;
+    
 
     if (m_interactionMode == InteractionMode::LayerOffset) {
         m_isDraggingLayer = false;
@@ -439,6 +447,9 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 // ============================================================================
 
 void MainWindow::choix_brosse() {
+
+    if (!canEditCurrentProject()) return;
+    
     m_selectedSpritePlacementIndex = -1;
     m_isObjectBrushStroke = false;
     m_isObjectEraserStroke = false;
@@ -463,6 +474,9 @@ void MainWindow::choix_brosse() {
 }
 
 void MainWindow::choix_gomme() {
+
+    if (!canEditCurrentProject()) return;
+    
     m_selectedSpritePlacementIndex = -1;
     m_isObjectBrushStroke = false;
     m_isObjectEraserStroke = false;
@@ -484,6 +498,9 @@ void MainWindow::choix_gomme() {
 
 void MainWindow::choix_selection_objets()
 {
+
+    if (!canEditCurrentProject()) return;
+    
     m_selectedSpritePlacementIndex = -1;
     m_isObjectBrushStroke = false;
     m_isObjectEraserStroke = false;
@@ -508,6 +525,9 @@ void MainWindow::choix_decalage_objets()
 }
 
 void MainWindow::changer_couleur() {
+
+    if (!canEditCurrentProject()) return;
+    
     outil* currentTool = toolManager.getActiveTool();
     if (outilbrosse* brosse = dynamic_cast<outilbrosse*>(currentTool)) {
         QColor couleurActuelle = brosse->getCouleur();
@@ -520,6 +540,9 @@ void MainWindow::changer_couleur() {
 }
 
 void MainWindow::changer_taille(int valeur) {
+
+    if (!canEditCurrentProject()) return;
+    
     outil* currentTool = toolManager.getActiveTool();
     if (currentTool) {
         const double meters = toolSizeMetersFromPixels(valeur);
@@ -528,6 +551,9 @@ void MainWindow::changer_taille(int valeur) {
 }
 
 void MainWindow::changer_opacite(int valeur) {
+
+    if (!canEditCurrentProject()) return;
+    
     outil* currentTool = toolManager.getActiveTool();
     if (outilbrosse* brosse = dynamic_cast<outilbrosse*>(currentTool)) {
         brosse->setOpacity(static_cast<float>(qBound(0, valeur, 100)) / 100.0f);
@@ -562,6 +588,9 @@ void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
 
 void MainWindow::wheelEvent(QWheelEvent *event) {
     if (event->modifiers() & Qt::ControlModifier) { //va changer la taille de l'outil
+
+    if (!canEditCurrentProject()) return;
+    
         int currentVal = ui->sliderTaille->value(); //via le sliderTaille, connecté à l'outil
 
         if (event->angleDelta().y() > 0) {
@@ -647,6 +676,9 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
 
     if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)
         && !(event->modifiers() & Qt::ControlModifier)) {
+
+        if (!canEditCurrentProject()) return;
+
         deleteSelectedObjects();
         event->accept();
         return;
@@ -777,7 +809,7 @@ void MainWindow::dropEvent(QDropEvent *event)
 {
     // Le drag & drop transporte uniquement l'index du sprite sélectionné ;
     // l'image réelle est récupérée depuis le SpriteLoader côté client.
-    if (!event->mimeData()->hasFormat(SPRITE_MIME_TYPE)) {
+    if ((!event->mimeData()->hasFormat(SPRITE_MIME_TYPE)) or (!canEditCurrentProject())) {
         event->ignore();
         return;
     }

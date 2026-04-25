@@ -266,7 +266,7 @@ void MainWindow::setupModeButtons()
     decorateButton(ui->btn_gomme);
 
     m_btnObjectSelection = new QPushButton(QStringLiteral("🔲 Sélection"), this);
-    m_btnLayerOffset     = new QPushButton(QStringLiteral("⤢ Couche"), this);
+    m_btnLayerOffset     = new QPushButton(QStringLiteral("⤢ Décalage"), this);
     decorateButton(m_btnObjectSelection);
     decorateButton(m_btnLayerOffset);
 

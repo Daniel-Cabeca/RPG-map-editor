@@ -313,7 +313,7 @@ bool askProjectCreationData(QWidget* parent, ProjectCreationData& value)
 /* COMMENTAIRE: 
     stocker le rôle dans displayProjects() permet d’avoir un rôle différent pour chaque projet.
     En pratique, ça veut dire que ProjectMetaData (struct pour communiquer avec le serveur) devrait contenir aussi le rôle du user courant sur ce projet.
-    Ensuite displayProjects() copie cette info dans le QListWidgetItem.
+    Ensuite displayProjects() copie cette info dans le QListWidgetItem (liste de projets).
 */
 
 // ============================================================================
@@ -993,8 +993,6 @@ void GestionProjets::on_btn_share_clicked()
     int id = item->data(Qt::UserRole).toInt();
     showShareDialog();
 }
-
-
 
 // Permet de rejoindre un projet à partir d'un code de partage reçu.
 void GestionProjets::on_btn_pjoin_clicked()

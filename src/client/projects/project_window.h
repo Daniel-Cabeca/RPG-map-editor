@@ -45,6 +45,7 @@ private:
     ManageMembersDialog* m_manageMembersDialog = nullptr;
     QPointer<MainWindow> m_openEditorWindow;
     int m_openProjectId = -1;
+    int m_pendingDeletedProjectId = -1;
     bool m_importingArchive = false;
     int m_pendingImportProjectId = -1;
     QString m_pendingImportedProjectName;

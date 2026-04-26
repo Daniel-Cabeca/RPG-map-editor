@@ -17,6 +17,8 @@ public:
     bool addSprite(QWidget* parent = nullptr, QVector<QImage>* importedSprites = nullptr);
     bool addSpriteImage(const QImage& image, bool persistToProjectFolder = false);
 
+    static bool removeProjectSpriteFolders(const QString& projectId);
+
     const QImage select_sprite(int new_sprite_id);
     bool toggle_sprite_selection(int sprite_id);
     void setSelectedSprites(const QVector<int>& indices);

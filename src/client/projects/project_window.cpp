@@ -35,6 +35,7 @@
 #include "auth/authmenu.h"
 #include "gestion_projets_basiques.hpp"
 #include "editor/mainwindow.h"
+#include "editor/assets/sprite_loader.h"
 #include "./ui_project_window.h"
 #include "projects/ui_project_window.h"
 #include "projects/project_member.hpp"
@@ -439,12 +440,28 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 }
             });
 
+    // Nettoie aussi les dossiers de sprites si la suppression vient d'un autre client.
+    // Le serveur diffuse cet événement à tous les clients connectés.
+    connect(repo.get(), &ProjectRepository::projectListChanged, this,
+            [](ProjectId projectId, const QString& action) {
+                if (projectId > 0 && action == QStringLiteral("deleted")) {
+                    sprite_loader::removeProjectSpriteFolders(QString::number(projectId));
+                }
+            });
+
     // Après suppression, on recharge la liste si l'opération a réussi.
     connect(repo.get(), &ProjectRepository::projectDeleted, this,
             [this](bool success) {
+                const int deletedProjectId = m_pendingDeletedProjectId;
+                m_pendingDeletedProjectId = -1;
+
                 if (!success) {
                     QMessageBox::warning(this, "Suppression", "Suppression échouée.");
                     return;
+                }
+
+                if (deletedProjectId > 0) {
+                    sprite_loader::removeProjectSpriteFolders(QString::number(deletedProjectId));
                 }
 
                 repo->sendRequest_projectlist();
@@ -833,6 +850,7 @@ void GestionProjets::on_btn_pdelete_clicked()
 
     if (rep != QMessageBox::Yes) return;
 
+    m_pendingDeletedProjectId = id;
     repo->sendRequest_delete(id);
 }
 

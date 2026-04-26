@@ -425,7 +425,9 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         }
     }
 
-    if (m_objectSelectionTool.selectionRectWorld().isValid() && !m_objectSelectionTool.selectionRectWorld().isNull()) {
+    if (m_interactionMode == InteractionMode::ObjectSelection
+        && m_objectSelectionTool.selectionRectWorld().isValid()
+        && !m_objectSelectionTool.selectionRectWorld().isNull()) {
         const QRect selectionRect = m_objectSelectionTool.selectionRectWorld().normalized();
         QPen selectionPen(QColor(26, 83, 178, 220), 2.0 / m_zoom);
         painter.setPen(selectionPen);
@@ -584,6 +586,14 @@ void MainWindow::applyZoomAt(const QPoint& screenPos, double zoomFactor) {
     m_camera = worldBefore - screenPos / m_zoom;
     updateScaleIndicator();
     update();
+    refreshMinimap();
+}
+
+void MainWindow::zoomAtViewportCenter(double zoomFactor) {
+    const int viewportW = width() > m_offsetX ? width() - m_offsetX : 1;
+    const int viewportH = height() > m_offsetY ? height() - m_offsetY : 1;
+    const QPoint viewportCenter(viewportW / 2, viewportH / 2);
+    applyZoomAt(viewportCenter, zoomFactor);
 }
 
 void MainWindow::wheelEvent(QWheelEvent *event) {
@@ -623,8 +633,18 @@ void MainWindow::centerOn(const QPointF& worldPos) {
     update();
 }
 
-void MainWindow::keyPressEvent(QKeyEvent *event)
-{
+void MainWindow::keyPressEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Escape) {
+        if (m_interactionMode == InteractionMode::ObjectSelection
+            && !m_objectSelectionTool.isMoving()) {
+            m_objectSelectionTool.clear();
+            update();
+            refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+            event->accept();
+            return;
+        }
+    }
+
     if (event->modifiers() & Qt::ControlModifier) {
         if (event->key() == Qt::Key_Z) {
             sendUndoRequest();

@@ -273,7 +273,53 @@ void MainWindow::initializeStatusWidgetsAndInitialState() {
     m_minimap = new Minimap(&layer_manager, this, ui->minimapContainer);
     QVBoxLayout* minimapLayout = new QVBoxLayout(ui->minimapContainer);
     minimapLayout->setContentsMargins(0, 0, 0, 0);
-    minimapLayout->addWidget(m_minimap);
+    minimapLayout->setSpacing(6);
+    minimapLayout->addWidget(m_minimap, 1);
+
+    auto* zoomControls = new QWidget(ui->minimapContainer);
+    auto* zoomLayout = new QHBoxLayout(zoomControls);
+    zoomLayout->setContentsMargins(0, 0, 0, 0);
+    zoomLayout->setSpacing(12);
+    zoomLayout->setAlignment(Qt::AlignCenter);
+
+    m_btnZoomIn = new QPushButton(QStringLiteral("+"), zoomControls);
+    m_btnZoomOut = new QPushButton(QStringLiteral("−"), zoomControls);
+
+    const QString zoomButtonStyle = QStringLiteral(
+        "QPushButton {"
+        "  background-color: white;"
+        "  color: black;"
+        "  border: none;"
+        "  border-radius: 14px;"
+        "  font-size: 20px;"
+        "  font-weight: bold;"
+        "  min-width: 28px;"
+        "  max-width: 28px;"
+        "  min-height: 28px;"
+        "  max-height: 28px;"
+        "}"
+        "QPushButton:hover { background-color: #e5e7eb; }"
+        "QPushButton:pressed { background-color: #d1d5db; }"
+    );
+
+    auto configureZoomButton = [&zoomButtonStyle](QPushButton* button) {
+        button->setStyleSheet(zoomButtonStyle);
+        button->setCursor(Qt::ArrowCursor);
+        button->setFocusPolicy(Qt::NoFocus);
+    };
+    configureZoomButton(m_btnZoomIn);
+    configureZoomButton(m_btnZoomOut);
+
+    zoomLayout->addWidget(m_btnZoomIn);
+    zoomLayout->addWidget(m_btnZoomOut);
+    minimapLayout->addWidget(zoomControls, 0, Qt::AlignHCenter);
+
+    connect(m_btnZoomIn, &QPushButton::clicked, this, [this]() {
+        zoomAtViewportCenter(1.15);
+    });
+    connect(m_btnZoomOut, &QPushButton::clicked, this, [this]() {
+        zoomAtViewportCenter(1.0 / 1.15);
+    });
 
     updateLeftPanelLayout();
 

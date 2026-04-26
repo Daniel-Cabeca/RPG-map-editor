@@ -494,6 +494,9 @@ void ProjectRepository::onTextMessageReceived(QString message) {
     // ------------------------------------------------------------------------
 
     if (type == "evt.project.list.changed") {
+        const ProjectId changedProjectId = jsonValueToInt(payload.value("projectId"), -1);
+        const QString action = payload.value("action").toString();
+        emit projectListChanged(changedProjectId, action);
         sendRequest_projectlist();
         return;
     }

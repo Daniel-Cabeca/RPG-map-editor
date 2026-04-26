@@ -121,7 +121,7 @@ void MainWindow::updateLeftPanelLayout()
 
     constexpr int panelX    = 10;
     constexpr int panelW    = 270;
-    constexpr int minimapH  = 180;   // hauteur fixe minimap
+    constexpr int minimapH  = 220;   // hauteur fixe minimap + boutons zoom/dézoom
     constexpr int gapTop    = 8;     // espace entre toolbar et panel
     constexpr int gapMiddle = 6;     // espace entre layerPanel et minimap
     constexpr int gapBottom = 5;     // marge basse
@@ -384,12 +384,23 @@ void MainWindow::setBrushShape(StrokeShape shape)
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
-void MainWindow::setInteractionMode(InteractionMode mode)
-{
+void MainWindow::setInteractionMode(InteractionMode mode) {
+    const bool leavingObjectSelection =
+        m_interactionMode == InteractionMode::ObjectSelection
+        && mode != InteractionMode::ObjectSelection;
+
+    if (leavingObjectSelection && !m_objectSelectionTool.isMoving()) {
+        m_objectSelectionTool.clear();
+    }
+
     m_interactionMode = mode;
     updateModeButtons();
     updateBrushOpacityControls();
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+
+    if (leavingObjectSelection) {
+        update();
+    }
 }
 
 // ============================================================================

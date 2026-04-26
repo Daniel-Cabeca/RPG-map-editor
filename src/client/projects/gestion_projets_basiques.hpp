@@ -41,6 +41,7 @@ class ProjectRepository : public QObject  {
         void projectCreated(ProjectId id);
         void projectListReceived(const std::vector<ProjectMetaData>& list);
         void projectDeleted(bool success);
+        void projectListChanged(ProjectId projectId, const QString& action);
         void projectOpened(ProjectId id,
                            ProjectRole role,
                            int mapWidthPx,

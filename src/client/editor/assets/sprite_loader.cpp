@@ -233,6 +233,71 @@ QString sprite_loader::resolveImportDestinationDir() const
     return destinationDir;
 }
 
+bool sprite_loader::removeProjectSpriteFolders(const QString& projectId)
+{
+    const QString token = sanitizedProjectFolderToken(projectId);
+    if (token.isEmpty()) {
+        return false;
+    }
+
+    const QString resRoot = resolve_res_root(true);
+    if (resRoot.isEmpty()) {
+        return false;
+    }
+
+    const QFileInfo resRootInfo(resRoot);
+    const QString canonicalResRoot = resRootInfo.canonicalFilePath();
+    if (canonicalResRoot.isEmpty()) {
+        return false;
+    }
+
+    QDir resDir(canonicalResRoot);
+    const QStringList folderNames = {
+        QStringLiteral("project_%1").arg(token),
+        token
+    };
+
+    bool ok = true;
+
+    for (const QString& folderName : folderNames) {
+        if (folderName.isEmpty() || folderName == QStringLiteral("assets")) {
+            continue;
+        }
+
+        const QString folderPath = resDir.filePath(folderName);
+        const QFileInfo folderInfo(folderPath);
+        if (!folderInfo.exists()) {
+            continue;
+        }
+
+        // Sécurité importante : on ne supprime que des dossiers directs de res.
+        // On ignore les liens symboliques et tout chemin qui sortirait de res.
+        if (!folderInfo.isDir() || folderInfo.isSymLink()) {
+            qWarning() << "Dossier de sprites du projet ignoré car invalide :" << folderPath;
+            ok = false;
+            continue;
+        }
+
+        const QString canonicalFolder = folderInfo.canonicalFilePath();
+        if (canonicalFolder.isEmpty()
+            || !canonicalFolder.startsWith(canonicalResRoot + QDir::separator())
+            || QFileInfo(canonicalFolder).absolutePath() != canonicalResRoot
+            || QFileInfo(canonicalFolder).fileName() == QStringLiteral("assets")) {
+            qWarning() << "Dossier de sprites du projet ignoré car hors de res :" << folderPath;
+            ok = false;
+            continue;
+        }
+
+        QDir projectDir(folderPath);
+        if (!projectDir.removeRecursively()) {
+            qWarning() << "Impossible de supprimer le dossier de sprites du projet :" << folderPath;
+            ok = false;
+        }
+    }
+
+    return ok;
+}
+
 QString sprite_loader::persistSpriteImage(const QImage& image) const
 {
     if (image.isNull() || m_projectId.isEmpty()) {

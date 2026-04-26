@@ -175,6 +175,7 @@ private:
 
     QPoint screenToWorld(const QPoint& p) const;
     void applyZoomAt(const QPoint& screenPos, double zoomFactor);
+    void zoomAtViewportCenter(double zoomFactor);
     void enableMouseTrackingRecursively(QWidget* widget);
 
     int m_offsetX = 310;
@@ -205,6 +206,8 @@ private:
 
     QPushButton* m_btnObjectSelection = nullptr;
     QPushButton* m_btnLayerOffset     = nullptr;
+    QPushButton* m_btnZoomIn          = nullptr;
+    QPushButton* m_btnZoomOut         = nullptr;
     QToolButton* m_btnShapes          = nullptr;
     QMenu* m_shapesMenu               = nullptr;
     QToolButton* m_btnAddLayer          = nullptr;

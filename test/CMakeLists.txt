@@ -305,6 +305,7 @@ add_library(editor_test_support STATIC
     )
     target_link_libraries(project_window_unit_tests PRIVATE
         GTest::gtest
+        editor_test_support
         Qt${QT_VERSION_MAJOR}::Core
         Qt${QT_VERSION_MAJOR}::Widgets
         Qt${QT_VERSION_MAJOR}::WebSockets

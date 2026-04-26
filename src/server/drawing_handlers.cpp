@@ -13,13 +13,13 @@ bool handle_drawing_request(const std::shared_ptr<Session>& session,
 if (type == "req.layer.create") {
     std::string projectId;
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
-        continue;
-    }
-
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
         projectId = session->currentProjectId;
+    }
+
+    if (!can_edit_project_content(session, projectId, reqId)) {
+        continue;
     }
 
     if (projectId.empty()) {
@@ -1089,8 +1089,38 @@ if (type == "req.project.undo") {
     return true;
 }
 
- bool can_edit_project_content(std::shared_ptr<Session> session, const std::string& projectId, const json& reqId){
-    int projectId_int = std::stoi(projectId);
+bool can_edit_project_content(std::shared_ptr<Session> session, const std::string& projectId, const json& reqId) {
+    if (!session) {
+        return false;
+    }
+
+    if (projectId.empty()) {
+        send_to_session(session, make_message(
+            "err.operation_failed",
+            json{
+                {"code", "ERR_NO_PROJECT"},
+                {"message", "Rejoignez un projet d'abord"}
+            },
+            reqId
+        ));
+        return false;
+    }
+
+    int projectId_int = 0;
+    try {
+        projectId_int = std::stoi(projectId);
+    } catch (...) {
+        send_to_session(session, make_message(
+            "err.operation_failed",
+            json{
+                {"code", "ERR_INVALID_PROJECT"},
+                {"message", "projectId invalide"}
+            },
+            reqId
+        ));
+        return false;
+    }
+
     std::string role = g_db->get_user_role_in_project(projectId_int, session->userId);
 
     if (role == "owner" || role == "editor") {

@@ -112,6 +112,23 @@ target_link_libraries(ws_server_unit_tests PRIVATE
 
 register_unit_tests(ws_server_unit_tests "unit;server")
 
+add_executable(drawing_handlers_unit_tests
+    server/drawing_handlers_tests.cpp
+)
+
+target_compile_features(drawing_handlers_unit_tests PRIVATE cxx_std_17)
+target_include_directories(drawing_handlers_unit_tests PRIVATE
+    ${PROJECT_ROOT}/src
+    ${PROJECT_ROOT}/src/server
+)
+target_link_libraries(drawing_handlers_unit_tests PRIVATE
+    server_test_support
+    GTest::gtest
+    GTest::gtest_main
+)
+
+register_unit_tests(drawing_handlers_unit_tests "unit;server;drawing")
+
 find_package(QT NAMES Qt6 Qt5 QUIET COMPONENTS Core Widgets WebSockets Test)
 if(QT_FOUND)
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets WebSockets Test)

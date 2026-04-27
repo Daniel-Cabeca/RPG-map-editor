@@ -114,6 +114,24 @@ public:
         return true;
     }
 
+    bool exportArchiveToFile(const QString& filePath, QString* errorMessage = nullptr) const {
+        Q_UNUSED(filePath);
+        if (errorMessage) {
+            errorMessage->clear();
+        }
+        return true;
+    }
+
+    bool exportVisibleBaseImageToFile(const QString& filePath, QString* errorMessage = nullptr) const
+    {
+        Q_UNUSED(filePath);
+        if (errorMessage) {
+            errorMessage->clear();
+        }
+        return true;
+    }
+
+
 private:
     int m_mapWidthPx = 1500;
     int m_mapHeightPx = 1500;

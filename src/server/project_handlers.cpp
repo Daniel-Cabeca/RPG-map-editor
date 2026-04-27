@@ -199,6 +199,48 @@ if (type == "req.project.join") {
 }
 
 // ----------------------------------------------------------------
+// EXPORT PROJECT SNAPSHOT
+// ----------------------------------------------------------------
+if (type == "req.project.export_snapshot") {
+    if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
+        send_to_session(session, make_message("err.invalid_payload",
+            json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId manquant"} }, reqId));
+        continue;
+    }
+
+    const int projectIdInt = payload["projectId"].get<int>();
+    if (projectIdInt <= 0) {
+        send_to_session(session, make_message("err.invalid_payload",
+            json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId invalide"} }, reqId));
+        continue;
+    }
+
+    const std::string role = g_db->get_user_role_in_project(projectIdInt, session->userId);
+    if (role.empty()) {
+        send_to_session(session, make_message("err.operation_failed",
+            json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas accès à ce projet"}}, reqId));
+        continue;
+    }
+
+    const ProjectMetaData projectMeta = g_db->get_project_metadata(projectIdInt);
+    const auto history = g_db->load_events(std::to_string(projectIdInt));
+
+    send_to_session(session, make_message("res.project.export_snapshot",
+        json{ {"projectId", projectIdInt},
+              {"name", projectMeta.name},
+              {"role", role},
+              {"mapWidthPx", projectMeta.mapWidthPx},
+              {"mapHeightPx", projectMeta.mapHeightPx},
+              {"scaleMeters", projectMeta.scaleMeters},
+              {"scalePixels", projectMeta.scalePixels},
+              {"metersPerPixel", projectMeta.metersPerPixel},
+              {"eventCount", history.size()},
+              {"history", history} }, reqId));
+
+    continue;
+}
+
+// ----------------------------------------------------------------
 // UPDATE PROJECT MEMBER LIST
 // ----------------------------------------------------------------
 if(type == "req.project.members.list") {

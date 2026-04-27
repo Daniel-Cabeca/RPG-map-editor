@@ -43,9 +43,15 @@ private:
     QString m_myUsername;                           //stocke le pseudo pour l'injecter dans MainWindow
     int m_selectedProjectId = -1;
     ManageMembersDialog* m_manageMembersDialog = nullptr;
+    enum class PendingExportKind { None, Image, Archive };
+
     QPointer<MainWindow> m_openEditorWindow;
     int m_openProjectId = -1;
     int m_pendingDeletedProjectId = -1;
+    int m_pendingExportProjectId = -1;
+    PendingExportKind m_pendingExportKind = PendingExportKind::None;
+    QString m_pendingExportFilePath;
+    QString m_pendingExportProjectName;
     bool m_importingArchive = false;
     int m_pendingImportProjectId = -1;
     QString m_pendingImportedProjectName;
@@ -86,6 +92,7 @@ private slots:
     void onImportProjectTriggered();
     void on_btn_leaveProject_clicked();
     void on_btn_duplicateProject_clicked();
+    void on_btn_exportProject_clicked();
 
     /* helper pour share_clicked */
     void showShareDialog();

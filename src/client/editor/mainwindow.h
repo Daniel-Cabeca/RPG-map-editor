@@ -128,6 +128,7 @@ public:
 
     QJsonObject buildArchiveDocument() const;
     bool applyArchiveDocument(const QJsonObject& archive, QString* errorMessage = nullptr);
+    bool exportVisibleBaseImageToFile(const QString& filePath, QString* errorMessage = nullptr) const;
     bool exportArchiveToFile(const QString& filePath, QString* errorMessage = nullptr) const;
 
 

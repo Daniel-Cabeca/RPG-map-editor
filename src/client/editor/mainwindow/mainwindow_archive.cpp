@@ -383,6 +383,29 @@ QJsonObject MainWindow::buildArchiveDocument() const
     return root;
 }
 
+bool MainWindow::exportVisibleBaseImageToFile(const QString& filePath, QString* errorMessage) const
+{
+    if (filePath.trimmed().isEmpty()) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Chemin d'export vide.");
+        }
+        return false;
+    }
+
+    const QImage rendered = renderVisibleBaseImage();
+    if (rendered.save(filePath)) {
+        if (errorMessage) {
+            errorMessage->clear();
+        }
+        return true;
+    }
+
+    if (errorMessage) {
+        *errorMessage = QStringLiteral("Impossible d'exporter l'image.");
+    }
+    return false;
+}
+
 bool MainWindow::exportArchiveToFile(const QString& filePath, QString* errorMessage) const
 {
     return rpgmap_archive::saveToFile(filePath, buildArchiveDocument(), errorMessage);
@@ -562,11 +585,13 @@ void MainWindow::promptExportImage()
         filePath += QStringLiteral(".png");
     }
 
-    const QImage rendered = renderVisibleBaseImage();
-    if (rendered.save(filePath)) {
+    QString errorMessage;
+    if (exportVisibleBaseImageToFile(filePath, &errorMessage)) {
         QMessageBox::information(this, QStringLiteral("Export"), QStringLiteral("Image exportée avec succès."));
     } else {
-        QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("Impossible d'exporter l'image."));
+        QMessageBox::warning(this,
+                             QStringLiteral("Export"),
+                             errorMessage.isEmpty() ? QStringLiteral("Impossible d'exporter l'image.") : errorMessage);
     }
 }
 

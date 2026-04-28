@@ -106,6 +106,19 @@ void ProjectRepository::sendRequest_delete(const ProjectId projectId) {
     sendRequest("req.project.delete", payload);
 }
 
+void ProjectRepository::sendRequest_exportSnapshot(const ProjectId projectId) {
+    // Refuse l'envoi si le client n'est pas connecté au serveur
+    if (!m_webSocket || m_webSocket->state() != QAbstractSocket::ConnectedState) {
+        emit networkError("Impossible d'exporter : serveur déconnecté.");
+        return;
+    }
+
+    // Demande les données persistées du projet sans rejoindre la room réseau.
+    QJsonObject payload;
+    payload["projectId"] = projectId;
+    sendRequest("req.project.export_snapshot", payload);
+}
+
 void ProjectRepository::sendRequest_projectlist() {
     // Refuse l'envoi si le client n'est pas connecté au serveur
     if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
@@ -365,6 +378,28 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         const QJsonArray history = payload.value("history").toArray();
         const ProjectRole role = roleFromString(payload.value("role").toString("viewer"));
         emit projectOpened(projectId, role, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, history);
+        return;
+    }
+
+    // ------------------------------------------------------------------------
+    // Snapshot lecture seule reçu pour l'export depuis la page projets
+    // ------------------------------------------------------------------------
+    if (type == "res.project.export_snapshot") {
+        const ProjectId projectId = jsonValueToInt(payload.value("projectId"), -1);
+        if (projectId < 0) {
+            emit networkError("snapshot export sans projectId valide");
+            return;
+        }
+
+        const int mapWidthPx = payload.value("mapWidthPx").toInt(1500);
+        const int mapHeightPx = payload.value("mapHeightPx").toInt(1500);
+        const int scaleMeters = payload.value("scaleMeters").toInt(1);
+        const int scalePixels = payload.value("scalePixels").toInt(1);
+        const QJsonArray history = payload.value("history").toArray();
+        const ProjectRole role = roleFromString(payload.value("role").toString("viewer"));
+        const QString name = payload.value("name").toString(QStringLiteral("Projet %1").arg(projectId));
+
+        emit projectExportSnapshotReceived(projectId, name, role, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, history);
         return;
     }
 

@@ -49,6 +49,14 @@ class ProjectRepository : public QObject  {
                            int scaleMeters,
                            int scalePixels,
                            const QJsonArray& history);
+        void projectExportSnapshotReceived(ProjectId id,
+                                           const QString& name,
+                                           ProjectRole role,
+                                           int mapWidthPx,
+                                           int mapHeightPx,
+                                           int scaleMeters,
+                                           int scalePixels,
+                                           const QJsonArray& history);
         void projectRenamed(bool success);
         void membersListReceived(const std::vector<ProjectMember>& members);
         void memberRoleUpdated(bool success);
@@ -80,6 +88,9 @@ class ProjectRepository : public QObject  {
 
         /* Envoie requete de suppression d'un projet au serveur */
         void sendRequest_delete(const ProjectId projectId);
+
+        /* Demande un snapshot lecture seule pour exporter un projet sans rejoindre sa room. */
+        void sendRequest_exportSnapshot(const ProjectId projectId);
 
         /* Envoie requete de liste des projets au serveur 
         

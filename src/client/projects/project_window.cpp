@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QString>
 #include <QAction>
+#include <QMenu>
 #include <QUrl>
 #include <QDialog>
 #include <QVBoxLayout>
@@ -19,6 +20,7 @@
 #include <QGuiApplication>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QAbstractSpinBox>
 #include <QComboBox>
 #include <QSpinBox>
@@ -382,6 +384,10 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                     m_pendingImportedArchive = QJsonObject();
                     m_pendingImportedProjectName.clear();
                 }
+                m_pendingExportProjectId = -1;
+                m_pendingExportKind = PendingExportKind::None;
+                m_pendingExportFilePath.clear();
+                m_pendingExportProjectName.clear();
                 QMessageBox::warning(this, "Erreur", msg);
             });
 
@@ -547,6 +553,57 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 }
             });
 
+    // Le serveur renvoie un snapshot lecture seule pour exporter depuis la
+    // fenêtre de gestion sans rejoindre la room du projet.
+    connect(repo.get(), &ProjectRepository::projectExportSnapshotReceived, this,
+            [this](ProjectId projectId,
+                   const QString& serverProjectName,
+                   ProjectRole role,
+                   int mapWidthPx,
+                   int mapHeightPx,
+                   int scaleMeters,
+                   int scalePixels,
+                   const QJsonArray& history) {
+                if (projectId != m_pendingExportProjectId) {
+                    return;
+                }
+
+                const QString filePath = m_pendingExportFilePath;
+                const QString projectName = m_pendingExportProjectName.trimmed().isEmpty()
+                    ? serverProjectName
+                    : m_pendingExportProjectName;
+                const PendingExportKind exportKind = m_pendingExportKind;
+
+                m_pendingExportProjectId = -1;
+                m_pendingExportKind = PendingExportKind::None;
+                m_pendingExportFilePath.clear();
+                m_pendingExportProjectName.clear();
+
+                MainWindow exporter(projectId, role, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, nullptr);
+                exporter.setProjectDisplayName(projectName);
+                exporter.loadProjectHistory(history);
+
+                QString errorMessage;
+                if (exportKind == PendingExportKind::Image) {
+                    if (exporter.exportVisibleBaseImageToFile(filePath, &errorMessage)) {
+                        QMessageBox::information(this, QStringLiteral("Export"), QStringLiteral("Image exportée avec succès."));
+                    } else {
+                        QMessageBox::warning(this,
+                                             QStringLiteral("Export"),
+                                             errorMessage.isEmpty() ? QStringLiteral("Impossible d'exporter l'image.") : errorMessage);
+                    }
+                    return;
+                }
+
+                if (exporter.exportArchiveToFile(filePath, &errorMessage)) {
+                    QMessageBox::information(this, QStringLiteral("Export"), QStringLiteral("Projet exporté au format .rpgmap."));
+                } else {
+                    QMessageBox::warning(this,
+                                         QStringLiteral("Export"),
+                                         errorMessage.isEmpty() ? QStringLiteral("Impossible d'exporter le projet.") : errorMessage);
+                }
+            });
+
     // Après renommage, on recharge la liste et on notifie l'utilisateur.
     connect(repo.get(), &ProjectRepository::projectRenamed, this,
             [this](bool success) {
@@ -668,6 +725,7 @@ void GestionProjets::disableProjectActions()
 
     ui->btn_duplicateProject->setEnabled(false);
     ui->btn_leaveProject->setEnabled(false);
+    ui->btn_exportProject->setEnabled(false);
 
     ui->btn_share->hide();
     ui->btn_manageMembers->hide();
@@ -680,6 +738,7 @@ void GestionProjets::updateButtonsFromRole(ProjectRole role)
     ui->btn_share->setVisible(true);
     ui->btn_manageMembers->setVisible(true);
     ui->btn_pdelete->setVisible(true);
+    ui->btn_exportProject->setVisible(true);
 
     ui->btn_renameProject->setEnabled(Permissions::canRename(role));
     ui->btn_pdelete->setEnabled(Permissions::canDelete(role));
@@ -687,6 +746,7 @@ void GestionProjets::updateButtonsFromRole(ProjectRole role)
     ui->btn_manageMembers->setEnabled(Permissions::canManagePermissions(role));
     ui->btn_leaveProject->setEnabled(Permissions::canLeaveProject(role));
     ui->btn_duplicateProject->setEnabled(Permissions::canDuplicateProject(role));
+    ui->btn_exportProject->setEnabled(Permissions::canExport(role));
 }
 
 /* Retourne l'id du projet selectionne */
@@ -1194,3 +1254,91 @@ void GestionProjets::on_btn_duplicateProject_clicked()
     repo->sendRequest_duplicate(projectId);
 }
 
+
+void GestionProjets::on_btn_exportProject_clicked()
+{
+    const int projectId = selectedProjectId();
+    if (projectId == -1) {
+        QMessageBox::information(this, QStringLiteral("Export"), QStringLiteral("Sélectionne un projet d'abord."));
+        return;
+    }
+
+    const ProjectRole role = selectedProjectRole();
+    if (!Permissions::canExport(role)) {
+        QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("Tu n'as pas le droit d'exporter ce projet."));
+        return;
+    }
+
+    QMenu exportMenu(this);
+    QAction* exportImageAction = exportMenu.addAction(QStringLiteral("Exporter l'image…"));
+    QAction* exportArchiveAction = exportMenu.addAction(QStringLiteral("Exporter le projet (.rpgmap)…"));
+    QAction* selectedAction = exportMenu.exec(ui->btn_exportProject->mapToGlobal(QPoint(0, ui->btn_exportProject->height())));
+
+    if (!selectedAction) {
+        return;
+    }
+
+    const PendingExportKind exportKind = selectedAction == exportImageAction
+        ? PendingExportKind::Image
+        : PendingExportKind::Archive;
+    Q_UNUSED(exportArchiveAction);
+
+    QListWidgetItem* item = ui->listProjects->currentItem();
+    const QString projectName = item ? item->text().trimmed() : QStringLiteral("Projet %1").arg(projectId);
+    const QString defaultStem = projectName.isEmpty() ? QStringLiteral("project") : projectName;
+
+    QString filePath;
+    if (exportKind == PendingExportKind::Image) {
+        filePath = QFileDialog::getSaveFileName(
+            this,
+            QStringLiteral("Exporter l'image du projet"),
+            defaultStem + QStringLiteral(".png"),
+            QStringLiteral("Images (*.png *.jpg *.jpeg *.bmp)"));
+    } else {
+        filePath = QFileDialog::getSaveFileName(
+            this,
+            QStringLiteral("Exporter le projet"),
+            defaultStem + QStringLiteral(".rpgmap"),
+            QStringLiteral("Projet RPG Map (*.rpgmap)"));
+    }
+
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    QFileInfo info(filePath);
+    if (info.suffix().isEmpty()) {
+        filePath += exportKind == PendingExportKind::Image
+            ? QStringLiteral(".png")
+            : QStringLiteral(".rpgmap");
+    }
+
+    if (m_openEditorWindow && m_openProjectId == projectId) {
+        QString errorMessage;
+        if (exportKind == PendingExportKind::Image) {
+            if (m_openEditorWindow->exportVisibleBaseImageToFile(filePath, &errorMessage)) {
+                QMessageBox::information(this, QStringLiteral("Export"), QStringLiteral("Image exportée avec succès."));
+            } else {
+                QMessageBox::warning(this,
+                                     QStringLiteral("Export"),
+                                     errorMessage.isEmpty() ? QStringLiteral("Impossible d'exporter l'image.") : errorMessage);
+            }
+            return;
+        }
+
+        if (m_openEditorWindow->exportArchiveToFile(filePath, &errorMessage)) {
+            QMessageBox::information(this, QStringLiteral("Export"), QStringLiteral("Projet exporté au format .rpgmap."));
+        } else {
+            QMessageBox::warning(this,
+                                 QStringLiteral("Export"),
+                                 errorMessage.isEmpty() ? QStringLiteral("Impossible d'exporter le projet.") : errorMessage);
+        }
+        return;
+    }
+
+    m_pendingExportProjectId = projectId;
+    m_pendingExportKind = exportKind;
+    m_pendingExportFilePath = filePath;
+    m_pendingExportProjectName = projectName;
+    repo->sendRequest_exportSnapshot(projectId);
+}

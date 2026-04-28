@@ -79,9 +79,9 @@ MainWindow::~MainWindow() {
 
 void MainWindow::initializeProjectMenuAndToolbar() {
     if (ui->menubar) {
-        QMenu* projectMenu = ui->menubar->addMenu(QStringLiteral("Projet"));
-        QAction* exportImageAction = projectMenu->addAction(QStringLiteral("Exporter l'image…"));
-        QAction* exportArchiveAction = projectMenu->addAction(QStringLiteral("Exporter le projet (.rpgmap)…"));
+        QMenu* projectMenu = ui->menubar->addMenu(QStringLiteral("Exporter"));
+        QAction* exportImageAction = projectMenu->addAction(QStringLiteral("Exporter l'image …"));
+        QAction* exportArchiveAction = projectMenu->addAction(QStringLiteral("Exporter .rpgmap …"));
 
         connect(exportImageAction, &QAction::triggered, this, &MainWindow::promptExportImage);
         connect(exportArchiveAction, &QAction::triggered, this, &MainWindow::promptExportArchive);

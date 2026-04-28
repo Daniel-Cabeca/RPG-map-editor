@@ -159,6 +159,25 @@ TEST(ProjectRepositoryRequestTest, SendsShareRequestWithSelectedRole) {
     EXPECT_EQ(payload.value("role").toString(), QString("viewer"));
 }
 
+TEST(ProjectRepositoryRequestTest, SendsExportSnapshotRequestWithoutJoiningProject) {
+    ConnectedSockets sockets;
+    ASSERT_TRUE(sockets.isReady());
+
+    ProjectRepository repository(&sockets.client, 11, nullptr);
+
+    QSignalSpy messageSpy(sockets.serverPeer.get(), &QWebSocket::textMessageReceived);
+
+    repository.sendRequest_exportSnapshot(33);
+
+    ASSERT_TRUE(signalReceived(messageSpy));
+    const QString rawMessage = messageSpy.takeFirst().at(0).toString();
+    const QJsonObject root = QJsonDocument::fromJson(rawMessage.toUtf8()).object();
+    const QJsonObject payload = root.value("payload").toObject();
+
+    EXPECT_EQ(root.value("type").toString(), QString("req.project.export_snapshot"));
+    EXPECT_EQ(payload.value("projectId").toInt(), 33);
+}
+
 TEST(ProjectRepositoryResponseTest, ParsesProjectListWithRolesAndScaleInformation) {
     ProjectRepository repository(nullptr, 7, nullptr);
 
@@ -240,6 +259,57 @@ TEST(ProjectRepositoryResponseTest, EmitsProjectOpenedWhenJoinSucceeds) {
     EXPECT_EQ(height, 900);
     EXPECT_EQ(scaleMeters, 12);
     EXPECT_EQ(scalePixels, 3);
+}
+
+TEST(ProjectRepositoryResponseTest, EmitsProjectExportSnapshotWhenSnapshotSucceeds) {
+    ProjectRepository repository(nullptr, 7, nullptr);
+
+    bool received = false;
+    ProjectId snapshotId = -1;
+    QString snapshotName;
+    ProjectRole snapshotRole = ProjectRole::Viewer;
+    int width = 0;
+    int height = 0;
+    int scaleMeters = 0;
+    int scalePixels = 0;
+    QJsonArray snapshotHistory;
+
+    QObject::connect(&repository, &ProjectRepository::projectExportSnapshotReceived,
+                     [&](ProjectId id, const QString& name, ProjectRole role, int mapWidthPx, int mapHeightPx,
+                         int meters, int pixels, const QJsonArray& history) {
+                         received = true;
+                         snapshotId = id;
+                         snapshotName = name;
+                         snapshotRole = role;
+                         width = mapWidthPx;
+                         height = mapHeightPx;
+                         scaleMeters = meters;
+                         scalePixels = pixels;
+                         snapshotHistory = history;
+                     });
+
+    QJsonArray history;
+    history.append(QJsonObject{{"type", "layer.create"}});
+
+    repository.onTextMessageReceived(jsonMessage("res.project.export_snapshot",
+                                                 {{"projectId", 42},
+                                                  {"name", "Donjon"},
+                                                  {"role", "editor"},
+                                                  {"mapWidthPx", 1600},
+                                                  {"mapHeightPx", 900},
+                                                  {"scaleMeters", 12},
+                                                  {"scalePixels", 3},
+                                                  {"history", history}}));
+
+    ASSERT_TRUE(received);
+    EXPECT_EQ(snapshotId, 42);
+    EXPECT_EQ(snapshotName, QString("Donjon"));
+    EXPECT_EQ(snapshotRole, ProjectRole::Editor);
+    EXPECT_EQ(width, 1600);
+    EXPECT_EQ(height, 900);
+    EXPECT_EQ(scaleMeters, 12);
+    EXPECT_EQ(scalePixels, 3);
+    ASSERT_EQ(snapshotHistory.size(), 1);
 }
 
 TEST(ProjectRepositoryResponseTest, EmitsMembersListForPermissionManagement) {

@@ -14,7 +14,7 @@ public:
     ~ChatBox();
 
     // Call this when the server receives a new message to display it
-    void addMessage(const QString &user, const QString &text);
+    void addMessage(const QString &user, const QString &text,QString timePrefix);
 
 signals:
     // This is triggered when the user clicks 'Send' or presses Enter

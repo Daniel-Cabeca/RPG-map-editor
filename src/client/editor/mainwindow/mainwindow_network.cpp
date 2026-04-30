@@ -593,3 +593,23 @@ void MainWindow::setWs(QWebSocket *ws) {
                 Qt::UniqueConnection);
     }
 }
+
+// ============================================================================
+// Envoi de Messages sur le chat et affichage
+// ============================================================================
+
+void MainWindow::sendChatMessage(const QString &text){
+    if(!ensureServerConnection()) return;
+    int projectId = m_projectId;
+    int userId = m_myUserId;
+    // Construction du payload
+    QJsonObject payload;
+    payload["type"] = "req.chat.message.send";
+    payload["message"] = text;
+    payload["userId"] = userId;
+    payload["projectId"] = projectId;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::showChatMessage(){}

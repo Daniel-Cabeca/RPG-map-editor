@@ -82,12 +82,12 @@ void ChatBox::onSendClicked() {
     ui->messageInput->clear();
 }
 
-void ChatBox::addMessage(const QString &user, const QString &text) {
+void ChatBox::addMessage(const QString &user, const QString &text,QString timePrefix) {
     const QString safeUser = user.toHtmlEscaped();
     const QString safeText = text.toHtmlEscaped();
 
     QLabel *msgLabel = new QLabel(
-        QString("<span style=\"color: white;\"><b>%1:</b> %2</span>").arg(safeUser, safeText),
+        QString("<span style=\"color: white;\"><b>%1:</b> %2</span>").arg(timePrefix,safeUser, safeText),
         ui->scrollAreaWidgetContents
     );
     msgLabel->setWordWrap(true);

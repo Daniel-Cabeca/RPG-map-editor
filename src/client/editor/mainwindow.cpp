@@ -344,5 +344,6 @@ void MainWindow::initializeChattingWindow(){
 
     // Connexion a la logique du chat
     connect(m_chat, &ChatBox::messageSent, this, [this](const QString &text) {
+        sendChatMessage(text);
     });
 }

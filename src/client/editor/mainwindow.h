@@ -409,6 +409,9 @@ private slots:
     void onServerDisconnected();
     void envoyerTraitEnCours();
 
+    // ===== Chatting =====
+    void sendChatMessage(const QString &text);
+    void showChatMessage();
 };
 
 #endif // MAINWINDOW_H

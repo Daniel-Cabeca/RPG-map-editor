@@ -424,6 +424,14 @@ void MainWindow::applyIncomingEvent(const QVariantMap& data)
     else if (type.startsWith("layer.") || type.startsWith("evt.layer.")) {
         receivedMsgLayer(type, payload);
     }
+    //
+    else if (type == "chat.message.sent"){
+        chatMessageSent(); // get the list of messages from the server
+    }
+    //
+    else if (type == "chat.message.shown"){
+        showChatMessage(payload); //show the content of the list of messages
+    }
 }
 
 void MainWindow::loadProjectHistory(const QJsonArray& history)
@@ -603,13 +611,34 @@ void MainWindow::sendChatMessage(const QString &text){
     int projectId = m_projectId;
     int userId = m_myUserId;
     // Construction du payload
+    
     QJsonObject payload;
-    payload["type"] = "req.chat.message.send";
     payload["message"] = text;
     payload["userId"] = userId;
     payload["projectId"] = projectId;
 
-    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+    QJsonObject fullMessage;
+    fullMessage["type"] = "req.chat.message.send";
+    fullMessage["payload"] = payload;
+
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(fullMessage).toJson(QJsonDocument::Compact)));
 }
 
-void MainWindow::showChatMessage(){}
+void MainWindow::chatMessageSent(){
+    if(!ensureServerConnection()) return;
+    int projectId = m_projectId;
+    int userId = m_myUserId;
+    QJsonObject payload;
+    payload["userId"] = userId;
+    payload["projectId"] = projectId;
+    QJsonObject fullMessage;
+    fullMessage["type"] = "req.chat.message.show";
+    fullMessage["payload"] = payload;
+    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(fullMessage).toJson(QJsonDocument::Compact)));
+}
+
+void MainWindow::showChatMessage(const QVariantMap& payload){
+    // get the list of messages and should add them all to the container
+
+    return;
+}

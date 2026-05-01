@@ -45,7 +45,10 @@ bool handle_chat_request(const std::shared_ptr<Session>& session,
                 send_to_session(session,make_message("chat.message.sent",
                     json{{"message","message successfuly sent"}}, reqId));
 
-            } else {
+                broadcast_to_project_members(projectId,make_message("chat.message.sent",
+                    json{{"message","message successfuly sent"}}, reqId));
+            } 
+            else {
                 send_to_session(session,make_message("err.chat.message.send",
                     json{{"message","message failed to send"}}, reqId));
             }
@@ -66,7 +69,7 @@ if (type == "req.chat.message.show"){
         continue;
     }
     std::vector<ChatMessage> messageList =  g_db->show_messages(projectId);
-    send_to_session(session,make_message("message.shown",
+    send_to_session(session,make_message("chat.message.shown",
         json{{"contents",messageList}},reqId));
     continue;
 }

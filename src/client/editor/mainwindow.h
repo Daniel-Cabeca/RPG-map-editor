@@ -411,7 +411,8 @@ private slots:
 
     // ===== Chatting =====
     void sendChatMessage(const QString &text);
-    void showChatMessage();
+    void chatMessageSent();
+    void showChatMessage(const QVariantMap& payload);
 };
 
 #endif // MAINWINDOW_H

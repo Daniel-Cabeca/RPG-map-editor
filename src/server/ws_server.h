@@ -48,6 +48,7 @@ struct ProjectMetaData {
 
 struct ChatMessage {
     int userId = -1;
+    std::string username;
     std::string content;
     std::string time;
 };

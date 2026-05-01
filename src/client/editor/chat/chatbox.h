@@ -15,7 +15,7 @@ public:
 
     // Call this when the server receives a new message to display it
     void addMessage(const QString &user, const QString &text,QString timePrefix);
-
+    void clearMessages();
 signals:
     // This is triggered when the user clicks 'Send' or presses Enter
     void messageSent(const QString &text);

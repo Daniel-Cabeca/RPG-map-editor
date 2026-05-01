@@ -87,7 +87,9 @@ void ChatBox::addMessage(const QString &user, const QString &text,QString timePr
     const QString safeText = text.toHtmlEscaped();
 
     QLabel *msgLabel = new QLabel(
-        QString("<span style=\"color: white;\"><b>%1:</b> %2</span>").arg(timePrefix,safeUser, safeText),
+        QString("<span style=\"color: #888;\">[%1]</span> "
+                "<span style=\"color: white;\"><b>%2:</b> %3</span>")
+            .arg(timePrefix, safeUser, safeText),
         ui->scrollAreaWidgetContents
     );
     msgLabel->setWordWrap(true);
@@ -100,4 +102,14 @@ void ChatBox::addMessage(const QString &user, const QString &text,QString timePr
     QTimer::singleShot(10, [this]() {
         ui->scrollArea->verticalScrollBar()->setValue(ui->scrollArea->verticalScrollBar()->maximum());
     });
+}
+
+void ChatBox::clearMessages() {
+    while (ui->messagesLayout->count() > 1) {
+        QLayoutItem* item = ui->messagesLayout->takeAt(0);
+        if (item->widget()) {
+            delete item->widget();
+        }
+        delete item;
+    }
 }

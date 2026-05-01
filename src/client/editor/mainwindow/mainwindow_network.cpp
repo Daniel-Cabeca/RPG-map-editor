@@ -424,13 +424,9 @@ void MainWindow::applyIncomingEvent(const QVariantMap& data)
     else if (type.startsWith("layer.") || type.startsWith("evt.layer.")) {
         receivedMsgLayer(type, payload);
     }
-    //
-    else if (type == "chat.message.sent"){
-        chatMessageSent(); // get the list of messages from the server
-    }
-    //
-    else if (type == "chat.message.shown"){
-        showChatMessage(payload); //show the content of the list of messages
+    // Gere tous les messages liés au chat
+    else if(type.startsWith("chat.") || type.startsWith("evt.chat.")){
+        receivedMsgChat(type,payload);
     }
 }
 
@@ -599,6 +595,12 @@ void MainWindow::setWs(QWebSocket *ws) {
         connect(m_ws, &QWebSocket::disconnected,
                 this, &MainWindow::onServerDisconnected,
                 Qt::UniqueConnection);
+        // Attends que la connexion soit établie avant de construire l'historique du chat.
+        if (m_ws->state() == QAbstractSocket::ConnectedState) {
+            ReqChatHistory();
+        } else {
+            connect(m_ws, &QWebSocket::connected, this, &MainWindow::ReqChatHistory);
+        }
     }
 }
 
@@ -614,7 +616,6 @@ void MainWindow::sendChatMessage(const QString &text){
     
     QJsonObject payload;
     payload["message"] = text;
-    payload["userId"] = userId;
     payload["projectId"] = projectId;
 
     QJsonObject fullMessage;
@@ -624,12 +625,11 @@ void MainWindow::sendChatMessage(const QString &text){
     m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(fullMessage).toJson(QJsonDocument::Compact)));
 }
 
-void MainWindow::chatMessageSent(){
+void MainWindow::ReqChatHistory(){
     if(!ensureServerConnection()) return;
     int projectId = m_projectId;
     int userId = m_myUserId;
     QJsonObject payload;
-    payload["userId"] = userId;
     payload["projectId"] = projectId;
     QJsonObject fullMessage;
     fullMessage["type"] = "req.chat.message.show";
@@ -637,8 +637,42 @@ void MainWindow::chatMessageSent(){
     m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(fullMessage).toJson(QJsonDocument::Compact)));
 }
 
+// Affiche tout l'historique de messages
 void MainWindow::showChatMessage(const QVariantMap& payload){
-    // get the list of messages and should add them all to the container
+    if (!m_chat) return;
 
-    return;
+    m_chat->clearMessages(); // On vide avant de remplir
+
+    QVariantList messages = payload.value("contents").toList();
+
+    for (const QVariant& v : messages) {
+        QVariantMap m = v.toMap();
+        m_chat->addMessage(
+            m.value("username").toString(), 
+            m.value("content").toString(),
+            m.value("time").toString()
+        );
+    }
+}
+
+// ============================================================================
+// Message entrant: Chat
+// ============================================================================
+
+void MainWindow::receivedMsgChat(const QString& type, const QVariantMap& payload){
+    if (type == "evt.chat.message"){
+        // Insere le dernier message envoyé dans le chat
+        if (m_chat) {
+            m_chat->addMessage(
+                payload.value("user").toString(),
+                payload.value("message").toString(),
+                payload.value("time").toString()
+            );
+        }
+    }
+    //
+    else if (type == "chat.message.shown"){
+        // Affiche tout l'historique de messages
+        showChatMessage(payload);
+    }
 }

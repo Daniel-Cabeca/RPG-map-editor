@@ -985,7 +985,12 @@ std::vector<ChatMessage> DatabaseManager::show_messages(int projectId){
         std::vector<ChatMessage> chatMessage;
         if (!db) return chatMessage;
 
-        const char* sql = "SELECT user_id, message, time FROM chat_message WHERE project_id = ?;";
+        const char* sql = 
+            "SELECT cm.user_id, u.username, cm.message, cm.time "
+            "FROM chat_message cm "
+            "JOIN users u ON cm.user_id = u.id "
+            "WHERE cm.project_id = ? "
+            "ORDER BY cm.rowid ASC;";  // Chronological order
 
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return chatMessage;
@@ -996,10 +1001,13 @@ std::vector<ChatMessage> DatabaseManager::show_messages(int projectId){
             ChatMessage message;
             message.userId = sqlite3_column_int(stmt,0);
 
-            const unsigned char* textContent = sqlite3_column_text(stmt,1);
+            const unsigned char* textUser = sqlite3_column_text(stmt, 1);
+            if (textUser) message.username = reinterpret_cast<const char*>(textUser);
+
+            const unsigned char* textContent = sqlite3_column_text(stmt,2);
             if(textContent) message.content = reinterpret_cast<const char*>(textContent);
 
-            const unsigned char* textTime = sqlite3_column_text(stmt,2);
+            const unsigned char* textTime = sqlite3_column_text(stmt,3);
             if(textContent) message.time = reinterpret_cast<const char*>(textTime);
 
             chatMessage.push_back(message);
@@ -1007,3 +1015,18 @@ std::vector<ChatMessage> DatabaseManager::show_messages(int projectId){
         sqlite3_finalize(stmt);
         return chatMessage;
     }
+
+std::string DatabaseManager::get_username(int userId){
+    std::lock_guard<std::mutex> lock(db_mutex);
+    const char* sql = "SELECT username FROM users WHERE id = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    std::string name = "";
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+        sqlite3_bind_int(stmt, 1, userId);
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            name = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        }
+    }
+    sqlite3_finalize(stmt);
+    return name;
+}

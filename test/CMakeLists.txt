@@ -155,6 +155,7 @@ add_library(editor_test_support STATIC
         ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.cpp
         ${PROJECT_ROOT}/src/client/editor/tools/outilgomme.h
         ${PROJECT_ROOT}/src/client/editor/tools/outilremplissage.cpp
+        ${PROJECT_ROOT}/src/client/editor/tools/popup_remplissage.h
         ${PROJECT_ROOT}/src/client/editor/tools/outilremplissage.h
         ${PROJECT_ROOT}/src/client/editor/tools/objectselectiontool.cpp
         ${PROJECT_ROOT}/src/client/editor/tools/objectselectiontool.h

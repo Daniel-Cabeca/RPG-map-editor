@@ -13,7 +13,7 @@ ToolManager::ToolManager()
     // Crée les outils disponibles dans l'éditeur.
     tools.append(new outilbrosse());
     tools.append(new outilgomme());
-    tools.append(new outilremplissage());
+    tools.append(new outilremplissage(nullptr));
 
     // Active par défaut le premier outil enregistré, ici la brosse.
     setActiveTool(tools[0]);

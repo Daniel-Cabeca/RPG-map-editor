@@ -553,3 +553,8 @@ void ObjectLayer::redessinerCouche()
         painter.restore();
     }
 }
+
+void ObjectLayer::addObjects(const QVector<ObjetPlace>& newObjects) {
+    objects.append(newObjects);
+    redessinerCouche();
+}

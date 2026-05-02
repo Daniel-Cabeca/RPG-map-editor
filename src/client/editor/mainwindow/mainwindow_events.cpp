@@ -5,6 +5,7 @@
 #include "editor/layers/pixelLayer.h"
 #include "editor/tools/outilbrosse.h"
 #include "editor/tools/outilgomme.h"
+#include "editor/tools/outilremplissage.h"
 #include "ui_mainwindow.h"
 
 #include <QColorDialog>
@@ -96,6 +97,24 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
         if (m_objectSelectionTool.beginSelection(objectLayer, worldPos, event->pos())) {
             layer_manager.setActiveLayer(objectLayer->getId());
             updateLayerDisplay();
+            update();
+        }
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::Fill) {
+        if (!isInMapViewport(event->pos())) return;
+        
+        if (!dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer())) {
+            // On prévient l'utilisateur avec un petit message dans la barre d'état
+            if (ui->statusbar) {
+                ui->statusbar->showMessage("Sélectionnez un calque d'objets pour utiliser le remplissage !", 3000);
+            }
+            return; // On bloque l'action immédiatement
+        }
+        
+        if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
+            fillTool->onMousePress(screenToClampedWorldInMap(event->pos()));
             update();
         }
         return;
@@ -206,6 +225,14 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
         return;
     }
 
+    if (m_interactionMode == InteractionMode::Fill) {
+        if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
+            fillTool->onMouseMove(screenToClampedWorldInMap(event->pos()));
+            update();
+        }
+        return;
+    }
+
     if (m_isDraggingShape && (event->buttons() & Qt::LeftButton)) {
         const QPoint newWorld = screenToClampedWorldInMap(event->pos());
         if (newWorld != m_shapeCurrentWorld) {
@@ -297,6 +324,14 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
             update();
         }
         refreshCursorForPosition(event->pos());
+        return;
+    }
+
+    if (m_interactionMode == InteractionMode::Fill) {
+        if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
+            fillTool->onMouseRelease(screenToClampedWorldInMap(event->pos()));
+            update();
+        }
         return;
     }
 
@@ -405,7 +440,6 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         const QRectF src = clippedWorld.translated(-off.x(), -off.y());
         painter.drawImage(clippedWorld, layer->getImage(), src);
 
-        // 🎯 AFFICHAGE DES LIMITES DU CALQUE
         // Affiche une bordure autour du calque actif
         if (layer == layer_manager.getActiveLayer()) {
             QRect layerBounds = layer->getLayerExtent().translated(off);
@@ -425,6 +459,8 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         }
     }
 
+    // --- OVERLAYS DES OUTILS ---
+
     if (m_interactionMode == InteractionMode::ObjectSelection
         && m_objectSelectionTool.selectionRectWorld().isValid()
         && !m_objectSelectionTool.selectionRectWorld().isNull()) {
@@ -435,7 +471,16 @@ void MainWindow::paintEvent(QPaintEvent *event) {
         painter.drawRect(selectionRect);
     }
 
+    //Dessin de l'aperçu du remplissage
+    if (m_interactionMode == InteractionMode::Fill) {
+        if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
+            fillTool->drawPreview(&painter);
+        }
+    }
+
     drawShapePreview(painter);
+
+    // --- CONTOUR DE LA CARTE ---
 
     painter.setPen(QPen(Qt::red, 2.0 / m_zoom));
     painter.setBrush(Qt::NoBrush);
@@ -447,6 +492,26 @@ void MainWindow::paintEvent(QPaintEvent *event) {
 // ============================================================================
 // Choix des outils et mise à jour de l'interface associée
 // ============================================================================
+void MainWindow::choix_remplissage() 
+{
+    if (!canEditCurrentProject()) return;
+    
+    m_selectedSpritePlacementIndex = -1;
+    m_isObjectBrushStroke = false;
+    m_isObjectEraserStroke = false;
+    m_isDraggingShape = false;
+    m_shapeDrawMode = ShapeDrawMode::None;
+    
+    if (auto* objectLayer = currentEditableObjectLayer(true)) {
+        layer_manager.setActiveLayer(objectLayer->getId());
+        updateLayerDisplay();
+    }
+
+    toolManager.setActiveTool(toolManager.getTools()[2]);
+    
+    setInteractionMode(InteractionMode::Fill);
+    refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+}
 
 void MainWindow::choix_brosse() {
 

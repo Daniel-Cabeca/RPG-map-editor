@@ -54,7 +54,8 @@ enum class InteractionMode {
     Eraser,
     ObjectSelection,
     ObjectMove,
-    LayerOffset
+    LayerOffset,
+    Fill
 };
 
 enum class ShapeDrawMode {
@@ -213,6 +214,7 @@ private:
     QMenu* m_shapesMenu               = nullptr;
     QToolButton* m_btnAddLayer          = nullptr;
     QMenu* m_layerTypeMenu              = nullptr;
+    QPushButton* m_btnFill = nullptr;
 
 
     // constante de rotation
@@ -368,6 +370,7 @@ private slots:
     void choix_gomme();
     void choix_selection_objets();
     void choix_decalage_objets();
+    void choix_remplissage();
     void changer_taille(int valeur);
     void changer_opacite(int valeur);
     void changer_couleur();

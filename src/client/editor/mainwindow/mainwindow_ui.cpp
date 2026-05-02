@@ -267,8 +267,10 @@ void MainWindow::setupModeButtons()
 
     m_btnObjectSelection = new QPushButton(QStringLiteral("🔲 Sélection"), this);
     m_btnLayerOffset     = new QPushButton(QStringLiteral("⤢ Décalage"), this);
+    m_btnFill            = new QPushButton(QStringLiteral("🪣 Remplissage"), this);
     decorateButton(m_btnObjectSelection);
     decorateButton(m_btnLayerOffset);
+    decorateButton(m_btnFill);
 
     m_btnShapes = new QToolButton(this);
     m_shapesMenu = new QMenu(m_btnShapes);
@@ -302,6 +304,7 @@ void MainWindow::setupModeButtons()
     if (ui->horizontalLayout) {
         ui->horizontalLayout->insertWidget(0, m_btnObjectSelection);
         ui->horizontalLayout->insertWidget(1, m_btnLayerOffset);
+        ui->horizontalLayout->insertWidget(2, m_btnFill);
         const int eraserIndex = ui->horizontalLayout->indexOf(ui->btn_gomme);
         if (eraserIndex >= 0) {
             ui->horizontalLayout->insertWidget(eraserIndex + 1, m_btnShapes);
@@ -311,7 +314,8 @@ void MainWindow::setupModeButtons()
     }
 
     connect(m_btnObjectSelection, &QPushButton::clicked, this, &MainWindow::choix_selection_objets);
-    connect(m_btnLayerOffset,     &QPushButton::clicked, this, &MainWindow::choix_layer_offset);
+    connect(m_btnLayerOffset, &QPushButton::clicked, this, &MainWindow::choix_layer_offset);
+    connect(m_btnFill, &QPushButton::clicked, this, &MainWindow::choix_remplissage);
 
     updateShapesButtonLabel();
 }
@@ -350,6 +354,8 @@ void MainWindow::updateModeButtons()
         ui->btn_brosse->setChecked(m_interactionMode == InteractionMode::Brush);
     if (ui->btn_gomme)
         ui->btn_gomme->setChecked(m_interactionMode == InteractionMode::Eraser);
+    if (m_btnFill)
+        m_btnFill->setChecked(m_interactionMode == InteractionMode::Fill);
 }
 
 void MainWindow::updateShapesButtonLabel()

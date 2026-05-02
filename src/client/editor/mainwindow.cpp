@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "editor/tools/outilbrosse.h"
 #include "editor/tools/outilgomme.h"
+#include "editor/tools/outilremplissage.h"
 #include "editor/mainwindow/minimap.h"
 #include "./ui_mainwindow.h"
 #include "editor/layers/layermanager.h"
@@ -110,7 +111,15 @@ void MainWindow::initializeSpriteDockAndDnD() {
         this->m_isDraggingShape = false;
         this->updateShapesButtonLabel();
 
-        if (!selectedSprites.isEmpty()) {
+        if (this->m_interactionMode == InteractionMode::Fill) {
+            // Met à jour l'aperçu en direct avec le(s) nouveau(x) sprite(s)
+            if (auto* fillTool = dynamic_cast<outilremplissage*>(this->toolManager.getActiveTool())) {
+                fillTool->genererApercu();
+                this->update(); // Redessine le canvas
+            }
+        }
+
+        else if (!selectedSprites.isEmpty()) {
             this->toolManager.setActiveTool(this->toolManager.getTools()[0]);
             this->setInteractionMode(InteractionMode::Brush);
             this->update_curseur();
@@ -128,10 +137,19 @@ void MainWindow::initializeSpriteDockAndDnD() {
         this->m_shapeDrawMode = ShapeDrawMode::None;
         this->m_isDraggingShape = false;
         this->updateShapesButtonLabel();
-        this->toolManager.setActiveTool(this->toolManager.getTools()[0]);
-        this->setInteractionMode(InteractionMode::Brush);
-        this->update_curseur();
-        this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
+
+        if (this->m_interactionMode == InteractionMode::Fill) {
+            if (auto* fillTool = dynamic_cast<outilremplissage*>(this->toolManager.getActiveTool())) {
+                fillTool->genererApercu();
+                this->update();
+            }
+        }
+        else {
+            this->toolManager.setActiveTool(this->toolManager.getTools()[0]);
+            this->setInteractionMode(InteractionMode::Brush);
+            this->update_curseur();
+            this->placeSpriteOnMap(index, defaultSpriteDropWorldPos());
+        }
     });
 
     connect(m_spriteSelector, &sprite_window::addSpriteRequested, this, [this]() {
@@ -263,6 +281,12 @@ void MainWindow::initializeEditorConnections() {
     connect(ui->btn_removeLayer, &QPushButton::clicked, this, &MainWindow::onRemoveLayer);
     connect(ui->layerList, &QListWidget::itemClicked, this, &MainWindow::onLayerClicked);
     connect(ui->layerList, &QListWidget::itemChanged, this, &MainWindow::onLayerVisibilityChanged);
+
+    for (outil* o : toolManager.getTools()) {
+        if (auto* fillTool = dynamic_cast<outilremplissage*>(o)) {
+            fillTool->setSpriteLoader(&sprites);
+        }
+    }
 
     m_timerReseau = new QTimer(this);
     m_timerReseau->setInterval(REFRESH_RATE);

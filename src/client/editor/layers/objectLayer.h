@@ -60,12 +60,14 @@ public:
     const QVector<ObjetPlace>& getObjects() const { return objects; }
     int getObjectCount() const { return objects.size(); }
 
+    void dessinerUnSprite(QPainter& painter, const QPoint& center, const QImage& sprite, const QString& objectId = QString(), float rotation = 0.0f, float scale = 1.0f);
+    void addObjects(const QVector<ObjetPlace>& newObjects);
+
 private:
     sprite_loader* spriteLoader;
     QVector<ObjetPlace> objects;
 
     // Méthodes helper privées
-    void dessinerUnSprite(QPainter& painter, const QPoint& center, const QImage& sprite, const QString& objectId = QString(), float rotation = 0.0f, float scale = 1.0f);
     void dessinerLigneSprites(QPainter& painter, const QPoint& start, const QPoint& end, const QImage& sprite);
     QImage redimensionnerSprite(const QImage& originalSprite, int penWidth);
 

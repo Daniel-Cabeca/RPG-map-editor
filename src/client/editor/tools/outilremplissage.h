@@ -1,23 +1,59 @@
-#ifndef OUTILREMPLISSAGE_H
-#define OUTILREMPLISSAGE_H
-
+#pragma once
 #include "outil.h"
+#include "objectLayer.h"
+#include <QRect>
+#include <QPoint>
+#include <QMouseEvent>
+#include <QPainter>
+
 class outilremplissage : public outil
 {
 public:
-    outilremplissage();
+    // Requires the sprite_loader to get the current selected objects
+    outilremplissage(sprite_loader* loader = nullptr);
+    virtual ~outilremplissage();
 
-    void appliquer(const QPoint &point, Layer& currentLayer) override;
-    virtual ~outilremplissage() = default;
-    float getTailleCurseur() const override {return -1;}
-    void setTailleCurseur(float newTailleCurseur) override {return;}
+    // Mouse events delegated from your MainWindow/Canvas
+    void onMousePress(const QPoint& worldPos);
+    void onMouseMove(const QPoint& worldPos);
+    void onMouseRelease(const QPoint& worldPos);
+    
+    // Renders the blue selection box AND the temporary preview
+    void drawPreview(QPainter* painter);
 
-    void updateTailleCurseur(float add_to) override {return;}
-    QColor getCouleur() const;
-    void setCouleur(const QColor &newCouleur);
+    // Setters for the UI menu
+    void setEspacement(int e);
+    void setEchelle(float s);
+    void setRotation(float r);
+    void setSeed(int s);
 
-private :
-    QColor couleur = Qt::white;
+    // Lifecycle actions
+    void validerRemplissage(ObjectLayer& targetLayer);
+    void annulerRemplissage();
+
+    void appliquer(const QPoint &point, Layer& couche_actuelle) override;
+    float getTailleCurseur() const override;
+    void setTailleCurseur(float newTailleCurseur) override;
+    void updateTailleCurseur(float add_to) override;
+
+    void setSpriteLoader(sprite_loader* loader) { m_loader = loader; }
+    void genererApercu();
+private:
+    void mettreAJourSelection();
+
+    sprite_loader* m_loader;
+    
+    bool m_enSelection;
+    bool m_apercuActif; // True when the mouse is released and the preview is visible
+    QPoint m_pointDepart;
+    QRect m_rectSelection;
+
+    // Parameters
+    int m_espacement;
+    float m_echelle;
+    float m_rotation;
+    int m_seed;
+
+    // We keep a temporary ObjectLayer internally for the preview
+    ObjectLayer* m_calqueTemporaire;
 };
-
-#endif // OUTILREMPLISSAGE_H

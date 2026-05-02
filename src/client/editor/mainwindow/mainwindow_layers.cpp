@@ -1,6 +1,8 @@
 #include "editor/mainwindow.h"
 
 #include "editor/layers/layer.h"
+#include "editor/tools/outilremplissage.h"
+
 #include "ui_mainwindow.h"
 
 #include <QAction>
@@ -352,6 +354,10 @@ void MainWindow::onRemoveLayer()
             m_objectSelectionTool.clear();
         }
 
+        if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
+            fillTool->annulerRemplissage();
+        }
+
         layer_manager.removeLayer(layerId);
         sendMsgLayerCreationSuppr("delete", layerId, "", LayerType::unknown, deletedLayerSnapshot);
 
@@ -368,7 +374,12 @@ void MainWindow::onLayerClicked(QListWidgetItem* item)
     if (!item) {
         qDebug() << "ERROR: item is null in onLayerClicked";
         return;
+    }   
+
+    if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
+        fillTool->annulerRemplissage();
     }
+
     int layerId = item->data(Qt::UserRole).toInt();
     layer_manager.setActiveLayer(layerId);
     updateLayerDisplay();

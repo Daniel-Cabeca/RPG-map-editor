@@ -44,9 +44,11 @@ void outilremplissage::onMouseRelease(const QPoint& worldPos) {
     if (m_enSelection) {
         m_enSelection = false;
         m_rectSelection = QRect(m_pointDepart, worldPos).normalized();
+        
         if (m_rectSelection.width() > 5 && m_rectSelection.height() > 5) {
             m_apercuActif = true;
             genererApercu();
+            
         }
     }
 }
@@ -73,8 +75,6 @@ void outilremplissage::genererApercu()
     std::uniform_int_distribution<int> variation(-5, 5);
     std::uniform_int_distribution<int> choixSprite(0, indicesSelectionnes.size() - 1);
 
-    // We no longer need the QPainter here, the ObjectLayer handles it!
-
     for (int y = m_rectSelection.top(); y < m_rectSelection.bottom(); y += m_espacement) {
         for (int x = m_rectSelection.left(); x < m_rectSelection.right(); x += m_espacement) {
             
@@ -85,7 +85,6 @@ void outilremplissage::genererApercu()
                 QImage spriteOriginal = m_loader->getSprite(indexAleatoire);
 
                 if (!spriteOriginal.isNull()) {
-                    // ✨ NOUVEAU: On utilise la méthode de placement officielle.
                     // On simule une taille de pinceau standard (ex: 5) ou on utilise une variable
                     int simulatedPenWidth = static_cast<int>(m_echelle * 5.0f); // Adjust multiplier as needed
                     

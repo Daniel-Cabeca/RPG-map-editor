@@ -38,6 +38,8 @@ public:
 
     void setSpriteLoader(sprite_loader* loader) { m_loader = loader; }
     void genererApercu();
+    
+    bool isApercuActif() const { return m_apercuActif; }
 private:
     void mettreAJourSelection();
 

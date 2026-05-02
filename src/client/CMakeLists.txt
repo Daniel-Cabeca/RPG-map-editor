@@ -36,7 +36,6 @@ set(PROJECT_SOURCES
     projects/role_dialog.cpp
     projects/role_dialog.hpp
 
-
     editor/mainwindow.cpp
     editor/mainwindow.h
     editor/mainwindow.ui
@@ -66,6 +65,7 @@ set(PROJECT_SOURCES
     editor/tools/outilgomme.h
     editor/tools/outilremplissage.cpp
     editor/tools/outilremplissage.h
+    editor/tools/popup_remplissage.h 
     editor/tools/objectselectiontool.cpp
     editor/tools/objectselectiontool.h
     editor/tools/toolmanager.cpp
@@ -86,7 +86,6 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(main
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
-        editor/tools/outilremplissage.h editor/tools/outilremplissage.cpp
     )
 else()
     add_executable(main ${PROJECT_SOURCES})

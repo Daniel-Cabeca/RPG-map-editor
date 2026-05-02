@@ -6,6 +6,7 @@
 #include "editor/tools/outilbrosse.h"
 #include "editor/tools/outilgomme.h"
 #include "editor/tools/outilremplissage.h"
+#include "editor/tools/popup_remplissage.h"
 #include "ui_mainwindow.h"
 
 #include <QColorDialog>
@@ -13,6 +14,7 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QPainter>
+#include <QRandomGenerator>
 
 namespace {
 constexpr const char* SPRITE_MIME_TYPE = "application/x-rpg-sprite-index";
@@ -112,7 +114,7 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
             }
             return; // On bloque l'action immédiatement
         }
-        
+
         if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
             fillTool->onMousePress(screenToClampedWorldInMap(event->pos()));
             update();
@@ -327,10 +329,68 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         return;
     }
 
-    if (m_interactionMode == InteractionMode::Fill) {
+if (m_interactionMode == InteractionMode::Fill) {
         if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
+            
             fillTool->onMouseRelease(screenToClampedWorldInMap(event->pos()));
             update();
+
+            if (fillTool->isApercuActif()) {
+                
+PopupRemplissage* popup = new PopupRemplissage(this);
+                popup->move(QCursor::pos() + QPoint(15, 15)); 
+
+                // --- 1. Connexions des valeurs (Quand le texte au milieu change) ---
+                connect(popup->spinSpacing, &QSpinBox::valueChanged, this, [this, fillTool](int val) {
+                    fillTool->setEspacement(val); update();
+                });
+                connect(popup->spinScale, &QDoubleSpinBox::valueChanged, this, [this, fillTool](double val) {
+                    fillTool->setEchelle(static_cast<float>(val)); update();
+                });
+                connect(popup->spinRotation, &QDoubleSpinBox::valueChanged, this, [this, fillTool](double val) {
+                    fillTool->setRotation(static_cast<float>(val)); update();
+                });
+
+                // --- 2. Connexions des boutons +/- (Ils utilisent stepUp/stepDown des SpinBox) ---
+                connect(popup->btnSpacingMinus, &QPushButton::clicked, popup->spinSpacing, &QSpinBox::stepDown);
+                connect(popup->btnSpacingPlus, &QPushButton::clicked, popup->spinSpacing, &QSpinBox::stepUp);
+                
+                connect(popup->btnScaleMinus, &QPushButton::clicked, popup->spinScale, &QDoubleSpinBox::stepDown);
+                connect(popup->btnScalePlus, &QPushButton::clicked, popup->spinScale, &QDoubleSpinBox::stepUp);
+                
+                connect(popup->btnRotationMinus, &QPushButton::clicked, popup->spinRotation, &QDoubleSpinBox::stepDown);
+                connect(popup->btnRotationPlus, &QPushButton::clicked, popup->spinRotation, &QDoubleSpinBox::stepUp);
+
+                // --- 3. Connexion du Bouton Randomize ---
+                connect(popup->btnRandomSeed, &QPushButton::clicked, this, [this, fillTool]() {
+                    // Génère un nombre aléatoire entre 0 et 999999
+                    int newSeed = QRandomGenerator::global()->bounded(1000000);
+                    fillTool->setSeed(newSeed);
+                    update(); // Redessine l'aperçu avec la nouvelle disposition
+                });
+                // --- Le bouton Appliquer ---
+                connect(popup->btnApply, &QPushButton::clicked, this, [this, fillTool, popup]() {
+                    if (auto* targetLayer = currentEditableObjectLayer(true)) {
+                        fillTool->appliquer(QPoint(), *targetLayer); // Applique les objets
+                        updateLayerDisplay();
+                        update();
+                    }
+                    popup->close();
+                    popup->deleteLater(); // Détruit la popup proprement
+                });
+
+                // --- Le bouton Annuler ---
+                connect(popup->btnCancel, &QPushButton::clicked, this, [this, fillTool, popup]() {
+                    fillTool->annulerRemplissage(); // Efface le fantôme
+                    update();
+                    popup->close();
+                    popup->deleteLater(); // Détruit la popup proprement
+                });
+
+                // On affiche la popup au premier plan
+                popup->show();
+                popup->raise();
+            }
         }
         return;
     }

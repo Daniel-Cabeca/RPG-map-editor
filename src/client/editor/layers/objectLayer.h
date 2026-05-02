@@ -37,9 +37,9 @@ public:
     void dessiner(const QPoint& start, const QPoint& end, const QPen& pen, StrokeShape shape = StrokeShape::Round) override;
     void supprimer(const QPoint& start, const QPoint& end, float size, StrokeShape shape = StrokeShape::Round) override;
     QStringList removeObjectsAlongStroke(const QPoint& start, const QPoint& end, float size, StrokeShape shape = StrokeShape::Round);
-    bool placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth = 5, const QString& objectId = QString());
-    bool placeSpriteImageAt(const QImage& sprite, const QPoint& center, int penWidth = 5, const QString& objectId = QString());
-    bool placeSpriteImageAtLayerPos(const QImage& sprite, const QPoint& layerCenter, int penWidth = 5, const QString& objectId = QString());
+bool placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth, const QString& objectId = QString(), float rotation = 0.0f, float scale = 1.0f);
+bool placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth, const QString& objectId = QString(), float rotation = 0.0f, float scale = 1.0f);
+bool placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const QPoint& layerCenter, int penWidth, const QString& objectId = QString(), float rotation = 0.0f, float scale = 1.0f);
     QStringList objectIdsInRect(const QRect& selectionRect) const;
     QString objectIdAt(const QPoint& worldPos) const;
     QRect boundingRectForObjects(const QStringList& objectIds) const;

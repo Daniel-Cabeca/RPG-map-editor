@@ -144,21 +144,20 @@ QStringList ObjectLayer::removeObjectsAlongStroke(const QPoint& point, const QPo
 // Placement explicite d'objets avec clipping
 // ============================================================================
 
-bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth, const QString& objectId)
+bool ObjectLayer::placeSpriteAt(int spriteIndex, const QPoint& center, int penWidth, const QString& objectId, float rotation, float scale)
 {
     if (!spriteLoader) {
         return false;
     }
-
-    return placeSpriteImageAt(spriteLoader->getSprite(spriteIndex), center, penWidth, objectId);
+    return placeSpriteImageAt(spriteLoader->getSprite(spriteIndex), center, penWidth, objectId, rotation, scale);
 }
 
-bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth, const QString& objectId)
+bool ObjectLayer::placeSpriteImageAt(const QImage& spriteOriginal, const QPoint& center, int penWidth, const QString& objectId, float rotation, float scale)
 {
-    return placeSpriteImageAtLayerPos(spriteOriginal, worldToLayerSpace(center), penWidth, objectId);
+    return placeSpriteImageAtLayerPos(spriteOriginal, worldToLayerSpace(center), penWidth, objectId, rotation, scale);
 }
 
-bool ObjectLayer::placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const QPoint& layerCenter, int penWidth, const QString& objectId)
+bool ObjectLayer::placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const QPoint& layerCenter, int penWidth, const QString& objectId, float rotation, float scale)
 {
     if (spriteOriginal.isNull()) {
         return false;
@@ -171,7 +170,9 @@ bool ObjectLayer::placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const
 
     const QImage spriteActuel = redimensionnerSprite(spriteOriginal, penWidth);
     QPainter painter(&getImage());
-    dessinerUnSprite(painter, layerCenter, spriteActuel, objectId);
+    
+    // ✨ C'est ICI que la magie opère : on transmet la rotation et l'échelle !
+    dessinerUnSprite(painter, layerCenter, spriteActuel, objectId, rotation, scale);
     return true;
 }
 

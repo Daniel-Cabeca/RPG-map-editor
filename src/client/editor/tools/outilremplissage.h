@@ -5,6 +5,7 @@
 #include <QPoint>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QMap>
 
 class outilremplissage : public outil
 {
@@ -40,6 +41,10 @@ public:
     void genererApercu();
     
     bool isApercuActif() const { return m_apercuActif; }
+
+    const QMap<QString, int>& getHistoriqueIndices() const { return m_historiqueIndices; }
+    ObjectLayer* getCalqueTemporaire() const { return m_calqueTemporaire; }
+
 private:
     void mettreAJourSelection();
 
@@ -58,4 +63,6 @@ private:
 
     // We keep a temporary ObjectLayer internally for the preview
     ObjectLayer* m_calqueTemporaire;
+
+    QMap<QString, int> m_historiqueIndices;
 };

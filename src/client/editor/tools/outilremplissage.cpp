@@ -1,5 +1,6 @@
 #include "outilremplissage.h"
 #include <random>
+#include <QUuid>
 
 // ============================================================================
 // Construction
@@ -75,6 +76,8 @@ void outilremplissage::genererApercu()
     std::uniform_int_distribution<int> variation(-5, 5);
     std::uniform_int_distribution<int> choixSprite(0, indicesSelectionnes.size() - 1);
 
+    m_historiqueIndices.clear(); //vider l'ancien historique
+
     for (int y = m_rectSelection.top(); y < m_rectSelection.bottom(); y += m_espacement) {
         for (int x = m_rectSelection.left(); x < m_rectSelection.right(); x += m_espacement) {
             
@@ -85,15 +88,23 @@ void outilremplissage::genererApercu()
                 QImage spriteOriginal = m_loader->getSprite(indexAleatoire);
 
                 if (!spriteOriginal.isNull()) {
-                    // On simule une taille de pinceau standard (ex: 5) ou on utilise une variable
-                    int simulatedPenWidth = static_cast<int>(m_echelle * 5.0f); // Adjust multiplier as needed
+                    int basePenWidth = 5; 
                     
-                    m_calqueTemporaire->placeSpriteImageAtLayerPos(
+                    QString nouvelId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                    
+                    bool succes = m_calqueTemporaire->placeSpriteImageAtLayerPos(
                         spriteOriginal, 
                         pos, 
-                        simulatedPenWidth, 
-                        "" // Auto UUID
+                        basePenWidth, 
+                        nouvelId, // On passe notre ID explicite
+                        m_rotation, 
+                        m_echelle
                     );
+
+                    // Si le sprite a bien été placé, on sauvegarde son index pour le réseau !
+                    if (succes) {
+                        m_historiqueIndices.insert(nouvelId, indexAleatoire);
+                    }
                 }
             }
         }

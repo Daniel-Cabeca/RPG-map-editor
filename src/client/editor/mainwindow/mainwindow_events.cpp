@@ -329,7 +329,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         return;
     }
 
-if (m_interactionMode == InteractionMode::Fill) {
+    if (m_interactionMode == InteractionMode::Fill) {
         if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
             
             fillTool->onMouseRelease(screenToClampedWorldInMap(event->pos()));
@@ -337,10 +337,9 @@ if (m_interactionMode == InteractionMode::Fill) {
 
             if (fillTool->isApercuActif()) {
                 
-PopupRemplissage* popup = new PopupRemplissage(this);
+                PopupRemplissage* popup = new PopupRemplissage(this);
                 popup->move(QCursor::pos() + QPoint(15, 15)); 
 
-                // --- 1. Connexions des valeurs (Quand le texte au milieu change) ---
                 connect(popup->spinSpacing, &QSpinBox::valueChanged, this, [this, fillTool](int val) {
                     fillTool->setEspacement(val); update();
                 });
@@ -351,7 +350,7 @@ PopupRemplissage* popup = new PopupRemplissage(this);
                     fillTool->setRotation(static_cast<float>(val)); update();
                 });
 
-                // --- 2. Connexions des boutons +/- (Ils utilisent stepUp/stepDown des SpinBox) ---
+                //Boutons +/- (On connecte les clics aux fonctions stepUp/stepDown des SpinBox) ---
                 connect(popup->btnSpacingMinus, &QPushButton::clicked, popup->spinSpacing, &QSpinBox::stepDown);
                 connect(popup->btnSpacingPlus, &QPushButton::clicked, popup->spinSpacing, &QSpinBox::stepUp);
                 
@@ -361,33 +360,52 @@ PopupRemplissage* popup = new PopupRemplissage(this);
                 connect(popup->btnRotationMinus, &QPushButton::clicked, popup->spinRotation, &QDoubleSpinBox::stepDown);
                 connect(popup->btnRotationPlus, &QPushButton::clicked, popup->spinRotation, &QDoubleSpinBox::stepUp);
 
-                // --- 3. Connexion du Bouton Randomize ---
+                //Bouton Seed (Remplace l'ancienne connexion spinSeed) ---
                 connect(popup->btnRandomSeed, &QPushButton::clicked, this, [this, fillTool]() {
-                    // Génère un nombre aléatoire entre 0 et 999999
+                    // On génère une nouvelle seed aléatoire
                     int newSeed = QRandomGenerator::global()->bounded(1000000);
                     fillTool->setSeed(newSeed);
-                    update(); // Redessine l'aperçu avec la nouvelle disposition
+                    update(); // Redessine l'aperçu immédiatement
                 });
+
                 // --- Le bouton Appliquer ---
                 connect(popup->btnApply, &QPushButton::clicked, this, [this, fillTool, popup]() {
+                    // targetLayer doit être défini ICI, dans le lambda !
                     if (auto* targetLayer = currentEditableObjectLayer(true)) {
-                        fillTool->appliquer(QPoint(), *targetLayer); // Applique les objets
+                        ObjectLayer* calqueTemp = fillTool->getCalqueTemporaire();
+                        if (calqueTemp) {
+                            const QMap<QString, int>& historique = fillTool->getHistoriqueIndices();
+                            for (const auto& objet : calqueTemp->getObjects()) {
+                                int spriteIndex = historique.value(objet.objectId, -1);
+                                if (spriteIndex != -1) {
+                                    sendSpritePlacement(
+                                        targetLayer->getId(), 
+                                        spriteIndex,          
+                                        objet.centre,         
+                                        5,
+                                        objet.objectId,       
+                                        objet.rotation,       
+                                        objet.scale           
+                                    );
+                                }
+                            }
+                        }
+                        fillTool->appliquer(QPoint(), *targetLayer); 
                         updateLayerDisplay();
                         update();
                     }
                     popup->close();
-                    popup->deleteLater(); // Détruit la popup proprement
+                    popup->deleteLater(); 
                 });
 
                 // --- Le bouton Annuler ---
                 connect(popup->btnCancel, &QPushButton::clicked, this, [this, fillTool, popup]() {
-                    fillTool->annulerRemplissage(); // Efface le fantôme
+                    fillTool->annulerRemplissage(); 
                     update();
                     popup->close();
-                    popup->deleteLater(); // Détruit la popup proprement
+                    popup->deleteLater(); 
                 });
 
-                // On affiche la popup au premier plan
                 popup->show();
                 popup->raise();
             }

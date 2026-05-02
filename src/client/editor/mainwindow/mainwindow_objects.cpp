@@ -359,7 +359,7 @@ bool MainWindow::placeSpriteOnMap(int spriteIndex, const QPoint& worldPos)
     return true;
 }
 
-void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId)
+void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId, float rotation, float scale)
 {
     if (!ensureServerConnection()) {
         return;
@@ -375,6 +375,8 @@ void MainWindow::sendSpritePlacement(int layerId, int spriteIndex, const QPoint&
     payload["x"] = worldPos.x();
     payload["y"] = worldPos.y();
     payload["size"] = penWidth;
+    payload["rotation"] = rotation;
+    payload["scale"] = scale;
 
     const QImage spriteImage = sprites.getSprite(spriteIndex);
     if (!spriteImage.isNull()) {
@@ -415,6 +417,10 @@ void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
     const int x = spriteData.value("x").toInt();
     const int y = spriteData.value("y").toInt();
     const int size = qMax(1, spriteData.value("size", 5).toInt());
+    // S'ils ne sont pas précisés par le serveur, on met 0.0 et 1.0 par défaut
+    const float rotation = spriteData.value("rotation", 0.0f).toFloat();
+    const float scale = spriteData.value("scale", 1.0f).toFloat();
+
     const QString imageBase64 = spriteData.value("imagePngBase64").toString();
     QString objectId = spriteData.value("objectId").toString();
     const qulonglong serverSeq = spriteData.value("serverSeq").toULongLong();
@@ -431,22 +437,24 @@ void MainWindow::receiveSpritePlacement(const QVariantMap& rawPayload)
     const QPoint targetPos = clampWorldToMap(QPoint(x, y));
 
     bool placed = false;
+    
     if (!imageBase64.isEmpty()) {
         const QByteArray pngBytes = QByteArray::fromBase64(imageBase64.toLatin1());
         QImage image;
         image.loadFromData(pngBytes, "PNG");
-        placed = objectLayer->placeSpriteImageAt(image, targetPos, size, objectId);
+        
+        placed = objectLayer->placeSpriteImageAt(image, targetPos, size, objectId, rotation, scale);
     }
 
     if (!placed && spriteIndex >= 0) {
-        placed = objectLayer->placeSpriteAt(spriteIndex, targetPos, size, objectId);
+        placed = objectLayer->placeSpriteAt(spriteIndex, targetPos, size, objectId, rotation, scale);
     }
 
+    // Si on a réussi à placer l'objet, on force le rafraîchissement de l'écran
     if (placed) {
         markVisualStateDirty(false);
     }
 }
-
 void MainWindow::sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta)
 {
     if (!ensureServerConnection() || objectIds.isEmpty() || delta.isNull()) {

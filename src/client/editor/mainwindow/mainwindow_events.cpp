@@ -329,6 +329,10 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 
             if (fillTool->isApercuActif()) {
                 
+                if (this->findChild<PopupRemplissage*>()) {
+                    return; 
+                }
+                
                 PopupRemplissage* popup = new PopupRemplissage(this);
                 popup->move(QCursor::pos() + QPoint(15, 15)); 
 

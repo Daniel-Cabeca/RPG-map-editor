@@ -170,9 +170,9 @@ void outilremplissage::annulerRemplissage()
 // Mise à jour via l'UI
 // ============================================================================
 
-void outilremplissage::setEspacement(int e) { m_espacement = std::max(1, e); genererApercu(); }
-void outilremplissage::setEchelle(float s)  { m_echelle = s; genererApercu(); }
-void outilremplissage::setRotation(float r) { m_rotation = r; genererApercu(); }
+void outilremplissage::setEspacement(int e) { m_espacement = std::max(1, e); }
+void outilremplissage::setEchelle(float s)  { m_echelle = s; }
+void outilremplissage::setRotation(float r) { m_rotation = r; }
 void outilremplissage::setSeed(int s)       { m_seed = s; genererApercu(); }
 
 float outilremplissage::getTailleCurseur() const { return m_echelle; }

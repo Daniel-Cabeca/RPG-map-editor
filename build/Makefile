@@ -7,10 +7,12 @@ UNAME_S          := $(shell uname -s)
 CMAKE      ?= cmake
 BUILD_TYPE ?= Debug
 
+DEFAULT_PARALLEL ?= 2
+
 ifneq ($(strip $(PARALLEL)),)
 BUILD_PARALLEL := --parallel $(PARALLEL)
 else
-BUILD_PARALLEL := --parallel
+BUILD_PARALLEL := --parallel $(DEFAULT_PARALLEL)
 endif
 
 APP_CMAKE_CONFIGURE_ARGS := \
@@ -95,7 +97,11 @@ test: configure-tests compile_tests
 	ctest --test-dir $(TEST_CMAKE_BUILD_DIR) --output-on-failure
 
 # ── Compile client et serveur ────────────────────────────────────────────────
-all: server client
+all: configure
+	@echo "==> Building server and client..."
+	$(CMAKE) --build $(APP_CMAKE_BUILD_DIR) --target server client $(BUILD_PARALLEL)
+	@echo "==> Server built: build/server/ws_server"
+	@echo "==> Client built: build/client/main"
 
 # ── Nettoie les fichiers générés ─────────────────────────────────────────────
 clean:

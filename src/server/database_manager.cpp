@@ -980,6 +980,24 @@ bool DatabaseManager::add_message(int userId, int projectId, const std::string& 
         return (rc == SQLITE_DONE);
     }
 
+bool DatabaseManager::add_system_message(int projectId, const std::string& textmessage, const std::string& time){
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return false;
+
+        const char* sql = "INSERT INTO chat_message(user_id, project_id, message, time) VALUES (NULL, ?, ?, ?);";
+        sqlite3_stmt* stmt = nullptr;
+
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
+
+        sqlite3_bind_int(stmt, 1, projectId);
+        sqlite3_bind_text(stmt, 2, textmessage.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 3, time.c_str(), -1, SQLITE_TRANSIENT);
+
+        int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        return (rc == SQLITE_DONE);
+    }
+
 std::vector<ChatMessage> DatabaseManager::show_messages(int projectId){
         std::lock_guard<std::mutex> lock(db_mutex);
         std::vector<ChatMessage> chatMessage;
@@ -988,7 +1006,7 @@ std::vector<ChatMessage> DatabaseManager::show_messages(int projectId){
         const char* sql = 
             "SELECT cm.user_id, u.username, cm.message, cm.time "
             "FROM chat_message cm "
-            "JOIN users u ON cm.user_id = u.id "
+            "LEFT JOIN users u ON cm.user_id = u.id "
             "WHERE cm.project_id = ? "
             "ORDER BY cm.rowid ASC;";  // Chronological order
 
@@ -999,7 +1017,14 @@ std::vector<ChatMessage> DatabaseManager::show_messages(int projectId){
 
         while (sqlite3_step(stmt) == SQLITE_ROW) {
             ChatMessage message;
-            message.userId = sqlite3_column_int(stmt,0);
+
+            if (sqlite3_column_type(stmt, 0) == SQLITE_NULL) {
+                message.userId = -1;
+                message.isNotification = true;
+            } else {
+                message.userId = sqlite3_column_int(stmt, 0);
+                message.isNotification = false;
+            }
 
             const unsigned char* textUser = sqlite3_column_text(stmt, 1);
             if (textUser) message.username = reinterpret_cast<const char*>(textUser);
@@ -1008,7 +1033,7 @@ std::vector<ChatMessage> DatabaseManager::show_messages(int projectId){
             if(textContent) message.content = reinterpret_cast<const char*>(textContent);
 
             const unsigned char* textTime = sqlite3_column_text(stmt,3);
-            if(textContent) message.time = reinterpret_cast<const char*>(textTime);
+            if(textTime) message.time = reinterpret_cast<const char*>(textTime);
 
             chatMessage.push_back(message);
         }

@@ -115,6 +115,11 @@ static void session_thread(std::shared_ptr<Session> session) {
                   {"username",  session->username},
                   {"reason",    "disconnect"} }
         ), session->id);
+
+        publish_chat_notification(
+            std::stoi(leftProject),
+            session->username + " a quitté le projet."
+        );
     }
 
     std::cout << "Session ended (connId=" << session->id << ")\n";

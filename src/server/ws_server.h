@@ -51,6 +51,7 @@ struct ChatMessage {
     std::string username;
     std::string content;
     std::string time;
+    bool isNotification = false;
 };
 
 struct ProjectMemberInfo {
@@ -75,9 +76,10 @@ inline void to_json(nlohmann::json& j, const ProjectMetaData& p) {
 inline void to_json(nlohmann::json& j, const ChatMessage& c) {
     j = nlohmann::json{
         {"userId", c.userId},
-        {"username",c.username},
+        {"username", c.username},
         {"content", c.content},
-        {"time", c.time}
+        {"time", c.time},
+        {"isNotification", c.isNotification}
     };
 }
 

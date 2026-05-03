@@ -4,7 +4,49 @@
 #include "server_utils.h"
 #include "project_state.h"
 #include "session_manager.h"
+
 #include <ctime>
+
+static std::string current_chat_time()
+{
+    time_t t = time(nullptr);
+    struct tm d;
+    localtime_r(&t, &d);
+
+    char out[10];
+    strftime(out, sizeof(out), "%H:%M", &d);
+
+    return std::string(out);
+}
+
+void publish_chat_notification(int projectId,
+                               const std::string& message,
+                               ConnId exceptId)
+{
+    if (projectId <= 0 || message.empty()) {
+        return;
+    }
+
+    std::string time = current_chat_time();
+
+    if (!g_db->add_system_message(projectId, message, time)) {
+        return;
+    }
+
+    json broadcastPayload = {
+        {"message", message},
+        {"content", message},
+        {"time", time},
+        {"isNotification", true}
+    };
+
+    broadcast_to_room(
+        std::to_string(projectId),
+        make_message("evt.chat.message", broadcastPayload),
+        exceptId
+    );
+}
+
 bool handle_chat_request(const std::shared_ptr<Session>& session,
                            const std::string& type,
                            const json& payload,
@@ -23,12 +65,7 @@ bool handle_chat_request(const std::shared_ptr<Session>& session,
             int projectId = payload["projectId"].get<int>();
             int userId = session->userId;
 
-            time_t t = time(nullptr);
-            struct tm d;
-            localtime_r(&t, &d);
-            char out[10];
-            strftime(out, 10, "%H:%M", &d);
-            std::string time = std::string(out);
+            std::string time = current_chat_time();
 
             if (textmessage.size() <= 0){
                 /*erreur msg invalide*/
@@ -53,8 +90,11 @@ bool handle_chat_request(const std::shared_ptr<Session>& session,
                 std::string username = g_db->get_username(userId);
                 json broadcastPayload = {
                     {"user", username},
+                    {"username", username},
                     {"message", textmessage},
-                    {"time", time}
+                    {"content", textmessage},
+                    {"time", time},
+                    {"isNotification", false}
                 };
                 broadcast_to_room(std::to_string(projectId),make_message("evt.chat.message",
                     broadcastPayload));
@@ -64,26 +104,26 @@ bool handle_chat_request(const std::shared_ptr<Session>& session,
                     json{{"message","message failed to send"}}, reqId));
             }
             continue;
-}
+        }
 
 
-// ----------------------------------------------------------------
-// SHOW MESSAGES
-// ----------------------------------------------------------------
-if (type == "req.chat.message.show"){
-    int userId = session->userId;
-    int projectId = payload["projectId"].get<int>();
-    if (!g_db->valid_user(userId,projectId)){
-        send_to_session(session,make_message("err.invalid.user", 
-            json{{"message","invalid user, you cannot access the chat in this project"}},
-            reqId));
-        continue;
-    }
-    std::vector<ChatMessage> messageList =  g_db->show_messages(projectId);
-    send_to_session(session,make_message("chat.message.shown",
-        json{{"contents",messageList}},reqId));
-    continue;
-}
+        // ----------------------------------------------------------------
+        // SHOW MESSAGES
+        // ----------------------------------------------------------------
+        if (type == "req.chat.message.show"){
+            int userId = session->userId;
+            int projectId = payload["projectId"].get<int>();
+            if (!g_db->valid_user(userId,projectId)){
+                send_to_session(session,make_message("err.invalid.user", 
+                    json{{"message","invalid user, you cannot access the chat in this project"}},
+                    reqId));
+                continue;
+            }
+            std::vector<ChatMessage> messageList =  g_db->show_messages(projectId);
+            send_to_session(session,make_message("chat.message.shown",
+                json{{"contents",messageList}},reqId));
+            continue;
+        }
         return false;
     } while (false);
 

@@ -25,6 +25,7 @@
 #include <QDropEvent>
 #include <QStringList>
 #include <QResizeEvent>
+#include <QCloseEvent>
 #include <QImage>
 #include <QVariantMap>
 #include <QObject>
@@ -362,6 +363,7 @@ protected:
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
     void repositionChat();
 
 private slots:

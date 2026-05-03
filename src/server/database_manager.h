@@ -89,6 +89,8 @@ public:
 
     bool add_message(int userId, int projectId, const std::string& textmessage, const std::string& time);
 
+    bool add_system_message(int projectId, const std::string& textmessage, const std::string& time);
+
     std::vector<ChatMessage> show_messages(int projectId);
     std::string get_username(int userId);
 };

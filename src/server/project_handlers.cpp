@@ -4,6 +4,7 @@
 #include "server_utils.h"
 #include "project_state.h"
 #include "session_manager.h"
+#include "chat_handlers.h"
 
 bool handle_project_request(const std::shared_ptr<Session>& session,
                            const std::string& type,
@@ -161,11 +162,34 @@ if (type == "req.project.join") {
     std::string projectId = std::to_string(projectIdInt);
     const ProjectMetaData projectMeta = g_db->get_project_metadata(projectIdInt);
 
+    std::string oldProject;
+    bool changedProject = false;
+
     {
         std::lock_guard<std::mutex> lk(g_stateMutex);
-        leave_current_room_locked(session);
-        session->currentProjectId = projectId;
-        g_rooms[projectId].insert(session->id);
+        oldProject = session->currentProjectId;
+
+        if (oldProject != projectId) {
+            leave_current_room_locked(session);
+            session->currentProjectId = projectId;
+            g_rooms[projectId].insert(session->id);
+            changedProject = true;
+        }
+    }
+
+    if (!oldProject.empty() && oldProject != projectId) {
+        broadcast_to_room(oldProject, make_message("evt.presence.leave",
+            json{ {"projectId", oldProject},
+                  {"connId",    session->id},
+                  {"userId",    session->userId},
+                  {"username",  session->username},
+                  {"reason",    "switch_project"} }
+        ), session->id);
+
+        publish_chat_notification(
+            std::stoi(oldProject),
+            session->username + " a quitté le projet."
+        );
     }
 
     auto ps      = get_project_state(projectId);
@@ -183,18 +207,59 @@ if (type == "req.project.join") {
               {"eventCount", history.size()},
               {"history",    history} }, reqId));
 
-    broadcast_to_room(projectId, make_message("evt.presence.join",
-        json{ {"projectId", projectId},
-              {"connId",    session->id},
-              {"userId",    session->userId},
-              {"username",  session->username} }
-    ), session->id);
+    if (changedProject) {
+        broadcast_to_room(projectId, make_message("evt.presence.join",
+            json{ {"projectId", projectId},
+                  {"connId",    session->id},
+                  {"userId",    session->userId},
+                  {"username",  session->username} }
+        ), session->id);
+
+        publish_chat_notification(
+            projectIdInt,
+            session->username + " a rejoint le projet.",
+            session->id
+        );
+    }
 
     std::cout << "Client " << session->id
               << " (user=" << session->username << ")"
               << " joined project " << projectId
               << " (seq=" << ps->serverSeq
               << ", history=" << history.size() << " events)\n";
+    continue;
+}
+
+// ----------------------------------------------------------------
+// LEAVE CURRENT PROJECT ROOM
+// ----------------------------------------------------------------
+if (type == "req.project.leave_room") {
+    std::string leftProject;
+
+    {
+        std::lock_guard<std::mutex> lk(g_stateMutex);
+        leftProject = session->currentProjectId;
+        leave_current_room_locked(session);
+    }
+
+    if (!leftProject.empty()) {
+        broadcast_to_room(leftProject, make_message("evt.presence.leave",
+            json{ {"projectId", leftProject},
+                  {"connId",    session->id},
+                  {"userId",    session->userId},
+                  {"username",  session->username},
+                  {"reason",    "leave_room"} }
+        ), session->id);
+
+        publish_chat_notification(
+            std::stoi(leftProject),
+            session->username + " a quitté le projet."
+        );
+    }
+
+    send_to_session(session, make_message("res.project.left_room",
+        json{{"success_state", true}}, reqId));
+
     continue;
 }
 
@@ -424,7 +489,7 @@ if (type == "req.project.member.remove") {
 // ----------------------------------------------------------------
 if (type == "req.project.member.leave") {
     int projectId    = payload.value("projectId", 0);
-    int targetUserId = payload.value("targetUserId", 0);
+    int targetUserId = session->userId;
 
     if (projectId <= 0 || targetUserId <= 0) {
         send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}, reqId));
@@ -564,7 +629,7 @@ if (type == "req.project.duplicate") {
 // SHARE PROJECT
 // ----------------------------------------------------------------
 if (type == "req.project.share") {
-    int userId = payload["userId"].get<int>();
+    int userId = session->userId;
     int projectId = payload["projectId"].get<int>();
     std::string new_role = payload.value("role","");
 
@@ -592,7 +657,7 @@ if (type == "req.project.share") {
 // ----------------------------------------------------------------
 
 if (type == "req.member.join"){
-    int userId = payload["userId"].get<int>();
+    int userId = session->userId;
     std::string code = payload.value("code","");
     int projectId;
     if ((projectId = g_db->check_used_code(code)) == -1){

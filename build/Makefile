@@ -48,22 +48,15 @@ ifeq ($(UNAME_S),Linux)
 	@echo "==> Installation des dépendances..."
 	sudo apt-get update -qq
 	sudo apt-get install -y \
+	 	build-essential \
 	    cmake \
 	    ninja-build \
-	    g++ \
-	    libboost-all-dev \
+		libboost-system-dev \
+		libboost-random-dev \
 	    libsqlite3-dev \
 	    nlohmann-json3-dev \
-	    libgtest-dev \
-	    libsfml-dev \
 	    qt6-base-dev \
-	    qt6-websockets-dev \
-	    libqt6websockets6-dev
-	sudo apt-get install -y \
-	    qt6-base-dev \
-	    qt6-tools-dev \
-	    qt6-tools-dev-tools \
-	    libqt6widgets6
+	    qt6-websockets-dev 
 	@echo "==> Dependencies installed."
 else
 	@echo "==> Windows: use Qt Creator + vcpkg in lib/vcpkg"

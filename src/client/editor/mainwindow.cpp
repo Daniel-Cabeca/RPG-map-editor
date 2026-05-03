@@ -37,7 +37,7 @@
 // Configuration globale de l'éditeur
 // ============================================================================
 
-constexpr int REFRESH_RATE = 5; //in ms, refresh rate of sending to the server
+constexpr int REFRESH_RATE = 50; //in ms, refresh rate of sending to the server
 
 // ============================================================================
 // Construction de la fenêtre principale et initialisation de l'éditeur

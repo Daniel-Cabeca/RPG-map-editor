@@ -580,6 +580,8 @@ void MainWindow::envoyerTraitEnCours() {
     QPoint last = m_pointsTraitCourant.last();
     m_pointsTraitCourant.clear();
     m_pointsTraitCourant.append(last);
+
+    refreshMinimap();
 }
 
 void MainWindow::setWs(QWebSocket *ws) {

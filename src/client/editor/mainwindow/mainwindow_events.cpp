@@ -151,36 +151,33 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     Layer* activeLayer = layer_manager.getActiveLayer();
 
     if (currentTool && activeLayer) {
-        if (!isLayerEditableByMe(activeLayer)) { // bloquer l'action en cas de verrouillage du layer
-            showLayerLockedWarning(activeLayer->lockedByUsername());
-            return;
-        }
+        if (!isLayerEditableByMe(activeLayer)) return;
 
-        if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
-            QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
-            QPoint worldPos = screenToWorld(posSurViewport);
+        if (isInMapViewport(event->pos())) {
+            QPoint worldPos = screenToClampedWorldInMap(event->pos());
 
-            if (worldPos.x() >= 0 && worldPos.x() < getMapWidth() &&
-                worldPos.y() >= 0 && worldPos.y() < getMapHeight()) {
+            //Préparation réseau et Undo
+            m_pointsTraitCourant.clear();
+            m_pointsTraitCourant.append(worldPos);
+            m_hasSentChunkDuringCurrentStroke = false;
+            beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
 
-                m_pointsTraitCourant.clear();
-                m_hasSentChunkDuringCurrentStroke = false;
-                beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
+            //dessine le point localement
+            currentTool->setDernierePosition(worldPos);
+            currentTool->appliquer(worldPos, *activeLayer);
 
-                m_timerReseau->start();
+            //redessine à l'écran
+            int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+            update(strokeDirtyRect(worldPos, worldPos, brushSize));
 
-                currentTool->setDernierePosition(worldPos);
-                currentTool->appliquer(worldPos, *activeLayer);
 
-                m_pointsTraitCourant.append(worldPos);
-
-                int brushSize = static_cast<int>(currentTool->getTailleCurseur());
-                update(strokeDirtyRect(worldPos, worldPos, brushSize));
-                refreshMinimap();
-            }
+            //démarre le chrono
+            m_timerReseau->start();
         }
     }
 }
+
+
 
 void MainWindow::mouseMoveEvent(QMouseEvent *event) {
 
@@ -257,35 +254,30 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
     if (m_interactionMode != InteractionMode::Brush && m_interactionMode != InteractionMode::Eraser) {
         return;
     }
+    outil* currentTool = toolManager.getActiveTool();
+    Layer* activeLayer = layer_manager.getActiveLayer();
 
-    if (event->buttons() & Qt::LeftButton) {
-        outil* currentTool  = toolManager.getActiveTool();
-        Layer* activeLayer = layer_manager.getActiveLayer();
+    if (currentTool && activeLayer && (event->buttons() & Qt::LeftButton)) {
+        if (!isLayerEditableByMe(activeLayer)) return;
 
-        if (currentTool && activeLayer) {
-            if (!isLayerEditableByMe(activeLayer)) { return; }
+        if (isInMapViewport(event->pos())) {
+            QPoint worldPos = screenToClampedWorldInMap(event->pos());
 
-            if (event->pos().x() >= m_offsetX && event->pos().y() >= m_offsetY) {
-                QPoint posSurViewport = event->pos() - QPoint(m_offsetX, m_offsetY);
-                QPoint worldPos = screenToWorld(posSurViewport);
+            // Anti-spam
+            if (!m_pointsTraitCourant.isEmpty() && m_pointsTraitCourant.last() == worldPos) return;
+            
+            QPoint lastPos = m_pointsTraitCourant.last();
 
-                if (worldPos.x() >= 0 && worldPos.x() < getMapWidth() &&
-                    worldPos.y() >= 0 && worldPos.y() < getMapHeight()) {
+            //On stocke le nouveau point pour le réseau
+            m_pointsTraitCourant.append(worldPos);
 
-                    QPoint prevWorld = m_pointsTraitCourant.isEmpty()
-                                       ? worldPos : m_pointsTraitCourant.last();
-                    currentTool->appliquer(worldPos, *activeLayer);
+            //trace le trait entre l'ancienne position et la nouvelle
+            currentTool->appliquer(worldPos, *activeLayer);
+            currentTool->setDernierePosition(worldPos); // L'actuelle devient l'ancienne
 
-                    if (m_pointsTraitCourant.isEmpty() ||
-                        m_pointsTraitCourant.last() != worldPos) {
-                        m_pointsTraitCourant.append(worldPos);
-                    }
-
-                    int brushSize = static_cast<int>(currentTool->getTailleCurseur());
-                    update(strokeDirtyRect(prevWorld, worldPos, brushSize));
-                    refreshMinimap();
-                }
-            }
+            //redessine un petit carré
+            int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+            update(strokeDirtyRect(lastPos, worldPos, brushSize));
         }
     }
 }
@@ -350,7 +342,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
                     fillTool->setRotation(static_cast<float>(val)); update();
                 });
 
-                //Boutons +/- (On connecte les clics aux fonctions stepUp/stepDown des SpinBox) ---
+                //Boutons +/- ---
                 connect(popup->btnSpacingMinus, &QPushButton::clicked, popup->spinSpacing, &QSpinBox::stepDown);
                 connect(popup->btnSpacingPlus, &QPushButton::clicked, popup->spinSpacing, &QSpinBox::stepUp);
                 
@@ -360,7 +352,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
                 connect(popup->btnRotationMinus, &QPushButton::clicked, popup->spinRotation, &QDoubleSpinBox::stepDown);
                 connect(popup->btnRotationPlus, &QPushButton::clicked, popup->spinRotation, &QDoubleSpinBox::stepUp);
 
-                //Bouton Seed (Remplace l'ancienne connexion spinSeed) ---
+                //Bouton Seed ---
                 connect(popup->btnRandomSeed, &QPushButton::clicked, this, [this, fillTool]() {
                     // On génère une nouvelle seed aléatoire
                     int newSeed = QRandomGenerator::global()->bounded(1000000);
@@ -443,6 +435,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         m_isDraggingShape = false;
         endUndoTransaction();
         update();
+        
         refreshCursorForPosition(event->pos());
         return;
     }
@@ -461,6 +454,8 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     m_hasSentChunkDuringCurrentStroke = false;
     endUndoTransaction();
 
+    refreshMinimap();
+    
     refreshCursorForPosition(event->pos());
 }
 

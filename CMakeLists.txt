@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BUILD_CLIENT "Build the Qt client" ON)
 option(BUILD_SERVER "Build the WebSocket server" ON)
-option(BUILD_TESTS  "Build the automated tests" ON)
+option(BUILD_TESTS  "Build the automated tests" OFF)
 
 include(GNUInstallDirs)
 include(CTest)

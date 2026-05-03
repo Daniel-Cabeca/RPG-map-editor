@@ -16,6 +16,8 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QWebSocket>
+#include <QAbstractSocket>
+#include <QCloseEvent>
 #include <QPainter>
 #include <QToolButton>
 #include <QMenu>
@@ -76,6 +78,22 @@ MainWindow::MainWindow(int projectId, ProjectRole myProjectRole, int mapWidthPx,
 
 MainWindow::~MainWindow() {
     delete ui;
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    if (m_ws && m_ws->state() == QAbstractSocket::ConnectedState && m_projectId > 0) {
+        QJsonObject fullMessage;
+        fullMessage["type"] = "req.project.leave_room";
+        fullMessage["payload"] = QJsonObject{};
+
+        m_ws->sendTextMessage(QString::fromUtf8(
+            QJsonDocument(fullMessage).toJson(QJsonDocument::Compact)
+        ));
+        m_ws->flush();
+    }
+
+    QMainWindow::closeEvent(event);
 }
 
 void MainWindow::initializeProjectMenuAndToolbar() {

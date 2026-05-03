@@ -4,6 +4,7 @@
 #include "server_utils.h"
 #include "project_state.h"
 #include "session_manager.h"
+#include "chat_handlers.h"
 
 bool handle_drawing_request(const std::shared_ptr<Session>& session,
                            const std::string& type,
@@ -422,6 +423,14 @@ if (type == "req.layer.lock") {
 
     send_to_session(session, broadcastMsg); // confirmation à l'émetteur
     broadcast_to_room(projectId, broadcastMsg, session->id);
+
+    std::string layerName = payload.value("layerName", "");
+    std::string layerLabel = layerName.empty() ? layerId : layerName;
+
+    publish_chat_notification(
+        std::stoi(projectId),
+        session->username + " a verrouillé la couche " + layerLabel + "."
+    );
 
     std::cout << "Layer locked (layerId=" << layerId
             << ") by user=" << session->username << "\n";

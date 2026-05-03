@@ -649,11 +649,19 @@ void MainWindow::showChatMessage(const QVariantMap& payload){
 
     for (const QVariant& v : messages) {
         QVariantMap m = v.toMap();
-        m_chat->addMessage(
-            m.value("username").toString(), 
-            m.value("content").toString(),
-            m.value("time").toString()
-        );
+
+        if (m.value("isNotification").toBool()) {
+            m_chat->addNotification(
+                m.value("content").toString(),
+                m.value("time").toString()
+            );
+        } else {
+            m_chat->addMessage(
+                m.value("username").toString(),
+                m.value("content").toString(),
+                m.value("time").toString()
+            );
+        }
     }
 }
 
@@ -663,11 +671,17 @@ void MainWindow::showChatMessage(const QVariantMap& payload){
 
 void MainWindow::receivedMsgChat(const QString& type, const QVariantMap& payload){
     if (type == "evt.chat.message"){
-        // Insere le dernier message envoyé dans le chat
-        if (m_chat) {
+        if (!m_chat) return;
+
+        if (payload.value("isNotification").toBool()) {
+            m_chat->addNotification(
+                payload.value("message", payload.value("content")).toString(),
+                payload.value("time").toString()
+            );
+        } else {
             m_chat->addMessage(
-                payload.value("user").toString(),
-                payload.value("message").toString(),
+                payload.value("user", payload.value("username")).toString(),
+                payload.value("message", payload.value("content")).toString(),
                 payload.value("time").toString()
             );
         }

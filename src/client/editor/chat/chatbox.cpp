@@ -104,6 +104,27 @@ void ChatBox::addMessage(const QString &user, const QString &text,QString timePr
     });
 }
 
+void ChatBox::addNotification(const QString &text, QString timePrefix) {
+    const QString safeText = text.toHtmlEscaped();
+
+    QLabel *msgLabel = new QLabel(
+        QString("<span style=\"color: #888;\">[%1]</span> "
+                "<span style=\"color: #aaa;\"><i>%2</i></span>")
+            .arg(timePrefix, safeText),
+        ui->scrollAreaWidgetContents
+    );
+
+    msgLabel->setWordWrap(true);
+    msgLabel->setTextFormat(Qt::RichText);
+    msgLabel->setProperty("chatNotification", true);
+
+    ui->messagesLayout->insertWidget(ui->messagesLayout->count() - 1, msgLabel);
+
+    QTimer::singleShot(10, [this]() {
+        ui->scrollArea->verticalScrollBar()->setValue(ui->scrollArea->verticalScrollBar()->maximum());
+    });
+}
+
 void ChatBox::clearMessages() {
     while (ui->messagesLayout->count() > 1) {
         QLayoutItem* item = ui->messagesLayout->takeAt(0);

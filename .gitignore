@@ -20,3 +20,4 @@
 
 .vscode/
 .cmake-build
+.cmake-build-tests

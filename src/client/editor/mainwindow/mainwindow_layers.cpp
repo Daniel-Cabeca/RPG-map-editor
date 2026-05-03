@@ -574,6 +574,11 @@ void MainWindow::sendMsgLayerLock(int layerId)
     QJsonObject payload;
     payload["layerId"] = QString::number(layerId);
 
+    Layer* layer = layer_manager.getLayer(layerId);
+    if (layer) {
+        payload["layerName"] = layer->getName();
+    }
+
     QJsonObject fullMessage;
     fullMessage["type"]    = "req.layer.lock";
     fullMessage["payload"] = payload;

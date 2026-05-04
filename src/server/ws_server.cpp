@@ -34,12 +34,20 @@ static void session_thread(std::shared_ptr<Session> session) {
             }
 
             std::string raw = beast::buffers_to_string(buffer.data());
-            std::cout << "RECV (connId=" << session->id << "): " << raw << "\n";
 
             json reqId = nullptr;
             try {
                 json in = json::parse(raw);
                 reqId = in.contains("requestId") ? in["requestId"] : nullptr;
+
+                std::string typeForLog = "<missing>";
+                if (in.contains("type") && in["type"].is_string()) {
+                    typeForLog = in["type"].get<std::string>();
+                }
+
+                std::cout << "RECV (connId=" << session->id
+                          << ", type=" << typeForLog
+                          << ", size=" << raw.size() << " bytes)\n";
 
                 if (!in.contains("type") || !in["type"].is_string()) {
                     send_to_session(session, make_message("err.invalid_payload",
@@ -77,7 +85,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                     continue;
                 }
 
-                // ----------------------------------------------------------------                
+                // ----------------------------------------------------------------
                 // Type inconnu
                 // ----------------------------------------------------------------
                 send_to_session(session, make_message("err.invalid_payload",
@@ -85,6 +93,9 @@ static void session_thread(std::shared_ptr<Session> session) {
                           {"message","Type de message inconnu: " + type} }, reqId));
 
             } catch (const std::exception& e) {
+                std::cout << "Invalid JSON received (connId=" << session->id
+                          << ", size=" << raw.size() << " bytes)\n";
+
                 send_to_session(session, make_message("err.invalid_payload",
                     json{ {"code","ERR_INVALID_PAYLOAD"},
                           {"message","JSON invalide"},

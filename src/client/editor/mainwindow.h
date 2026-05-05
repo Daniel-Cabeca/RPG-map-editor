@@ -324,7 +324,7 @@ private:
     ObjectLayer* ensureActiveObjectLayer();
     PixelLayer* ensureActivePixelLayer();
     bool placeSpriteOnMap(int spriteIndex, const QPoint& worldPos);
-    void sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId);
+    void sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId, float rotation = 0.0f, float scale = 1.0f);
     void receiveSpritePlacement(const QVariantMap& rawPayload);
     void sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta);
     void receiveObjectMove(const QVariantMap& rawPayload);

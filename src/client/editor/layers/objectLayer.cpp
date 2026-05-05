@@ -184,10 +184,14 @@ bool ObjectLayer::placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const
 QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
 {
     QStringList ids;
-    const QRect normalized = selectionRect.normalized();
+    // 🎯 Convertir le rectangle de sélection (world) en layer space
+    const QRect normalizedRect = selectionRect.normalized();
+    const QPoint topLeftLayer = worldToLayerSpace(normalizedRect.topLeft());
+    const QPoint bottomRightLayer = worldToLayerSpace(normalizedRect.bottomRight());
+    const QRect layerSpaceRect = QRect(topLeftLayer, bottomRightLayer).normalized();
 
     for (const ObjetPlace& obj : objects) {
-        if (normalized.intersects(obj.rectBounding())) {
+        if (layerSpaceRect.intersects(obj.rectBounding())) {
             ids.append(obj.objectId);
         }
     }
@@ -197,6 +201,7 @@ QStringList ObjectLayer::objectIdsInRect(const QRect& selectionRect) const
 
 QString ObjectLayer::objectIdAt(const QPoint& worldPos) const
 {
+    // 🎯 CORRECTION : Appliquer worldToLayerSpace pour convertir les coordonnées
     QPoint layerPos = worldToLayerSpace(worldPos);
 
     if (!getLayerExtent().contains(layerPos)) {
@@ -233,6 +238,11 @@ QRect ObjectLayer::boundingRectForObjects(const QStringList& objectIds) const
         } else {
             result = result.united(obj.rectBounding());
         }
+    }
+
+    // 🎯 CORRECTION : Convertir le résultat (en layer space) en world space
+    if (!result.isNull()) {
+        result.translate(m_offset);
     }
 
     return result;

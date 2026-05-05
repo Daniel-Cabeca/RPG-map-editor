@@ -1074,7 +1074,6 @@ void MainWindow::receiveObjectRotation(const QVariantMap& rawPayload)
 // ============================================================================
 // Redimensionnement des objets sélectionnés
 // ============================================================================
-
 void MainWindow::scaleSelectedObjectsUp()
 {
     auto* objectLayer = selectedObjectLayer();
@@ -1083,10 +1082,14 @@ void MainWindow::scaleSelectedObjectsUp()
     }
 
     const QStringList& objectIds = m_objectSelectionTool.selectedObjectIds();
-    if (!objectLayer->scaleObjectsBy(objectIds, SCALE_STEP)) {
+    const QRect bounds = objectLayer->boundingRectForObjects(objectIds);
+    const QPointF centerWorld = QPointF(bounds.center());
+
+    if (!objectLayer->scaleObjectsAroundCenter(objectIds, centerWorld, SCALE_STEP)) {
         return;
     }
 
+    m_objectSelectionTool.refreshBounds(objectLayer);
     updateLayerDisplay();
     update();
     refreshMinimap();
@@ -1103,10 +1106,14 @@ void MainWindow::scaleSelectedObjectsDown()
     }
 
     const QStringList& objectIds = m_objectSelectionTool.selectedObjectIds();
-    if (!objectLayer->scaleObjectsBy(objectIds, 1.0f / SCALE_STEP)) {
+    const QRect bounds = objectLayer->boundingRectForObjects(objectIds);
+    const QPointF centerWorld = QPointF(bounds.center());
+
+    if (!objectLayer->scaleObjectsAroundCenter(objectIds, centerWorld, 1.0f / SCALE_STEP)) {
         return;
     }
 
+    m_objectSelectionTool.refreshBounds(objectLayer);
     updateLayerDisplay();
     update();
     refreshMinimap();

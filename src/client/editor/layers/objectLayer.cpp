@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QUuid>
 #include <QTransform>
+#include <QPointF>
 
 // ============================================================================
 // Fonctions auxiliaires locales au fichier
@@ -261,7 +262,10 @@ bool ObjectLayer::moveObjectsBy(const QStringList& objectIds, const QPoint& delt
     return movedAny;
 }
 
-// ✨ NOUVEAU : rotation des objets
+// ============================================================================
+// Rotation des objets
+// ============================================================================
+
 bool ObjectLayer::rotateObjectsBy(const QStringList& objectIds, float angleDelta)
 {
     if (objectIds.isEmpty()) {
@@ -283,6 +287,58 @@ bool ObjectLayer::rotateObjectsBy(const QStringList& objectIds, float angleDelta
         while (obj.rotation < 0.0f) {
             obj.rotation += 360.0f;
         }
+        rotatedAny = true;
+    }
+
+    if (rotatedAny) {
+        redessinerCouche();
+    }
+
+    return rotatedAny;
+}
+
+bool ObjectLayer::rotateObjectsAroundCenter(const QStringList& objectIds, const QPointF& centerWorld, float angleDelta)
+{
+    if (objectIds.isEmpty()) {
+        return false;
+    }
+
+    const QSet<QString> idSet(objectIds.begin(), objectIds.end());
+    bool rotatedAny = false;
+
+    // Convertir le centre du monde vers l'espace de la couche
+    QPointF centerLayer = centerWorld - QPointF(getOffset());
+
+    for (ObjetPlace& obj : objects) {
+        if (!idSet.contains(obj.objectId)) {
+            continue;
+        }
+
+        // Vecteur du centre vers l'objet
+        QPointF relativePos = QPointF(obj.centre) - centerLayer;
+
+        // Rotation autour du centre
+        float angle = angleDelta * 3.14159265358979323846f / 180.0f;
+        float cosA = std::cos(angle);
+        float sinA = std::sin(angle);
+
+        QPointF rotatedPos(
+            relativePos.x() * cosA - relativePos.y() * sinA,
+            relativePos.x() * sinA + relativePos.y() * cosA
+        );
+
+        // Mise à jour de la position
+        obj.centre = (centerLayer + rotatedPos).toPoint();
+
+        // Mise à jour de la rotation
+        obj.rotation += angleDelta;
+        while (obj.rotation >= 360.0f) {
+            obj.rotation -= 360.0f;
+        }
+        while (obj.rotation < 0.0f) {
+            obj.rotation += 360.0f;
+        }
+
         rotatedAny = true;
     }
 
@@ -321,7 +377,10 @@ float ObjectLayer::getObjectRotation(const QString& objectId) const
     return objects[idx].rotation;
 }
 
-// ✨ NOUVEAU : redimensionnement des objets
+// ============================================================================
+// Redimensionnement des objets
+// ============================================================================
+
 bool ObjectLayer::scaleObjectsBy(const QStringList& objectIds, float scaleFactor)
 {
     if (objectIds.isEmpty() || scaleFactor <= 0.0f) {
@@ -347,6 +406,61 @@ bool ObjectLayer::scaleObjectsBy(const QStringList& objectIds, float scaleFactor
     }
 
     if (scaledAny) {
+        redessinerCouche();
+    }
+
+    return scaledAny;
+}
+
+bool ObjectLayer::scaleObjectsAroundCenter(const QStringList& objectIds, const QPointF& centerWorld, float scaleFactor)
+{
+    if (objectIds.isEmpty() || scaleFactor <= 0.0f) {
+        return false;
+    }
+
+    const QSet<QString> idSet(objectIds.begin(), objectIds.end());
+    const QRect extent = getLayerExtent();
+    QStringList objectsToRemove;
+    bool scaledAny = false;
+
+    // Convertir le centre du monde vers l'espace de la couche
+    QPointF centerLayer = centerWorld - QPointF(getOffset());
+
+    for (ObjetPlace& obj : objects) {
+        if (!idSet.contains(obj.objectId)) {
+            continue;
+        }
+
+        // Vecteur du centre vers l'objet (position relative)
+        QPointF relativePos = QPointF(obj.centre) - centerLayer;
+
+        // Redimensionner la distance (position relative)
+        relativePos *= scaleFactor;
+
+        // Nouvelle position absolue
+        QPointF newCenter = centerLayer + relativePos;
+        obj.centre = newCenter.toPoint();
+
+        // Redimensionner l'objet lui-même
+        obj.scale *= scaleFactor;
+        if (obj.scale < 0.1f) {
+            obj.scale = 0.1f;
+        } else if (obj.scale > 5.0f) {
+            obj.scale = 5.0f;
+        }
+
+        // Vérifier si l'objet sort des limites de la couche
+        if (!extent.contains(obj.centre)) {
+            objectsToRemove.append(obj.objectId);
+        }
+
+        scaledAny = true;
+    }
+
+    // Supprimer les objets hors limites
+    if (!objectsToRemove.isEmpty()) {
+        removeObjectsByIds(objectsToRemove);
+    } else if (scaledAny) {
         redessinerCouche();
     }
 
@@ -450,9 +564,9 @@ void ObjectLayer::dessinerLigneSprites(QPainter &painter, const QPoint &depart, 
         float ratio = distanceParcourue / distance;
 
         QPoint pointActuel(
-            depart.x() + (dx * ratio),
-            depart.y() + (dy * ratio)
-            );
+            depart.x() + static_cast<int>(dx * ratio),
+            depart.y() + static_cast<int>(dy * ratio)
+        );
 
         dessinerUnSprite(painter, pointActuel, sprite);
     }
@@ -490,9 +604,9 @@ bool ObjectLayer::trajectoireToucheHitbox(const QRect& hitbox, const QPoint& dep
         float ratio = nbEtapes == 0 ? 0.0f : static_cast<float>(j) / nbEtapes;
 
         QPoint pointTest(
-            depart.x() + (dx * ratio),
-            depart.y() + (dy * ratio)
-            );
+            depart.x() + static_cast<int>(dx * ratio),
+            depart.y() + static_cast<int>(dy * ratio)
+        );
         if (hitbox.contains(pointTest)) {
             return true;
         }

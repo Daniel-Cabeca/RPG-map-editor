@@ -223,7 +223,11 @@ private:
     // constante de redimensionnement
     static constexpr float SCALE_STEP = 1.1f;      //  facteur multiplicatif (10% plus grand/petit)
     static constexpr float SCALE_MIN = 0.1f;       //  échelle minimale
-    static constexpr float SCALE_MAX = 5.0f;       
+    static constexpr float SCALE_MAX = 5.0f;  
+    
+    // Redimensionnement via touches + et -
+    bool m_isScalingWithKeys = false;
+    float m_keyScaleAccumulator = 1.0f;
 
     // Rotation
     void sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta);
@@ -384,7 +388,7 @@ private slots:
     void scaleSelectedObjectsDown();
 
     // ===== CALQUES =====
-        void setupAddLayerButton();
+    void setupAddLayerButton();
     void onAddPixelLayer();
     void onAddObjectLayer();
     void onRemoveLayer();                                       

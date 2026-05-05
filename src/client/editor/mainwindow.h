@@ -224,7 +224,11 @@ private:
     // constante de redimensionnement
     static constexpr float SCALE_STEP = 1.1f;      //  facteur multiplicatif (10% plus grand/petit)
     static constexpr float SCALE_MIN = 0.1f;       //  échelle minimale
-    static constexpr float SCALE_MAX = 5.0f;       
+    static constexpr float SCALE_MAX = 5.0f;  
+    
+    // Redimensionnement via touches + et -
+    bool m_isScalingWithKeys = false;
+    float m_keyScaleAccumulator = 1.0f;
 
     // Rotation
     void sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta);
@@ -320,7 +324,7 @@ private:
     ObjectLayer* ensureActiveObjectLayer();
     PixelLayer* ensureActivePixelLayer();
     bool placeSpriteOnMap(int spriteIndex, const QPoint& worldPos);
-    void sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId, float rotation = 0.0f, float scale = 1.0f);    
+    void sendSpritePlacement(int layerId, int spriteIndex, const QPoint& worldPos, int penWidth, const QString& objectId);
     void receiveSpritePlacement(const QVariantMap& rawPayload);
     void sendObjectMove(int layerId, const QStringList& objectIds, const QPoint& delta);
     void receiveObjectMove(const QVariantMap& rawPayload);
@@ -386,7 +390,7 @@ private slots:
     void scaleSelectedObjectsDown();
 
     // ===== CALQUES =====
-        void setupAddLayerButton();
+    void setupAddLayerButton();
     void onAddPixelLayer();
     void onAddObjectLayer();
     void onRemoveLayer();                                       

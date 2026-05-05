@@ -15,7 +15,7 @@ struct ObjetPlace {
     QImage sprite;
     QPoint centre;
     float rotation = 0.0f;  // rotation en degrés
-    float scale = 1.0f;     // ✨ NOUVEAU : facteur d'échelle
+    float scale = 1.0f;     // facteur d'échelle
 
     // Calcule la boîte de collision (hitbox) du sprite
     QRect rectBounding() const {
@@ -51,10 +51,16 @@ bool placeSpriteImageAtLayerPos(const QImage& spriteOriginal, const QPoint& laye
     bool setObjectRotation(const QString& objectId, float angle);
     float getObjectRotation(const QString& objectId) const;
 
-    // redimensionnement des objets
+    // Rotation autour du centre de sélection
+    bool rotateObjectsAroundCenter(const QStringList& objectIds, const QPointF& centerWorld, float angleDelta);
+
+    // Redimensionnement des objets
     bool scaleObjectsBy(const QStringList& objectIds, float scaleFactor);
     bool setObjectScale(const QString& objectId, float scale);
     float getObjectScale(const QString& objectId) const;
+
+    // Redimensionnement autour du centre de sélection (avec suppression hors limites)
+    bool scaleObjectsAroundCenter(const QStringList& objectIds, const QPointF& centerWorld, float scaleFactor);
 
     // Getters spécifiques
     const QVector<ObjetPlace>& getObjects() const { return objects; }

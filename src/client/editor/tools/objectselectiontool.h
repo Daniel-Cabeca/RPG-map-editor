@@ -21,6 +21,9 @@ public:
     const QStringList& selectedObjectIds() const { return m_selectedObjectIds; }
     QRect selectionRectWorld() const { return m_objectSelectionRectWorld; }
 
+    // Expose le centre de rotation pour l'envoi réseau après finishRotate()
+    QPointF rotateAnchorWorld() const { return m_rotateAnchorWorld; }
+
     void clear(bool clearRectangle = true);
     void refreshBounds(const ObjectLayer* objectLayer);
 

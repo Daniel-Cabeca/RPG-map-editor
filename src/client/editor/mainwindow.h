@@ -231,11 +231,11 @@ private:
     float m_keyScaleAccumulator = 1.0f;
 
     // Rotation
-    void sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta);
+    void sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta, const QPointF& center = QPointF());
     void receiveObjectRotation(const QVariantMap& rawPayload);
 
     // Redimensionnement
-    void sendObjectScale(int layerId, const QStringList& objectIds, float scaleFactor);
+    void sendObjectScale(int layerId, const QStringList& objectIds, float scaleFactor, const QPointF& center = QPointF());
     void receiveObjectScale(const QVariantMap& rawPayload);
 
     // Drag de couche (mode LayerOffset)

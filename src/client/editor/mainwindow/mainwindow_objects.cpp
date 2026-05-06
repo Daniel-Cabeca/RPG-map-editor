@@ -977,16 +977,19 @@ void MainWindow::rotateSelectedObjectsCounterClockwise()
     }
 
     const QStringList& objectIds = m_objectSelectionTool.selectedObjectIds();
-    if (!objectLayer->rotateObjectsBy(objectIds, -ROTATION_STEP)) {
+    const QRect bounds = objectLayer->boundingRectForObjects(objectIds);
+    const QPointF centerWorld = QPointF(bounds.center());
+
+    if (!objectLayer->rotateObjectsAroundCenter(objectIds, centerWorld, -ROTATION_STEP)) {
         return;
     }
 
+    m_objectSelectionTool.refreshBounds(objectLayer);
     updateLayerDisplay();
     update();
     refreshMinimap();
-    
-    // Envoi au serveur
-    sendObjectRotation(objectLayer->getId(), objectIds, -ROTATION_STEP);
+
+    sendObjectRotation(objectLayer->getId(), objectIds, -ROTATION_STEP, centerWorld);
 }
 
 void MainWindow::rotateSelectedObjectsClockwise()
@@ -997,19 +1000,22 @@ void MainWindow::rotateSelectedObjectsClockwise()
     }
 
     const QStringList& objectIds = m_objectSelectionTool.selectedObjectIds();
-    if (!objectLayer->rotateObjectsBy(objectIds, ROTATION_STEP)) {
+    const QRect bounds = objectLayer->boundingRectForObjects(objectIds);
+    const QPointF centerWorld = QPointF(bounds.center());
+
+    if (!objectLayer->rotateObjectsAroundCenter(objectIds, centerWorld, ROTATION_STEP)) {
         return;
     }
 
+    m_objectSelectionTool.refreshBounds(objectLayer);
     updateLayerDisplay();
     update();
     refreshMinimap();
-    
-    // Envoi au serveur
-    sendObjectRotation(objectLayer->getId(), objectIds, ROTATION_STEP);
+
+    sendObjectRotation(objectLayer->getId(), objectIds, ROTATION_STEP, centerWorld);
 }
 
-void MainWindow::sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta)
+void MainWindow::sendObjectRotation(int layerId, const QStringList& objectIds, float angleDelta, const QPointF& center)
 {
     if (!ensureServerConnection() || objectIds.isEmpty()) {
         return;
@@ -1025,11 +1031,22 @@ void MainWindow::sendObjectRotation(int layerId, const QStringList& objectIds, f
     payload["objectIds"] = idsArray;
     payload["angleDelta"] = angleDelta;
 
+    // Inclure le centre de rotation si fourni (rotation autour d'un point précis)
+    const bool hasCenter = !center.isNull();
+    if (hasCenter) {
+        payload["centerX"] = center.x();
+        payload["centerY"] = center.y();
+    }
+
     QJsonArray undoCommands;
     QJsonObject undoPayload;
     undoPayload["layerId"] = QString::number(layerId);
     undoPayload["objectIds"] = idsArray;
-    undoPayload["angleDelta"] = -angleDelta;  // L'inverse pour l'undo
+    undoPayload["angleDelta"] = -angleDelta;
+    if (hasCenter) {
+        undoPayload["centerX"] = center.x();
+        undoPayload["centerY"] = center.y();
+    }
     undoCommands.append(makeUndoCommand(QStringLiteral("object.selection.rotate"), undoPayload));
     attachUndoMetadata(payload, undoCommands);
 
@@ -1071,7 +1088,19 @@ void MainWindow::receiveObjectRotation(const QVariantMap& rawPayload)
         return;
     }
 
-    if (objectLayer->rotateObjectsBy(objectIds, angleDelta)) {
+    bool changed = false;
+
+    // Si un centre est fourni, on fait une rotation autour de ce centre (positions + angles).
+    // Sinon, rotation sur place (touches E/R : angle seulement, positions inchangées).
+    if (rotateData.contains("centerX") && rotateData.contains("centerY")) {
+        const QPointF center(rotateData.value("centerX").toDouble(),
+                             rotateData.value("centerY").toDouble());
+        changed = objectLayer->rotateObjectsAroundCenter(objectIds, center, angleDelta);
+    } else {
+        changed = objectLayer->rotateObjectsBy(objectIds, angleDelta);
+    }
+
+    if (changed) {
         if (layerId == m_objectSelectionTool.selectedLayerId()) {
             m_objectSelectionTool.refreshBounds(selectedObjectLayer());
         }
@@ -1102,8 +1131,7 @@ void MainWindow::scaleSelectedObjectsUp()
     update();
     refreshMinimap();
     
-    // Envoi au serveur
-    sendObjectScale(objectLayer->getId(), objectIds, SCALE_STEP);
+    sendObjectScale(objectLayer->getId(), objectIds, SCALE_STEP, centerWorld);
 }
 
 void MainWindow::scaleSelectedObjectsDown()
@@ -1126,11 +1154,10 @@ void MainWindow::scaleSelectedObjectsDown()
     update();
     refreshMinimap();
     
-    // Envoi au serveur
-    sendObjectScale(objectLayer->getId(), objectIds, 1.0f / SCALE_STEP);
+    sendObjectScale(objectLayer->getId(), objectIds, 1.0f / SCALE_STEP, centerWorld);
 }
 
-void MainWindow::sendObjectScale(int layerId, const QStringList& objectIds, float scaleFactor)
+void MainWindow::sendObjectScale(int layerId, const QStringList& objectIds, float scaleFactor, const QPointF& center)
 {
     if (!ensureServerConnection() || objectIds.isEmpty()) {
         return;
@@ -1146,11 +1173,22 @@ void MainWindow::sendObjectScale(int layerId, const QStringList& objectIds, floa
     payload["objectIds"] = idsArray;
     payload["scaleFactor"] = scaleFactor;
 
+    // Inclure le centre de redimensionnement si fourni
+    const bool hasCenter = !center.isNull();
+    if (hasCenter) {
+        payload["centerX"] = center.x();
+        payload["centerY"] = center.y();
+    }
+
     QJsonArray undoCommands;
     QJsonObject undoPayload;
     undoPayload["layerId"] = QString::number(layerId);
     undoPayload["objectIds"] = idsArray;
-    undoPayload["scaleFactor"] = 1.0f / scaleFactor;  // L'inverse pour l'undo
+    undoPayload["scaleFactor"] = 1.0f / scaleFactor;
+    if (hasCenter) {
+        undoPayload["centerX"] = center.x();
+        undoPayload["centerY"] = center.y();
+    }
     undoCommands.append(makeUndoCommand(QStringLiteral("object.selection.scale"), undoPayload));
     attachUndoMetadata(payload, undoCommands);
 
@@ -1192,7 +1230,19 @@ void MainWindow::receiveObjectScale(const QVariantMap& rawPayload)
         return;
     }
 
-    if (objectLayer->scaleObjectsBy(objectIds, scaleFactor)) {
+    bool changed = false;
+
+    // Si un centre est fourni, on redimensionne autour de ce centre (positions + tailles).
+    // Sinon, redimensionnement sur place (scale seul, sans déplacer les objets).
+    if (scaleData.contains("centerX") && scaleData.contains("centerY")) {
+        const QPointF center(scaleData.value("centerX").toDouble(),
+                             scaleData.value("centerY").toDouble());
+        changed = objectLayer->scaleObjectsAroundCenter(objectIds, center, scaleFactor);
+    } else {
+        changed = objectLayer->scaleObjectsBy(objectIds, scaleFactor);
+    }
+
+    if (changed) {
         if (layerId == m_objectSelectionTool.selectedLayerId()) {
             m_objectSelectionTool.refreshBounds(selectedObjectLayer());
         }

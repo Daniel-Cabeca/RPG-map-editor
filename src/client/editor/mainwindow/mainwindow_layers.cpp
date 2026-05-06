@@ -138,6 +138,13 @@ void MainWindow::updateLayerDisplay()
 
         // ========== LABEL NOM (CLICKABLE) =========
         ClickableLayerLabel* nameLabel = new ClickableLayerLabel(layer->getName(), row);
+        
+        const bool canEdit = canEditCurrentProject();
+
+        // modifier seulement le design du curseur quand on passe sur le label
+        nameLabel->setEnabled(canEdit);
+        nameLabel->setCursor(canEdit ? Qt::IBeamCursor : Qt::ArrowCursor);
+
         if (isLockedByOther) {
             nameLabel->setStyleSheet(nameLabelLockedStyle);
             nameLabel->setToolTip(QStringLiteral("Verrouillée par %1").arg(layer->lockedByUsername()));
@@ -221,27 +228,30 @@ void MainWindow::updateLayerDisplay()
         });
 
         connect(nameLabel, &ClickableLayerLabel::doubleClicked, this, [this, layerId]() {
-        Layer* l = layer_manager.getLayer(layerId);
-        if (!l) return;
 
-        QString currentName = l->getName();
-        bool ok = false;
-        QString newName = QInputDialog::getText(
-            this,
-            QStringLiteral("Renommer le calque"),
-            QStringLiteral("Nouveau nom :"),
-            QLineEdit::Normal,
-            currentName,
-            &ok
-        );
+            if (!canEditCurrentProject()) return;
 
-        if (ok && !newName.trimmed().isEmpty() && newName.trimmed() != currentName) {
-            newName = newName.trimmed();
-            l->setName(newName);
-            sendMsgLayerRename(layerId, newName);
-            updateLayerDisplay();
-            update();
-        }
+            Layer* l = layer_manager.getLayer(layerId);
+            if (!l) return;
+
+            QString currentName = l->getName();
+            bool ok = false;
+            QString newName = QInputDialog::getText(
+                this,
+                QStringLiteral("Renommer le calque"),
+                QStringLiteral("Nouveau nom :"),
+                QLineEdit::Normal,
+                currentName,
+                &ok
+            );
+
+            if (ok && !newName.trimmed().isEmpty() && newName.trimmed() != currentName) {
+                newName = newName.trimmed();
+                l->setName(newName);
+                sendMsgLayerRename(layerId, newName);
+                updateLayerDisplay();
+                update();
+            }
         });
 
         // Bouton verrou

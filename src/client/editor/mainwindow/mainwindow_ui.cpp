@@ -427,7 +427,7 @@ void MainWindow::update_curseur() {
     outil* currentTool = toolManager.getActiveTool();
     if (!currentTool) return;
 
-    int d = static_cast<int>(currentTool->getTailleCurseur());
+    int d = static_cast<int>(currentTool->getTailleCurseur() * m_zoom);
     if (d < 2) d = 2;
 
     StrokeShape cursorShape = m_brushShape;

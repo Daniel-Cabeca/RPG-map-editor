@@ -587,6 +587,8 @@ void MainWindow::choix_remplissage()
     toolManager.setActiveTool(toolManager.getTools()[2]);
     
     setInteractionMode(InteractionMode::Fill);
+
+    update_curseur()
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
@@ -751,6 +753,8 @@ void MainWindow::wheelEvent(QWheelEvent *event) {
             ui->sliderTaille->setValue(currentVal - BRUSH_SIZE_INCREMENT);
         }
 
+        update_curseur();
+
         event->accept();
     }
     else { //va modifier le zoom dezoom minimap
@@ -764,11 +768,7 @@ void MainWindow::wheelEvent(QWheelEvent *event) {
         double factor = std::pow(1.15, steps);
         applyZoomAt(posSurViewport, factor);
 
-        if (canEditCurrentProject()) { //mets à jour la valeur du slider gomme/Brosse en taille
-            int nouvelleTaille = qRound(ui->sliderTaille->value() * (1.0 / factor));
-            nouvelleTaille = qBound(ui->sliderTaille->minimum(), nouvelleTaille, ui->sliderTaille->maximum());
-            ui->sliderTaille->setValue(nouvelleTaille);
-        }
+        update_curseur();
 
         event->accept();
     }

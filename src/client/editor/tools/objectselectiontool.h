@@ -4,6 +4,7 @@
 #include <QPoint>
 #include <QRect>
 #include <QStringList>
+#include <QVector2D>
 
 class ObjectLayer;
 
@@ -12,6 +13,8 @@ class ObjectSelectionTool
 public:
     bool isSelecting() const { return m_isSelectingObjects; }
     bool isMoving() const { return m_isMovingSelectedObjects; }
+    bool isRotating() const { return m_isRotatingSelectedObjects; }
+    bool isScaling() const { return m_isScalingSelectedObjects; }
     bool hasSelection() const { return !m_selectedObjectIds.isEmpty(); }
 
     int selectedLayerId() const { return m_selectedObjectLayerId; }
@@ -31,6 +34,16 @@ public:
     bool updateMove(ObjectLayer* objectLayer, const QPoint& worldPos);
     QPoint finishMove();
 
+    //  Rotation autour du centre
+    bool beginRotate(ObjectLayer* objectLayer, const QPoint& worldPos);
+    bool updateRotate(ObjectLayer* objectLayer, const QPoint& worldPos);
+    float finishRotate();
+
+    // Redimensionnement autour du centre
+    bool beginScale(ObjectLayer* objectLayer, const QPoint& worldPos);
+    bool updateScale(ObjectLayer* objectLayer, const QPoint& worldPos);
+    float finishScale();
+
     void setSelection(int layerId, const QStringList& objectIds, const ObjectLayer* objectLayer = nullptr);
     void removeObjectsFromSelection(int layerId, const QStringList& objectIds, const ObjectLayer* objectLayer = nullptr);
     bool selectionContains(const QPoint& worldPos, const ObjectLayer* objectLayer) const;
@@ -40,6 +53,8 @@ private:
 
     bool        m_isSelectingObjects = false;
     bool        m_isMovingSelectedObjects = false;
+    bool        m_isRotatingSelectedObjects = false;
+    bool        m_isScalingSelectedObjects = false;
     QPoint      m_selectionAnchorWorld;
     QPoint      m_selectionAnchorScreen;
     QPoint      m_selectionCurrentScreen;
@@ -48,6 +63,18 @@ private:
     int         m_selectedObjectLayerId = -1;
     QPoint      m_lastMoveWorld;
     QPoint      m_accumulatedMoveDelta;
+
+    // Rotation
+    QPointF     m_rotateAnchorWorld;
+    QPointF     m_rotateStartCursorWorld;
+    float       m_rotateStartAngle = 0.0f;
+    float       m_cumulativeRotationAngle = 0.0f;
+
+    // Redimensionnement
+    QPointF     m_scaleAnchorWorld;
+    QPointF     m_scaleStartCursorWorld;
+    float       m_scaleStartDistance = 0.0f;
+    float       m_cumulativeScaleFactor = 1.0f;
 };
 
 #endif // OBJECTSELECTIONTOOL_H

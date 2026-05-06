@@ -2,6 +2,7 @@
 /build/server/
 /build/client/
 /build/test/
+/build-tests/
 /build/CMakeCache.txt
 /build/CMakeFiles/
 /build/.cmake/

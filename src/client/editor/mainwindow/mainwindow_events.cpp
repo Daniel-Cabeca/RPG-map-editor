@@ -60,9 +60,9 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
         return;
     }
 
-    if (m_interactionMode == InteractionMode::ObjectSelection) {
+        if (m_interactionMode == InteractionMode::ObjectSelection) {
         Layer* activeLayer = layer_manager.getActiveLayer();
-        if (!isLayerEditableByMe(activeLayer)) { // bloquer l'action en cas de verrouillage du layer
+        if (!isLayerEditableByMe(activeLayer)) {
             showLayerLockedWarning(activeLayer->lockedByUsername());
             return;
         }
@@ -90,6 +90,15 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
             return;
         }
 
+        // Vérifier si le alt est pressé pour la rotation
+        if (event->modifiers() & Qt::AltModifier) {
+            if (m_objectSelectionTool.beginRotate(objectLayer, worldPos)) {
+                beginUndoTransaction();
+                refreshCursorForPosition(event->pos());
+                return;
+            }
+        }
+
         if (m_objectSelectionTool.beginMove(selectedObjectLayer(), worldPos)) {
             beginUndoTransaction();
             refreshCursorForPosition(event->pos());
@@ -103,7 +112,6 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
         }
         return;
     }
-
     if (m_interactionMode == InteractionMode::Fill) {
         if (!isInMapViewport(event->pos())) return;
         
@@ -224,6 +232,15 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
         return;
     }
 
+    // Gestion de la rotation
+    if (m_objectSelectionTool.isRotating()) {
+        if (isInMapViewport(event->pos())
+            && m_objectSelectionTool.updateRotate(selectedObjectLayer(), screenToClampedWorldInMap(event->pos()))) {
+            update();
+        }
+        return;
+    }
+
     if (m_interactionMode == InteractionMode::Fill) {
         if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
             fillTool->onMouseMove(screenToClampedWorldInMap(event->pos()));
@@ -281,7 +298,6 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
         }
     }
 }
-
 void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() != Qt::LeftButton) {
         return;
@@ -292,7 +308,6 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 
     if (m_interactionMode == InteractionMode::LayerOffset) {
         m_isDraggingLayer = false;
-        // Envoyer l'offset final au serveur une seule fois, à la fin du drag
         Layer* active = layer_manager.getActiveLayer();
         if (active) {
             const QPoint off = active->getOffset();
@@ -303,7 +318,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         return;
     }
 
-    if (m_interactionMode == InteractionMode::ObjectSelection) {
+        if (m_interactionMode == InteractionMode::ObjectSelection) {
         if (m_objectSelectionTool.isMoving()) {
             const QPoint delta = m_objectSelectionTool.finishMove();
             auto* objectLayer = selectedObjectLayer();
@@ -311,6 +326,15 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
                 sendObjectMove(objectLayer->getId(), m_objectSelectionTool.selectedObjectIds(), delta);
             }
             m_objectSelectionTool.refreshBounds(selectedObjectLayer());
+            update();
+            endUndoTransaction();
+        } else if (m_objectSelectionTool.isRotating()) {
+            float angleDelta = m_objectSelectionTool.finishRotate();
+            auto* objectLayer = selectedObjectLayer();
+            if (objectLayer && angleDelta != 0.0f && !m_objectSelectionTool.selectedObjectIds().isEmpty()) {
+                sendObjectRotation(objectLayer->getId(), m_objectSelectionTool.selectedObjectIds(), angleDelta);
+            }
+            m_objectSelectionTool.refreshBounds(objectLayer);
             update();
             endUndoTransaction();
         } else {
@@ -830,7 +854,7 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
         return;
     }
 
-    // REDIMENSIONNEMENT : + et -
+    // REDIMENSIONNEMENT : + et - (quand des objets sont sélectionnés)
     if (event->key() == Qt::Key_Plus || event->key() == Qt::Key_Equal) {
         scaleSelectedObjectsUp();
         event->accept();
@@ -873,7 +897,6 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
     m_camera += delta;
     update();
 }
-
 // ============================================================================
 // Gestion du curseur, redimensionnement et drag & drop
 // ============================================================================

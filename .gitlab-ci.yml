@@ -26,7 +26,7 @@ build:
   stage: build
   script:
     - ccache --zero-stats || true
-    - cmake -S "$CI_PROJECT_DIR" -B "$CI_PROJECT_DIR/build" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    - cmake -S "$CI_PROJECT_DIR" -B "$CI_PROJECT_DIR/build" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=OFF -DBUILD_TESTING=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
     - cmake --build "$CI_PROJECT_DIR/build" --parallel 2
     - ccache --show-stats || true
 
@@ -34,14 +34,14 @@ unit_tests:
   stage: test
   script:
     - ccache --zero-stats || true
-    - cmake -S "$CI_PROJECT_DIR" -B "$CI_PROJECT_DIR/build" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-    - cmake --build "$CI_PROJECT_DIR/build" --parallel 2
-    - ctest --test-dir "$CI_PROJECT_DIR/build" --output-on-failure -L unit
+    - cmake -S "$CI_PROJECT_DIR" -B "$CI_PROJECT_DIR/build-tests" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    - cmake --build "$CI_PROJECT_DIR/build-tests" --target tests --parallel 2
+    - ctest --test-dir "$CI_PROJECT_DIR/build-tests" --output-on-failure -L unit --no-tests=error
     - ccache --show-stats || true
   artifacts:
     when: always
     expire_in: 5 mins
     paths:
-      - build/Testing/
-      - build/test/runtime/
+      - build-tests/Testing/
+      - build-tests/test/runtime/
 

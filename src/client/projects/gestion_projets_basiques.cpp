@@ -533,6 +533,10 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         return;
     }
 
+    // ------------------------------------------------------------------------
+    // Mets a jour la liste des membres
+    // ------------------------------------------------------------------------
+
     if (type == "evt.project.members.updated") {
 
         std::vector<ProjectMember> members;
@@ -556,4 +560,18 @@ void ProjectRepository::onTextMessageReceived(QString message) {
         emit membersListReceived(members);
         return;
     }
+
+    // ------------------------------------------------------------------------
+    // Notifie que le rôle d'un membre a changé (important pour editeur -> viewer en direct)
+    // ------------------------------------------------------------------------
+
+    if (type == "evt.project.member.role_changed") {
+
+        ProjectId projectId = payload["projectId"].toInt();
+        UserId userId = payload["userId"].toInt();
+        ProjectRole newRole = roleFromString(payload["newRole"].toString());
+
+        emit onLiveRoleChanged_signal(projectId, userId, newRole);
+    }
+
 }

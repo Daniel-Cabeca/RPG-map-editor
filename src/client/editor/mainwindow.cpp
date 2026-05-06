@@ -402,3 +402,10 @@ void MainWindow::initializeChattingWindow(){
         sendChatMessage(text);
     });
 }
+
+void MainWindow::onLiveRoleChanged(ProjectId p_id, UserId userId, ProjectRole role){
+    if (p_id != m_projectId || userId != m_myUserId) return;
+
+    m_myProjectRole = role;
+    updateEditingPerms();
+}

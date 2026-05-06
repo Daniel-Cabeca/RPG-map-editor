@@ -63,6 +63,7 @@ class ProjectRepository : public QObject  {
         void memberRemoved(bool success);
         void shareCodeGenerated(const QString& code);
         void projectDuplicated(bool success);
+        void onLiveRoleChanged_signal(ProjectId p_id, UserId userId, ProjectRole role);
 
     private:
         UserId userId;

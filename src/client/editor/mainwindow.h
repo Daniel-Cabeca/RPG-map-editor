@@ -34,6 +34,7 @@
 
 class Minimap;
 
+#include "projects/gestion_projets_basiques.hpp"
 #include "editor/layers/layermanager.h"
 #include "editor/tools/toolmanager.h"
 #include "editor/tools/objectselectiontool.h"
@@ -100,6 +101,7 @@ public:
     bool canEditCurrentProject() const;
     bool canUseEditingTools(Layer* layer) const;
     void updateEditingPerms();                          //block pour viewer certaines perms
+    void onLiveRoleChanged(ProjectId p_id, UserId userId, ProjectRole role);
 
 
     void update_curseur();
@@ -122,7 +124,7 @@ public:
 
     QWebSocket* getWs() const { return m_ws; }
     void setWs(QWebSocket* ws);
-    bool ensureServerConnection();                      // a supp d'ici faut le mettre seulement dans les fichier des requetes/parsing serveur MAIS flemme trop dependant de mainwindow
+    bool ensureServerConnection();
 
     void setMyUserId(int userId, const QString& username) {m_myUserId = userId; m_myUsername = username;}
     void setProjectDisplayName(const QString& projectName) { m_projectDisplayName = projectName; }

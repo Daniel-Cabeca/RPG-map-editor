@@ -507,6 +507,9 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
                 m_openProjectId = projectId;
                 m_openEditorWindow = mainWindow;
 
+                // Mise a jour du role de l'utilisateur courant en cas de changement de rôle editeur -> viewer
+                connect(repo.get(), &ProjectRepository::onLiveRoleChanged_signal, mainWindow, &MainWindow::onLiveRoleChanged);
+
                 // Si la fenêtre d'édition est fermée, on revient
                 // sur la fenêtre de gestion des projets et on reset les attributs
                 connect(mainWindow, &QObject::destroyed, this, [this]() {

@@ -369,6 +369,20 @@ if (type == "req.project.member.update_role") {
         continue;
     }
 
+
+    std::string actualTargetRole = g_db->get_user_role_in_project(projectId, targetUserId);
+
+    //broadcast le changement de role en viewer pour le membre en train d'editer
+    send_to_user(targetUserId,
+        make_message("evt.project.member.role_changed",
+            json{
+                {"projectId", projectId},
+                {"userId", targetUserId},
+                {"newRole", actualTargetRole}
+            }
+        )
+    );
+
     auto members = g_db->get_project_members(projectId);
 
     //1) Reponse a la requête

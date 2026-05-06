@@ -322,6 +322,7 @@ void MainWindow::onAddPixelLayer()
     sendMsgLayerCreationSuppr("create", layerId, newLayer->getName(), layerType);
 
     updateLayerDisplay();
+    updateFillButtonState();
     update();
 }
 
@@ -389,6 +390,7 @@ void MainWindow::onLayerClicked(QListWidgetItem* item)
 
     int layerId = item->data(Qt::UserRole).toInt();
     layer_manager.setActiveLayer(layerId);
+    updateFillButtonState();
     updateLayerDisplay();
     update();
 }

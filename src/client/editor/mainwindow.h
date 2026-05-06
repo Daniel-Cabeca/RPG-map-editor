@@ -286,6 +286,7 @@ private:
     QRect strokeDirtyRect(const QPoint& a, const QPoint& b, int brushSize) const;
     
     void setupModeButtons();
+    void updateFillButtonState();
     void setupOffsetButtons();
     void updateModeButtons();
     void updateShapesButtonLabel();

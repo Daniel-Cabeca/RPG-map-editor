@@ -422,7 +422,38 @@ void MainWindow::enableMouseTrackingRecursively(QWidget* widget) {
         enableMouseTrackingRecursively(child);
     }
 }
+void MainWindow::updateFillButtonState() {
+    if (!m_btnFill) return;
 
+    // Le bouton est activé uniquement si on peut éditer ET que le calque est de type Objet
+    Layer* activeLayer = layer_manager.getActiveLayer();
+    bool canFill = canEditCurrentProject() && (dynamic_cast<ObjectLayer*>(activeLayer) != nullptr);
+
+    m_btnFill->setEnabled(canFill);
+
+    if (!canFill) {
+        m_btnFill->setStyleSheet(
+            "QPushButton:disabled { "
+            "background-color: #3f434a; "
+            "color: #777; "
+            "border: 1px solid #444; "
+            "border-radius: 4px; "
+            "}"
+        );
+    } else {
+        //on remet le style normal
+        m_btnFill->setStyleSheet(
+            "QPushButton { padding: 4px 8px; }"
+            "QPushButton:checked { "
+            "background-color: #3498db; "
+            "color: white; "
+            "border: 1px solid #1d6fa5; "
+            "border-radius: 4px; "
+            "font-weight: 600; "
+            "}"
+        );
+    }
+}
 void MainWindow::update_curseur() {
     outil* currentTool = toolManager.getActiveTool();
     if (!currentTool) return;

@@ -114,14 +114,7 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     }
     if (m_interactionMode == InteractionMode::Fill) {
         if (!isInMapViewport(event->pos())) return;
-        
-        if (!dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer())) {
-            // On prévient l'utilisateur avec un petit message dans la barre d'état
-            if (ui->statusbar) {
-                ui->statusbar->showMessage("Sélectionnez un calque d'objets pour utiliser le remplissage !", 3000);
-            }
-            return; // On bloque l'action immédiatement
-        }
+    
 
         if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
             fillTool->onMousePress(screenToClampedWorldInMap(event->pos()));
@@ -392,6 +385,9 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
                 connect(popup->btnApply, &QPushButton::clicked, this, [this, fillTool, popup]() {
                     // targetLayer doit être défini ICI, dans le lambda !
                     if (auto* targetLayer = currentEditableObjectLayer(true)) {
+
+                        beginUndoTransaction();
+
                         ObjectLayer* calqueTemp = fillTool->getCalqueTemporaire();
                         if (calqueTemp) {
                             const QMap<QString, int>& historique = fillTool->getHistoriqueIndices();
@@ -413,6 +409,8 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
                         fillTool->appliquer(QPoint(), *targetLayer); 
                         updateLayerDisplay();
                         update();
+
+                        endUndoTransaction();
                     }
                     popup->close();
                     popup->deleteLater(); 
@@ -611,6 +609,15 @@ void MainWindow::choix_remplissage()
     toolManager.setActiveTool(toolManager.getTools()[2]);
     
     setInteractionMode(InteractionMode::Fill);
+
+    if (m_spriteSelector && !m_spriteSelector->isVisible()) { //afficher menu sprites
+        m_spriteSelector->setFloating(false); 
+        addDockWidget(Qt::RightDockWidgetArea, m_spriteSelector);
+        
+        //on la met au premier plan
+        m_spriteSelector->show();
+        m_spriteSelector->raise();
+    }
 
     update_curseur();
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));

@@ -763,6 +763,13 @@ void MainWindow::wheelEvent(QWheelEvent *event) {
         double steps  = event->angleDelta().y() / 120.0;
         double factor = std::pow(1.15, steps);
         applyZoomAt(posSurViewport, factor);
+
+        if (canEditCurrentProject()) { //mets à jour la valeur du slider gomme/Brosse en taille
+            int nouvelleTaille = qRound(ui->sliderTaille->value() * (1.0 / factor));
+            nouvelleTaille = qBound(ui->sliderTaille->minimum(), nouvelleTaille, ui->sliderTaille->maximum());
+            ui->sliderTaille->setValue(nouvelleTaille);
+        }
+
         event->accept();
     }
 }

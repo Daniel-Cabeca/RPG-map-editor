@@ -190,8 +190,8 @@ void MainWindow::updateLayerDisplay()
         btnDown->setStyleSheet(btnDownStyle);
         btnUp->setCursor(Qt::ArrowCursor);
         btnDown->setCursor(Qt::ArrowCursor);
-        btnUp->setEnabled(i < totalLayers - 1);
-        btnDown->setEnabled(i > 0);
+        btnUp->setEnabled(canEditCurrentProject() && i < totalLayers - 1);      //verifie roles !
+        btnDown->setEnabled(canEditCurrentProject() && i > 0);
         vbox->addWidget(btnUp);
         vbox->addWidget(btnDown);
 

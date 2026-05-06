@@ -322,10 +322,12 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
             update();
             endUndoTransaction();
         } else if (m_objectSelectionTool.isRotating()) {
+            // Récupérer le centre AVANT finishRotate (qui remet à zéro l'état interne)
+            const QPointF rotationCenter = m_objectSelectionTool.rotateAnchorWorld();
             float angleDelta = m_objectSelectionTool.finishRotate();
             auto* objectLayer = selectedObjectLayer();
             if (objectLayer && angleDelta != 0.0f && !m_objectSelectionTool.selectedObjectIds().isEmpty()) {
-                sendObjectRotation(objectLayer->getId(), m_objectSelectionTool.selectedObjectIds(), angleDelta);
+                sendObjectRotation(objectLayer->getId(), m_objectSelectionTool.selectedObjectIds(), angleDelta, rotationCenter);
             }
             m_objectSelectionTool.refreshBounds(objectLayer);
             update();

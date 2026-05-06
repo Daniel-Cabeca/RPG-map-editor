@@ -564,11 +564,14 @@ void MainWindow::updateEditingPerms()
     setViewerBlockedStyle(ui->btn_removeLayer, blocked);
     setViewerBlockedStyle(m_btnLayerOffset, blocked);
     setViewerBlockedStyle(m_btnOffsetReset, blocked);
+    // setViewerBlockedStyle(ui->btn_layerUp, blocked);
+    // setViewerBlockedStyle(ui->btn_layerDown, blocked);
 
     //gestion des objets
     setViewerBlockedStyle(m_btnObjectSelection, blocked);
     if (ui->sprites) ui->sprites->setVisible(!blocked);                         //if () pour check pour nullptr si bouton pas encore construit
     if (ui->slider_espacement) ui->slider_espacement->setVisible(!blocked);
+    if (m_btnFill) m_btnFill->setVisible(!blocked);
     
 
     // parametre d'outils

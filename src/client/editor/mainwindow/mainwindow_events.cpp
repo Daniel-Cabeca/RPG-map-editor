@@ -613,6 +613,8 @@ void MainWindow::choix_remplissage()
     toolManager.setActiveTool(toolManager.getTools()[2]);
     
     setInteractionMode(InteractionMode::Fill);
+
+    update_curseur();
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 
@@ -777,6 +779,8 @@ void MainWindow::wheelEvent(QWheelEvent *event) {
             ui->sliderTaille->setValue(currentVal - BRUSH_SIZE_INCREMENT);
         }
 
+        update_curseur();
+
         event->accept();
     }
     else { //va modifier le zoom dezoom minimap
@@ -789,6 +793,9 @@ void MainWindow::wheelEvent(QWheelEvent *event) {
         double steps  = event->angleDelta().y() / 120.0;
         double factor = std::pow(1.15, steps);
         applyZoomAt(posSurViewport, factor);
+
+        update_curseur();
+
         event->accept();
     }
 }

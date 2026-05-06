@@ -2,6 +2,7 @@
 
 #include "editor/tools/outilbrosse.h"
 #include "editor/tools/outilgomme.h"
+#include "editor/tools/outilremplissage.h"
 #include "ui_mainwindow.h"
 #include "editor/mainwindow.h"
 
@@ -426,7 +427,7 @@ void MainWindow::update_curseur() {
     outil* currentTool = toolManager.getActiveTool();
     if (!currentTool) return;
 
-    int d = static_cast<int>(currentTool->getTailleCurseur());
+    int d = static_cast<int>(currentTool->getTailleCurseur() * m_zoom);
     if (d < 2) d = 2;
 
     StrokeShape cursorShape = m_brushShape;
@@ -435,7 +436,11 @@ void MainWindow::update_curseur() {
     } else if (auto* eraser = dynamic_cast<outilgomme*>(currentTool)) {
         cursorShape = eraser->getShape();
     }
-
+    else if (dynamic_cast<outilremplissage*>(currentTool)) {
+        m_mapCursor = QCursor(Qt::ArrowCursor);
+        refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
+        return; 
+    }
     QPixmap pixmap(d + 6, d + 6);
     pixmap.fill(Qt::transparent);
 

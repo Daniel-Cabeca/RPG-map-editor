@@ -115,6 +115,12 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     if (m_interactionMode == InteractionMode::Fill) {
         if (!isInMapViewport(event->pos())) return;
     
+        if (!dynamic_cast<ObjectLayer*>(layer_manager.getActiveLayer())) {
+            if (ui->statusbar) {
+                ui->statusbar->showMessage("Sélectionnez un calque d'objets pour utiliser le remplissage !", 3000);
+            }
+            return; 
+        }
 
         if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
             fillTool->onMousePress(screenToClampedWorldInMap(event->pos()));

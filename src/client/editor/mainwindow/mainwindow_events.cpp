@@ -612,7 +612,7 @@ void MainWindow::choix_remplissage()
     
     setInteractionMode(InteractionMode::Fill);
 
-    update_curseur()
+    update_curseur();
     refreshCursorForPosition(mapFromGlobal(QCursor::pos()));
 }
 

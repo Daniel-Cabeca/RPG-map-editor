@@ -2,6 +2,7 @@
 
 #include "editor/layers/layer.h"
 #include "editor/tools/outilremplissage.h"
+#include "editor/tools/popup_remplissage.h"
 
 #include "ui_mainwindow.h"
 
@@ -354,8 +355,14 @@ void MainWindow::onRemoveLayer()
             m_objectSelectionTool.clear();
         }
 
-        if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) {
+        if (auto* fillTool = dynamic_cast<outilremplissage*>(toolManager.getActiveTool())) { //nettoyer l'outil remplissage
             fillTool->annulerRemplissage();
+            
+            // On ferme et détruit la popup visuelle si elle est ouverte
+            if (auto* popup = this->findChild<PopupRemplissage*>()) {
+                popup->close();
+                popup->deleteLater();
+            }
         }
 
         layer_manager.removeLayer(layerId);

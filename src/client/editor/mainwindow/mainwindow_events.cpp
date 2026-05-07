@@ -463,7 +463,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
             for (const QPoint& point : shapePoints) {
                 currentTool->appliquer(point, *activePixelLayer);
             }
-            sendPoints(shapePoints);
+            sendPoints(shapePoints, true);
         }
 
         m_isDraggingShape = false;
@@ -481,7 +481,13 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         (m_pointsTraitCourant.size() >= 2);
 
     if (shouldSendFinal) {
-        sendPoints(m_pointsTraitCourant);
+        // Dernier paquet du trait : on attache l'undo une seule fois ici.
+        sendPoints(m_pointsTraitCourant, true);
+    } else if (m_pendingPixelUndoLayerId >= 0 && !m_pendingPixelUndoBeforeImage.isNull()) {
+        // Tous les vrais points ont déjà été envoyés par le timer.
+        // On envoie donc un stroke vide qui sert uniquement à porter
+        // les métadonnées d'undo de la transaction courante.
+        sendPoints(QVector<QPoint>{}, true);
     }
 
     m_pointsTraitCourant.clear();

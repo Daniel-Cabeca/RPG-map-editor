@@ -229,7 +229,7 @@ void MainWindow::receiveProjectSpritesSync(const QVariantMap& rawPayload)
 // Copier/coller et outils d'édition sur les couches objet
 // ============================================================================
 
-void MainWindow::sendPoints(const QVector<QPoint>& points) {
+void MainWindow::sendPoints(const QVector<QPoint>& points, bool includePixelUndo) {
     if (!ensureServerConnection()) return;
 
     if (!canEditCurrentProject()) return;
@@ -276,7 +276,14 @@ void MainWindow::sendPoints(const QVector<QPoint>& points) {
     strokePayload["brush"]   = brushObj;
 
     QJsonArray undoCommands;
-    if (m_pendingPixelUndoLayerId == activeLayer->getId() && !m_pendingPixelUndoBeforeImage.isNull()) {
+
+    // Undo pixel : l'image complète du calque est volontairement ajoutée
+    // uniquement au dernier paquet du trait. Les paquets intermédiaires
+    // envoyés par le timer ne doivent pas encoder/envoyer toute l'image,
+    // sinon la brosse devient saccadée.
+    if (includePixelUndo
+        && m_pendingPixelUndoLayerId == activeLayer->getId()
+        && !m_pendingPixelUndoBeforeImage.isNull()) {
         QJsonObject undoPayload;
         undoPayload["layerId"] = QString::number(activeLayer->getId());
         undoPayload["imagePngBase64"] = encodeImageToBase64Png(m_pendingPixelUndoBeforeImage);
@@ -574,7 +581,7 @@ void MainWindow::envoyerTraitEnCours() {
 
     // On envoie un segment intermédiaire puis on conserve uniquement le dernier
     // point pour que le paquet suivant reste continu visuellement.
-    sendPoints(m_pointsTraitCourant);
+    sendPoints(m_pointsTraitCourant, false);
     m_hasSentChunkDuringCurrentStroke = true;
 
     QPoint last = m_pointsTraitCourant.last();

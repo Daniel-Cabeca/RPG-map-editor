@@ -104,7 +104,7 @@ public:
     void update_curseur();
     void updateLayerDisplay();
 
-    void sendPoints(const QVector<QPoint>& points);
+    void sendPoints(const QVector<QPoint>& points, bool includePixelUndo = false);
     void receivePoints(const QVariantMap& payload);
 
     double getZoom() const { return m_zoom; }

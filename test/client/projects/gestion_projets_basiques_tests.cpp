@@ -125,7 +125,7 @@ TEST(ProjectRepositoryRequestTest, SendsJoinCodeRequestForExistingProject) {
 
     QSignalSpy messageSpy(sockets.serverPeer.get(), &QWebSocket::textMessageReceived);
 
-    repository.sendRequest_joinMembers(11, "CODE42");
+    repository.sendRequest_joinMembers("CODE42");
 
     ASSERT_TRUE(signalReceived(messageSpy));
     const QString rawMessage = messageSpy.takeFirst().at(0).toString();
@@ -144,7 +144,7 @@ TEST(ProjectRepositoryRequestTest, SendsShareRequestWithSelectedRole) {
 
     QSignalSpy messageSpy(sockets.serverPeer.get(), &QWebSocket::textMessageReceived);
 
-    repository.sendRequest_shareCode(11, 33, ProjectRole::Viewer);
+    repository.sendRequest_shareCode(33, ProjectRole::Viewer);
 
     ASSERT_TRUE(signalReceived(messageSpy));
     const QString rawMessage = messageSpy.takeFirst().at(0).toString();

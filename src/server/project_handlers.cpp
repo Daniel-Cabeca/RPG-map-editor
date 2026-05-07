@@ -8,8 +8,7 @@
 
 bool handle_project_request(const std::shared_ptr<Session>& session,
                            const std::string& type,
-                           const json& payload,
-                           const json& reqId) {
+                           const json& payload) {
     do {
 if (type == "req.project.create") {
     std::string name = payload.value("name", "");
@@ -21,26 +20,26 @@ if (type == "req.project.create") {
     double metersPerPixel = payload.value("metersPerPixel", 1.0);
     if (name.empty() || name.size() > 100) {
         send_to_session(session, make_message("err.project",
-            json{ {"message","Nom de projet invalide (1-100 caracteres)"} }, reqId));
+            json{ {"message","Nom de projet invalide (1-100 caracteres)"} }));
         continue;
     }
     if (mapWidthPx <= 0 || mapHeightPx <= 0) {
         send_to_session(session, make_message("err.project",
-            json{ {"message","Dimensions invalides : largeur et hauteur doivent être strictement positives"} }, reqId));
+            json{ {"message","Dimensions invalides : largeur et hauteur doivent être strictement positives"} }));
         continue;
     }
     if (scaleMeters <= 0 || scalePixels <= 0 || !std::isfinite(metersPerPixel) || metersPerPixel <= 0.0) {
         send_to_session(session, make_message("err.project",
-            json{ {"message","Échelle invalide : les valeurs mètres/pixels doivent être strictement positives"} }, reqId));
+            json{ {"message","Échelle invalide : les valeurs mètres/pixels doivent être strictement positives"} }));
         continue;
     }
     int projectId = g_db->create_project(name, creatorId, mapWidthPx, mapHeightPx, scaleMeters, scalePixels, metersPerPixel);
     if (projectId > 0) {
         send_to_session(session, make_message("res.project.create_ok",
-            json{ {"projectId", projectId} }, reqId));
+            json{ {"projectId", projectId} }));
     } else {
         send_to_session(session, make_message("err.project",
-            json{ {"message","Erreur lors de la creation du projet"} }, reqId));
+            json{ {"message","Erreur lors de la creation du projet"} }));
     }
     continue;
 }
@@ -50,7 +49,7 @@ if (type == "req.project.create") {
 // ----------------------------------------------------------------
 if (type == "req.project.list") {
     auto projectList = g_db->get_project_list_for_user(session->userId);
-    send_to_session(session, make_message("res.project.list_ok", json{ {"projectList", projectList} }, reqId));
+    send_to_session(session, make_message("res.project.list_ok", json{ {"projectList", projectList} }));
     continue;
 }
 
@@ -61,19 +60,19 @@ if (type == "req.project.delete") {
     if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
         send_to_session(session, make_message("err.invalid_payload",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","projectId manquant ou invalide"} }, reqId));
+                  {"message","projectId manquant ou invalide"} }));
         continue;
     }
 
     int projectId = payload["projectId"].get<int>();
     if (projectId <= 0) {
-        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId manquant ou invalide"}}, reqId));
+        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId manquant ou invalide"}}));
         continue;
     }
 
     std::string role = g_db->get_user_role_in_project(projectId, session->userId);
     if (role != "owner") {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut supprimer ce projet"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut supprimer ce projet"}}));
         continue;
     }
 
@@ -92,7 +91,7 @@ if (type == "req.project.delete") {
         }
 
         send_to_session(session, make_message("res.project.deleted",
-            json{ {"success_state", true} }, reqId));
+            json{ {"success_state", true} }));
 
         // Après suppression, les permissions n'existent plus : on notifie donc
         // tous les clients connectés pour qu'ils rechargent leur liste de projets.
@@ -105,7 +104,7 @@ if (type == "req.project.delete") {
         );
     } else {
         send_to_session(session, make_message("err.project",
-            json{ {"message","Erreur lors de la suppression"} }, reqId));
+            json{ {"message","Erreur lors de la suppression"} }));
     }
     continue;
 }
@@ -119,26 +118,26 @@ if (type == "req.project.rename") {
 
     if (projectId <= 0 || name.empty() || name.size() > 100) {
         send_to_session(session, make_message("err.invalid_payload",
-        json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId ou name invalide"}}, reqId));
+        json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId ou name invalide"}}));
         continue;
     }
 
     std::string role = g_db->get_user_role_in_project(projectId, session->userId);
     if (role != "owner" && role != "editor") {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Permissions insuffisantes"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Permissions insuffisantes"}}));
         continue;
     }
 
     bool ok = g_db->rename_project(projectId, name);
     if (ok) {
         send_to_session(session, make_message("res.project.renamed",
-            json{ {"success_state", true} }, reqId));
+            json{ {"success_state", true} }));
 
     broadcast_to_project_members(projectId, make_message("evt.project.list.changed", json{{"projectId", projectId}}),session->id);
 
     } else {
         send_to_session(session, make_message("err.project",
-            json{ {"message","Erreur lors du renommage"} }, reqId));
+            json{ {"message","Erreur lors du renommage"} }));
     }
     continue;
 }
@@ -148,14 +147,14 @@ if (type == "req.project.rename") {
 // ----------------------------------------------------------------
 if (type == "req.project.join") {
     if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
-        send_to_session(session, make_message("err.invalid_payload", json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId manquant"} }, reqId));
+        send_to_session(session, make_message("err.invalid_payload", json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId manquant"} }));
         continue;
     }
 
     int projectIdInt = payload["projectId"].get<int>();
     std::string role = g_db->get_user_role_in_project(projectIdInt, session->userId);
     if (role.empty()) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas accès à ce projet"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas accès à ce projet"}}));
         continue;
     }
 
@@ -205,7 +204,7 @@ if (type == "req.project.join") {
               {"metersPerPixel", projectMeta.metersPerPixel},
               {"currentSeq", ps->serverSeq},
               {"eventCount", history.size()},
-              {"history",    history} }, reqId));
+              {"history",    history} }));
 
     if (changedProject) {
         broadcast_to_room(projectId, make_message("evt.presence.join",
@@ -258,7 +257,7 @@ if (type == "req.project.leave_room") {
     }
 
     send_to_session(session, make_message("res.project.left_room",
-        json{{"success_state", true}}, reqId));
+        json{{"success_state", true}}));
 
     continue;
 }
@@ -269,21 +268,21 @@ if (type == "req.project.leave_room") {
 if (type == "req.project.export_snapshot") {
     if (!payload.contains("projectId") || !payload["projectId"].is_number_integer()) {
         send_to_session(session, make_message("err.invalid_payload",
-            json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId manquant"} }, reqId));
+            json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId manquant"} }));
         continue;
     }
 
     const int projectIdInt = payload["projectId"].get<int>();
     if (projectIdInt <= 0) {
         send_to_session(session, make_message("err.invalid_payload",
-            json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId invalide"} }, reqId));
+            json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","payload.projectId invalide"} }));
         continue;
     }
 
     const std::string role = g_db->get_user_role_in_project(projectIdInt, session->userId);
     if (role.empty()) {
         send_to_session(session, make_message("err.operation_failed",
-            json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas accès à ce projet"}}, reqId));
+            json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas accès à ce projet"}}));
         continue;
     }
 
@@ -300,7 +299,7 @@ if (type == "req.project.export_snapshot") {
               {"scalePixels", projectMeta.scalePixels},
               {"metersPerPixel", projectMeta.metersPerPixel},
               {"eventCount", history.size()},
-              {"history", history} }, reqId));
+              {"history", history} }));
 
     continue;
 }
@@ -311,19 +310,19 @@ if (type == "req.project.export_snapshot") {
 if(type == "req.project.members.list") {
     int projectId = payload.value("projectId", 0);
     if (projectId <= 0) {
-        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId invalide"}}, reqId));
+        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","projectId invalide"}}));
         continue;
     }
 
     std::string role = g_db->get_user_role_in_project(projectId, session->userId);
     if (role != "owner") {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut voir cette liste"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut voir cette liste"}}));
         continue;
     }
 
     auto members = g_db->get_project_members(projectId);
 
-    send_to_session(session, make_message("res.project.members.list_ok", json{ {"projectId", projectId}, {"membersList", members}}, reqId));
+    send_to_session(session, make_message("res.project.members.list_ok", json{ {"projectId", projectId}, {"membersList", members}}));
     continue;
 }
 
@@ -336,18 +335,18 @@ if (type == "req.project.member.update_role") {
     std::string newRole = payload.value("newRole", "");
 
     if (projectId <= 0 || targetUserId <= 0 || !is_valid_project_role(newRole)) {
-        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}, reqId));
+        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}));
         continue;
     }
 
     std::string requesterRole = g_db->get_user_role_in_project(projectId, session->userId);
     if (!can_manage_permissions(requesterRole)) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut modifier les rôles"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut modifier les rôles"}}));
         continue;
     }
 
     if (!g_db->user_has_access_to_project(projectId, targetUserId)) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable dans ce projet"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable dans ce projet"}}));
         continue;
     }
 
@@ -359,14 +358,14 @@ if (type == "req.project.member.update_role") {
 
     else {
         if (targetUserId == session->userId) {
-            send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Le propriétaire ne peut pas se rétrograder lui-même ici"}}, reqId));
+            send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Le propriétaire ne peut pas se rétrograder lui-même ici"}}));
             continue;
         }
         ok = g_db->update_project_member_role(projectId, targetUserId, newRole);
     }
 
     if (!ok) {
-        send_to_session(session, make_message("err.project", json{{"message","Impossible de modifier le rôle"}}, reqId));
+        send_to_session(session, make_message("err.project", json{{"message","Impossible de modifier le rôle"}}));
         continue;
     }
 
@@ -379,7 +378,7 @@ if (type == "req.project.member.update_role") {
             {"projectId", projectId},
             {"targetUserId", targetUserId},
             {"role", newRole}
-        }, reqId));
+        }));
 
     //2) Broadcast / evenements construits une seule fois
     auto evtMembers = make_message("evt.project.members.updated",
@@ -413,35 +412,35 @@ if (type == "req.project.member.remove") {
     int targetUserId = payload.value("targetUserId", 0);
 
     if (projectId <= 0 || targetUserId <= 0) {
-        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}, reqId));
+        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}));
         continue;
     }
 
     std::string requesterRole = g_db->get_user_role_in_project(projectId, session->userId);
     if (!can_manage_permissions(requesterRole)) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut retirer un membre"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Seul le propriétaire peut retirer un membre"}}));
         continue;
     }
 
     if (targetUserId == session->userId) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Le propriétaire ne peut pas se supprimer lui-même"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Le propriétaire ne peut pas se supprimer lui-même"}}));
         continue;
     }
 
     std::string targetRole = g_db->get_user_role_in_project(projectId, targetUserId);
     if (targetRole.empty()) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable"}}));
         continue;
     }
 
     if (targetRole == "owner" && g_db->count_project_owners(projectId) <= 1) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Impossible de supprimer le dernier propriétaire"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message","Impossible de supprimer le dernier propriétaire"}}));
         continue;
     }
 
     bool ok = g_db->remove_project_member(projectId, targetUserId);
     if (!ok) {
-        send_to_session(session, make_message("err.project", json{{"message","Impossible de supprimer ce membre"}}, reqId));
+        send_to_session(session, make_message("err.project", json{{"message","Impossible de supprimer ce membre"}}));
         continue;
     }
 
@@ -452,7 +451,7 @@ if (type == "req.project.member.remove") {
             {"success_state", true},
             {"projectId", projectId},
             {"targetUserId", targetUserId}
-        }, reqId));
+        }));
 
 
 
@@ -492,7 +491,7 @@ if (type == "req.project.member.leave") {
     int targetUserId = session->userId;
 
     if (projectId <= 0 || targetUserId <= 0) {
-        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}, reqId));
+        send_to_session(session, make_message("err.invalid_payload", json{{"code","ERR_INVALID_PAYLOAD"},{"message","Paramètres invalides"}}));
         continue;
     }
 
@@ -502,18 +501,18 @@ if (type == "req.project.member.leave") {
 
 
     if (requesterRole == "owner" && g_db->count_project_owners(projectId) <= 1) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message"," Le dernier propriétaire ne peut pas quitter le projet"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_CONFLICT"},{"message"," Le dernier propriétaire ne peut pas quitter le projet"}}));
         continue;
     }
 
     if (requesterRole.empty()) {
-        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable"}}, reqId));
+        send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_NOT_FOUND"},{"message","Membre introuvable"}}));
         continue;
     }
 
     bool ok = g_db->remove_project_member(projectId, targetUserId);
     if (!ok) {
-        send_to_session(session, make_message("err.project", json{{"message","Impossible de quitter le projet"}}, reqId));
+        send_to_session(session, make_message("err.project", json{{"message","Impossible de quitter le projet"}}));
         continue;
     }
 
@@ -522,9 +521,8 @@ if (type == "req.project.member.leave") {
     send_to_session(session, make_message("res.project.member.left",
         json{
             {"success_state", true},
-            // {"projectId", projectId},                                               //NO NEED TO SEND PROJECTID AND TARGETUSERID
-            // {"targetUserId", targetUserId}
-        }, reqId));
+        }
+    ));
 
 
 
@@ -569,8 +567,7 @@ if (type == "req.project.duplicate") {
             json{
                 {"code", "ERR_INVALID_PAYLOAD"},
                 {"message", "projectId invalide"}
-            },
-            reqId
+            }
         ));
         continue;
     }
@@ -582,8 +579,7 @@ if (type == "req.project.duplicate") {
             json{
                 {"code", "ERR_UNAUTHORIZED"},
                 {"message", "Vous n'avez pas accès à ce projet"}
-            },
-            reqId
+            }
         ));
         continue;
     }
@@ -596,8 +592,7 @@ if (type == "req.project.duplicate") {
             json{
                 {"success_state", false},
                 {"message", "Impossible de dupliquer le projet"}                        //potentiellement modifier la structure du message erreur !!!!
-            },
-            reqId
+            }
         ));
         continue;
     }
@@ -608,8 +603,7 @@ if (type == "req.project.duplicate") {
         json{
             {"success_state", true},
             {"projectId", newProjectId}
-        },
-        reqId
+        }
         ));
 
     send_to_session(session, make_message(
@@ -637,17 +631,17 @@ if (type == "req.project.share") {
     // fonction qui verif si user = proprio, sinon verif que le role attribué est designer, et verif que role = userId role, sinon ok
     if (!g_db->verif_role(userId,projectId,new_role)){
         send_to_session(session, make_message("err.project",
-            json{ {"message","requete nécessite + grande authorité"} }, reqId));
+            json{ {"message","requete nécessite + grande authorité"} }));
         continue;
     }
     // generate and add new unique code to share_code table, along role and projectId
     std::string code = g_db->add_code(projectId,new_role);
     if (code.size() == 8) { // code's length is always 8 characters
         send_to_session(session, make_message("res.project.shared",
-            json{ {"code", code} }, reqId));
+            json{ {"code", code} }));
     } else {
         send_to_session(session, make_message("err.project",
-            json{ {"message","Erreur lors du partage"} }, reqId));
+            json{ {"message","Erreur lors du partage"} }));
     }
     continue;
 }
@@ -662,7 +656,7 @@ if (type == "req.member.join"){
     int projectId;
     if ((projectId = g_db->check_used_code(code)) == -1){
         send_to_session(session, make_message("err.project",
-            json{ {"message","Code invalide"} }, reqId));
+            json{ {"message","Code invalide"} }));
         continue;
     }
 
@@ -670,16 +664,16 @@ if (type == "req.member.join"){
         bool success = g_db->add_project_member(userId,code);
         if(success){
             send_to_session(session, make_message("member.joined",
-            json{ {"message","Successfuly joined"} }, reqId));
+            json{ {"message","Successfuly joined"} }));
         }
         else{
             send_to_session(session, make_message("err.project",
-            json{ {"message","Erreur critique de la base de données"} }, reqId));
+            json{ {"message","Erreur critique de la base de données"} }));
         }
     }
     else{
         send_to_session(session, make_message("err.project",
-            json{ {"message","Vous faites déja partie du projet"} }, reqId));
+            json{ {"message","Vous faites déja partie du projet"} }));
     }
     continue;
 }

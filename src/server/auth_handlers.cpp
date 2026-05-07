@@ -7,8 +7,7 @@
 
 bool handle_auth_request(const std::shared_ptr<Session>& session,
                            const std::string& type,
-                           const json& payload,
-                           const json& reqId) {
+                           const json& payload) {
     do {
 if (type == "req.auth.signup") {
     std::string user = payload.value("username", "");
@@ -17,30 +16,33 @@ if (type == "req.auth.signup") {
     if (!validate_username(user)) {
         send_to_session(session, make_message("err.auth",
             json{ {"code","ERR_INVALID_USERNAME"},
-                  {"message","Le pseudonyme doit faire entre 3 et 15 caracteres (lettres, chiffres, _)"} },
-            reqId));
+                  {"message","Le pseudonyme doit faire entre 3 et 15 caracteres (lettres, chiffres, _)"} }
+                ));
         continue;
     }
     if (!validate_password(pass)) {
         send_to_session(session, make_message("err.auth",
             json{ {"code","ERR_INVALID_PASSWORD"},
-                  {"message","Le mot de passe doit faire au moins 4 caracteres"} },
-            reqId));
+                  {"message","Le mot de passe doit faire au moins 4 caracteres"} }
+                ));
         continue;
     }
 
     int userId = g_db->signup_user(user, pass);
     if (userId > 0) {
         send_to_session(session, make_message("res.auth.signup_ok",
-            json{ {"userId", userId} }, reqId));
+            json{ {"userId", userId} }
+        ));
     } else if (userId == -2) {
         send_to_session(session, make_message("err.auth",
             json{ {"code","ERR_USERNAME_EXISTS"},
-                  {"message","Ce pseudonyme est deja pris"} }, reqId));
+                  {"message","Ce pseudonyme est deja pris"} }
+                ));
     } else {
         send_to_session(session, make_message("err.auth",
             json{ {"code","ERR_SERVER_ERROR"},
-                  {"message","Erreur interne lors de l'inscription"} }, reqId));
+                  {"message","Erreur interne lors de l'inscription"} }
+                ));
     }
     continue;
 }
@@ -55,7 +57,8 @@ if (type == "req.auth.login") {
     if (!validate_username(user) || !validate_password(pass)) {
         send_to_session(session, make_message("err.auth",
             json{ {"code","ERR_AUTH_FAILED"},
-                  {"message","Identifiants invalides"} }, reqId));
+                  {"message","Identifiants invalides"} }
+                ));
         continue;
     }
 
@@ -65,11 +68,13 @@ if (type == "req.auth.login") {
         session->userId          = userId;
         session->username        = user;
         send_to_session(session, make_message("res.auth.login_ok",
-            json{ {"userId", userId} }, reqId));
+            json{ {"userId", userId} }
+        ));
     } else {
         send_to_session(session, make_message("err.auth",
             json{ {"code","ERR_AUTH_FAILED"},
-                  {"message","Identifiants invalides"} }, reqId));
+                  {"message","Identifiants invalides"} }
+                ));
     }
     continue;
 }

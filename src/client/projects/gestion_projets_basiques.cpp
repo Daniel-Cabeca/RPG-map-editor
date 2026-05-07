@@ -68,7 +68,6 @@ void ProjectRepository::sendRequest_create(std::string name, int mapWidthPx, int
     // Construit les données décrivant le nouveau projet
     QJsonObject payload;
     payload["name"] = QString::fromStdString(name);
-    payload["userId"] = userId;
     payload["mapWidthPx"] = mapWidthPx;
     payload["mapHeightPx"] = mapHeightPx;
     payload["scaleMeters"] = scaleMeters;
@@ -224,7 +223,6 @@ void ProjectRepository::sendRequest_shareCode(UserId userId, ProjectId projectId
 
     // Demande la génération d'un code de partage avec le rôle associé
     QJsonObject payload;
-    payload["userId"] = userId;
     payload["projectId"] = projectId;
     payload["role"] = roleToString(role);
     sendRequest("req.project.share", payload);
@@ -239,7 +237,6 @@ void ProjectRepository::sendRequest_joinMembers(UserId userId, QString code){
 
     // Utilise un code de partage pour rejoindre un projet
     QJsonObject payload;
-    payload["userId"] = userId;
     payload["code"] = code;
     sendRequest("req.member.join", payload);
 }

@@ -93,7 +93,6 @@ TEST(ProjectRepositoryRequestTest, SendsCreateRequestWithFixedBaseZoneAndScale) 
 
     EXPECT_EQ(root.value("type").toString(), QString("req.project.create"));
     EXPECT_EQ(payload.value("name").toString(), QString("Carte coop"));
-    EXPECT_EQ(payload.value("userId").toInt(), 7);
     EXPECT_EQ(payload.value("mapWidthPx").toInt(), 2048);
     EXPECT_EQ(payload.value("mapHeightPx").toInt(), 1024);
     EXPECT_EQ(payload.value("scaleMeters").toInt(), 10);
@@ -126,7 +125,7 @@ TEST(ProjectRepositoryRequestTest, SendsJoinCodeRequestForExistingProject) {
 
     QSignalSpy messageSpy(sockets.serverPeer.get(), &QWebSocket::textMessageReceived);
 
-    repository.sendRequest_joinMembers(11, "CODE42");
+    repository.sendRequest_joinMembers("CODE42");
 
     ASSERT_TRUE(signalReceived(messageSpy));
     const QString rawMessage = messageSpy.takeFirst().at(0).toString();
@@ -134,7 +133,6 @@ TEST(ProjectRepositoryRequestTest, SendsJoinCodeRequestForExistingProject) {
     const QJsonObject payload = root.value("payload").toObject();
 
     EXPECT_EQ(root.value("type").toString(), QString("req.member.join"));
-    EXPECT_EQ(payload.value("userId").toInt(), 11);
     EXPECT_EQ(payload.value("code").toString(), QString("CODE42"));
 }
 
@@ -146,7 +144,7 @@ TEST(ProjectRepositoryRequestTest, SendsShareRequestWithSelectedRole) {
 
     QSignalSpy messageSpy(sockets.serverPeer.get(), &QWebSocket::textMessageReceived);
 
-    repository.sendRequest_shareCode(11, 33, ProjectRole::Viewer);
+    repository.sendRequest_shareCode(33, ProjectRole::Viewer);
 
     ASSERT_TRUE(signalReceived(messageSpy));
     const QString rawMessage = messageSpy.takeFirst().at(0).toString();
@@ -154,7 +152,6 @@ TEST(ProjectRepositoryRequestTest, SendsShareRequestWithSelectedRole) {
     const QJsonObject payload = root.value("payload").toObject();
 
     EXPECT_EQ(root.value("type").toString(), QString("req.project.share"));
-    EXPECT_EQ(payload.value("userId").toInt(), 11);
     EXPECT_EQ(payload.value("projectId").toInt(), 33);
     EXPECT_EQ(payload.value("role").toString(), QString("viewer"));
 }

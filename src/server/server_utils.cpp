@@ -18,10 +18,9 @@ std::string current_timestamp_iso8601() {
     return oss.str();
 }
 
-std::string make_message(const char* type, const json& payload, const json& requestId) {
+std::string make_message(const char* type, const json& payload) {
     json j;
     j["type"]      = type;
-    j["requestId"] = requestId;
     j["timestamp"] = current_timestamp_iso8601();
     j["payload"]   = payload;
     return j.dump();

@@ -132,6 +132,8 @@ public:
     }
 
 
+    void onLiveRoleChanged(ProjectId, UserId, ProjectRole){}
+
 private:
     int m_mapWidthPx = 1500;
     int m_mapHeightPx = 1500;

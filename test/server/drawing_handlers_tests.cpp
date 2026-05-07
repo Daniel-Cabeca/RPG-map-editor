@@ -112,8 +112,7 @@ TEST_F(DrawingHandlersTest, LayerCreateUsesCurrentProjectIdBeforeCheckingPermiss
 
     EXPECT_TRUE(handle_drawing_request(session,
                                        "req.layer.create",
-                                       payload,
-                                       "req-layer-create"));
+                                       payload));
 
     const auto events = g_db->load_events(projectIdText);
     ASSERT_EQ(events.size(), 1u);
@@ -150,12 +149,10 @@ TEST_F(DrawingHandlersTest, ObjectLayerCreationAndSpritePlacementArePersistedInO
 
     ASSERT_TRUE(handle_drawing_request(session,
                                        "req.layer.create",
-                                       layerPayload,
-                                       "req-layer-create"));
+                                       layerPayload));
     ASSERT_TRUE(handle_drawing_request(session,
                                        "req.object.sprite.place",
-                                       spritePayload,
-                                       "req-sprite-place"));
+                                       spritePayload));
 
     const auto events = g_db->load_events(projectIdText);
     ASSERT_EQ(events.size(), 2u);
@@ -190,8 +187,7 @@ TEST_F(DrawingHandlersTest, MissingCurrentProjectIdDoesNotThrowOrPersistLayerCre
     EXPECT_NO_THROW({
         EXPECT_TRUE(handle_drawing_request(session,
                                            "req.layer.create",
-                                           payload,
-                                           "req-layer-create"));
+                                           payload));
     });
 
     EXPECT_EQ(g_db->count_events(std::to_string(projectId)), 0);
@@ -216,8 +212,7 @@ TEST_F(DrawingHandlersTest, ViewerCannotPersistLayerCreationOrSpritePlacement) {
                                        "req.layer.create",
                                        json{{"layerId", "object-layer-1"},
                                             {"name", "Objets"},
-                                            {"layerType", "object"}},
-                                       "req-layer-create"));
+                                            {"layerType", "object"}}));
 
     EXPECT_TRUE(handle_drawing_request(session,
                                        "req.object.sprite.place",
@@ -225,8 +220,7 @@ TEST_F(DrawingHandlersTest, ViewerCannotPersistLayerCreationOrSpritePlacement) {
                                             {"objectId", "tree-1"},
                                             {"spriteIndex", 0},
                                             {"x", 128.0},
-                                            {"y", 96.0}},
-                                       "req-sprite-place"));
+                                            {"y", 96.0}}));
 
     EXPECT_EQ(g_db->count_events(projectIdText), 0);
 }

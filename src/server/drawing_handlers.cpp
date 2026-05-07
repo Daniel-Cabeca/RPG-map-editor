@@ -978,45 +978,17 @@ if (type == "req.project.undo") {
         continue;
     }
 
-    const auto history = g_db->load_events(projectId);
-    std::unordered_set<std::string> alreadyUndoneTxnIds;
-    for (const auto& evt : history) {
-        if (!evt.contains("payload") || !evt["payload"].is_object()) {
-            continue;
-        }
+    auto ps = get_project_state(projectId);
 
-        const json& evtPayload = evt["payload"];
-        if (evtPayload.value("_generatedByUndo", false)) {
-            const std::string undoOfTxnId = payload_string_value(evtPayload, "_undoOfTxnId");
-            if (!undoOfTxnId.empty()) {
-                alreadyUndoneTxnIds.insert(undoOfTxnId);
-            }
-        }
-    }
+    // Un seul Ctrl+Z à la fois par projet.
+    // Même si le client bloque le spam, deux utilisateurs différents peuvent appuyer
+    // sur Ctrl+Z en même temps. Ce verrou évite d'annuler deux fois la même transaction.
+    std::lock_guard<std::mutex> undoLock(ps->undoMtx);
 
-    std::string targetTxnId;
-    for (auto it = history.rbegin(); it != history.rend(); ++it) {
-        if (!it->contains("payload") || !(*it)["payload"].is_object()) {
-            continue;
-        }
-
-        const json& evtPayload = (*it)["payload"];
-        if (evtPayload.value("_generatedByUndo", false)) {
-            continue;
-        }
-
-        const std::string txnId = payload_string_value(evtPayload, "_txnId");
-        if (txnId.empty()) {
-            continue;
-        }
-
-        if (alreadyUndoneTxnIds.find(txnId) != alreadyUndoneTxnIds.end()) {
-            continue;
-        }
-
-        targetTxnId = txnId;
-        break;
-    }
+    // Ancienne logique : g_db->load_events(projectId) rechargeait tout l'historique.
+    // Nouvelle logique : SQLite retrouve directement la dernière transaction annulable
+    // grâce aux colonnes techniques txn_id / generated_by_undo / undo_of_txn_id / has_undo.
+    const std::string targetTxnId = g_db->find_last_undoable_txn(projectId);
 
     if (targetTxnId.empty()) {
         send_to_session(session, make_message("err.project.undo",
@@ -1025,21 +997,7 @@ if (type == "req.project.undo") {
         continue;
     }
 
-    std::vector<json> transactionEvents;
-    for (const auto& evt : history) {
-        if (!evt.contains("payload") || !evt["payload"].is_object()) {
-            continue;
-        }
-
-        const json& evtPayload = evt["payload"];
-        if (evtPayload.value("_generatedByUndo", false)) {
-            continue;
-        }
-
-        if (payload_string_value(evtPayload, "_txnId") == targetTxnId) {
-            transactionEvents.push_back(evt);
-        }
-    }
+    const auto transactionEvents = g_db->load_events_for_txn(projectId, targetTxnId);
 
     if (transactionEvents.empty()) {
         send_to_session(session, make_message("err.project.undo",

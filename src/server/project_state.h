@@ -4,6 +4,11 @@
 
 struct ProjectState {
     std::mutex    mtx;
+
+    // Empêche deux Ctrl+Z simultanés sur le même projet.
+    // Sans ce verrou, deux clients pourraient annuler la même transaction en même temps.
+    std::mutex    undoMtx;
+
     std::uint64_t serverSeq = 0;
 };
 

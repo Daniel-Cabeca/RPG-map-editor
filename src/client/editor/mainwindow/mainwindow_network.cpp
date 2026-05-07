@@ -56,6 +56,10 @@ bool MainWindow::ensureServerConnection() {
 }
 
 void MainWindow::onServerDisconnected() {
+    // Si une demande d'undo était en attente, elle ne recevra plus de réponse.
+    // On libère donc le verrou local pour éviter que l'éditeur reste bloqué.
+    m_undoRequestInProgress = false;
+
     if (m_serverDisconnectHandled) {
         return;
     }
@@ -126,6 +130,59 @@ void MainWindow::receiveLayerBitmapReplace(const QVariantMap& rawPayload)
 
     pixelLayer->setImage(image.convertToFormat(QImage::Format_ARGB32));
     update();
+    refreshMinimap();
+}
+
+void MainWindow::receiveLayerBitmapPatchReplace(const QVariantMap& rawPayload)
+{
+    const QVariantMap payload = rawPayload.contains("patch") && rawPayload.value("patch").canConvert<QVariantMap>()
+        ? rawPayload.value("patch").toMap()
+        : rawPayload;
+
+    const int layerId = payload.value("layerId").toString().toInt();
+    auto* pixelLayer = dynamic_cast<PixelLayer*>(layer_manager.getLayer(layerId));
+    if (!pixelLayer) {
+        return;
+    }
+
+    const QImage decodedPatch = decodeImageFromBase64Png(payload.value("imagePngBase64").toString());
+    if (decodedPatch.isNull()) {
+        return;
+    }
+
+    const QImage patchImage = decodedPatch.convertToFormat(QImage::Format_ARGB32);
+    QRect targetRect(payload.value("x").toInt(),
+                     payload.value("y").toInt(),
+                     payload.value("width", patchImage.width()).toInt(),
+                     payload.value("height", patchImage.height()).toInt());
+
+    // Sécurité : si les dimensions envoyées ne correspondent pas exactement à
+    // l'image décodée, l'image fait foi. Cela évite un accès hors limites si un
+    // ancien client ou un payload incomplet arrive.
+    if (targetRect.width() != patchImage.width() || targetRect.height() != patchImage.height()) {
+        targetRect.setSize(patchImage.size());
+    }
+
+    QRect clippedTarget = targetRect.intersected(pixelLayer->getImage().rect());
+    if (clippedTarget.isEmpty()) {
+        return;
+    }
+
+    QImage imageToDraw = patchImage;
+    if (clippedTarget != targetRect) {
+        const QPoint sourceOffset = clippedTarget.topLeft() - targetRect.topLeft();
+        imageToDraw = patchImage.copy(QRect(sourceOffset, clippedTarget.size()));
+    }
+
+    // CompositionMode_Source : on remplace vraiment les pixels, y compris les
+    // pixels transparents. C'est indispensable pour annuler correctement la gomme.
+    QPainter painter(&pixelLayer->getImage());
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.drawImage(clippedTarget.topLeft(), imageToDraw);
+    painter.end();
+
+    const QRect worldRect = clippedTarget.translated(pixelLayer->getOffset());
+    update(worldRectToScreenRect(worldRect, 2));
     refreshMinimap();
 }
 
@@ -277,17 +334,21 @@ void MainWindow::sendPoints(const QVector<QPoint>& points, bool includePixelUndo
 
     QJsonArray undoCommands;
 
-    // Undo pixel : l'image complète du calque est volontairement ajoutée
-    // uniquement au dernier paquet du trait. Les paquets intermédiaires
-    // envoyés par le timer ne doivent pas encoder/envoyer toute l'image,
-    // sinon la brosse devient saccadée.
+    // Undo pixel optimisé : on n'envoie plus l'image complète du calque.
+    // Seule la zone réellement touchée par le trait est encodée, ce qui évite
+    // un gros PNG/base64 au moment du Ctrl+Z sur les grands projets.
     if (includePixelUndo
         && m_pendingPixelUndoLayerId == activeLayer->getId()
-        && !m_pendingPixelUndoBeforeImage.isNull()) {
+        && !m_pendingPixelUndoPatchImage.isNull()
+        && !m_pendingPixelUndoPatchRect.isEmpty()) {
         QJsonObject undoPayload;
         undoPayload["layerId"] = QString::number(activeLayer->getId());
-        undoPayload["imagePngBase64"] = encodeImageToBase64Png(m_pendingPixelUndoBeforeImage);
-        undoCommands.append(makeUndoCommand(QStringLiteral("layer.bitmap.replace"), undoPayload));
+        undoPayload["x"] = m_pendingPixelUndoPatchRect.x();
+        undoPayload["y"] = m_pendingPixelUndoPatchRect.y();
+        undoPayload["width"] = m_pendingPixelUndoPatchRect.width();
+        undoPayload["height"] = m_pendingPixelUndoPatchRect.height();
+        undoPayload["imagePngBase64"] = encodeImageToBase64Png(m_pendingPixelUndoPatchImage);
+        undoCommands.append(makeUndoCommand(QStringLiteral("layer.bitmap.patch.replace"), undoPayload));
     }
     attachUndoMetadata(strokePayload, undoCommands);
 
@@ -475,7 +536,35 @@ void MainWindow::onTextMessageReceived(const QString &message) {
     QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
     if (!doc.isObject()) return;
 
-    applyIncomingEvent(doc.toVariant().toMap());
+    const QVariantMap data = doc.toVariant().toMap();
+    const QString type = data.value("type").toString();
+    const QVariantMap payload = data.value("payload").toMap();
+
+    // Réponse du serveur à une demande Ctrl+Z.
+    // On déverrouille ici le client pour éviter d'empiler plusieurs undo ou
+    // de laisser des anciennes demandes annuler des nouveaux traits.
+    if (type == QStringLiteral("res.project.undo")) {
+        finishUndoRequest(QStringLiteral("Annulation terminée."));
+        return;
+    }
+
+    if (type == QStringLiteral("err.project.undo")) {
+        const QString statusMessage = payload.value("message",
+            QStringLiteral("Impossible d'annuler la dernière action.")).toString();
+        finishUndoRequest(statusMessage);
+        return;
+    }
+
+    // Certains refus serveur passent par err.operation_failed, par exemple si
+    // l'utilisateur n'a plus le droit d'éditer ou si le projet courant est vide.
+    if (m_undoRequestInProgress && type == QStringLiteral("err.operation_failed")) {
+        const QString statusMessage = payload.value("message",
+            QStringLiteral("Impossible d'annuler pour le moment.")).toString();
+        finishUndoRequest(statusMessage);
+        return;
+    }
+
+    applyIncomingEvent(data);
 }
 
 //====================================================
@@ -528,6 +617,9 @@ void MainWindow::receivedMsgLayer(const QString& type, const QVariantMap& payloa
     }
     else if (type == "layer.visibility" || type == "evt.layer.visibility") {
         receiveLayerVisibility(payload);
+    }
+    else if (type == "layer.bitmap.patch.replace" || type == "evt.layer.bitmap.patch.replaced") {
+        receiveLayerBitmapPatchReplace(payload);
     }
     else if (type == "layer.bitmap.replace" || type == "evt.layer.bitmap.replaced") {
         receiveLayerBitmapReplace(payload);

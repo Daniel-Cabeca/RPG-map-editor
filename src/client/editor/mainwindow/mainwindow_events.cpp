@@ -47,6 +47,14 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     }
 
     if (!canEditCurrentProject())  return;
+
+    // Pendant qu'un Ctrl+Z attend la réponse serveur, on bloque les nouvelles
+    // éditions locales. Cela évite qu'une ancienne demande d'undo, traitée en
+    // retard, annule un trait ou un objet ajouté juste après.
+    if (m_undoRequestInProgress) {
+        showUndoInProgressMessage();
+        return;
+    }
     
 
     if (m_interactionMode == InteractionMode::LayerOffset) {
@@ -167,14 +175,22 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
             m_pointsTraitCourant.clear();
             m_pointsTraitCourant.append(worldPos);
             m_hasSentChunkDuringCurrentStroke = false;
-            beginPixelStrokeUndo(dynamic_cast<PixelLayer*>(activeLayer));
+
+            auto* activePixelLayer = dynamic_cast<PixelLayer*>(activeLayer);
+            beginPixelStrokeUndo(activePixelLayer);
+
+            int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+
+            // Undo pixel par patch : on capture les pixels AVANT de dessiner.
+            // Cela permet de restaurer seulement cette zone au Ctrl+Z, sans
+            // stocker ni envoyer l'image complète du calque.
+            capturePixelUndoPatch(activePixelLayer, QVector<QPoint>{worldPos}, brushSize);
 
             //dessine le point localement
             currentTool->setDernierePosition(worldPos);
             currentTool->appliquer(worldPos, *activeLayer);
 
             //redessine à l'écran
-            int brushSize = static_cast<int>(currentTool->getTailleCurseur());
             update(strokeDirtyRect(worldPos, worldPos, brushSize));
 
 
@@ -199,6 +215,12 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
     refreshCursorForPosition(event->pos());
 
     if (!canEditCurrentProject()) return;
+
+    // Même logique que dans mousePressEvent : on ne modifie rien tant que
+    // l'annulation serveur n'est pas terminée.
+    if (m_undoRequestInProgress) {
+        return;
+    }
 
     if (m_isDraggingLayer && (event->buttons() & Qt::LeftButton)) {
         const QPoint screenDelta = event->pos() - m_layerDragLastScreen;
@@ -283,6 +305,14 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
             if (!m_pointsTraitCourant.isEmpty() && m_pointsTraitCourant.last() == worldPos) return;
             
             QPoint lastPos = m_pointsTraitCourant.last();
+            int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+
+            // On sauvegarde la zone originale avant de modifier l'image.
+            // L'undo pourra ensuite remettre uniquement ce patch au lieu de
+            // remplacer tout le bitmap du calque.
+            capturePixelUndoPatch(dynamic_cast<PixelLayer*>(activeLayer),
+                                  QVector<QPoint>{lastPos, worldPos},
+                                  brushSize);
 
             //On stocke le nouveau point pour le réseau
             m_pointsTraitCourant.append(worldPos);
@@ -292,7 +322,6 @@ void MainWindow::mouseMoveEvent(QMouseEvent *event) {
             currentTool->setDernierePosition(worldPos); // L'actuelle devient l'ancienne
 
             //redessine un petit carré
-            int brushSize = static_cast<int>(currentTool->getTailleCurseur());
             update(strokeDirtyRect(lastPos, worldPos, brushSize));
         }
     }
@@ -303,6 +332,11 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     }
 
     if (!canEditCurrentProject()) return;
+
+    if (m_undoRequestInProgress) {
+        showUndoInProgressMessage();
+        return;
+    }
     
 
     if (m_interactionMode == InteractionMode::LayerOffset) {
@@ -459,6 +493,12 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
         const QVector<QPoint> shapePoints = buildShapeStrokePoints(currentShapeRectWorld());
 
         if (activePixelLayer && currentTool && !shapePoints.isEmpty()) {
+            const int brushSize = static_cast<int>(currentTool->getTailleCurseur());
+
+            // Pour les formes, tout le tracé est produit au relâchement.
+            // On capture donc en une fois la zone de la forme avant de dessiner.
+            capturePixelUndoPatch(activePixelLayer, shapePoints, brushSize);
+
             currentTool->setDernierePosition(shapePoints.first());
             for (const QPoint& point : shapePoints) {
                 currentTool->appliquer(point, *activePixelLayer);
@@ -483,7 +523,7 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
     if (shouldSendFinal) {
         // Dernier paquet du trait : on attache l'undo une seule fois ici.
         sendPoints(m_pointsTraitCourant, true);
-    } else if (m_pendingPixelUndoLayerId >= 0 && !m_pendingPixelUndoBeforeImage.isNull()) {
+    } else if (m_pendingPixelUndoLayerId >= 0 && !m_pendingPixelUndoPatchImage.isNull()) {
         // Tous les vrais points ont déjà été envoyés par le timer.
         // On envoie donc un stroke vide qui sert uniquement à porter
         // les métadonnées d'undo de la transaction courante.
@@ -853,6 +893,12 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
         }
 
         if (event->key() == Qt::Key_V) {
+            if (m_undoRequestInProgress) {
+                showUndoInProgressMessage();
+                event->accept();
+                return;
+            }
+
             pasteCopiedObjects();
             event->accept();
             return;
@@ -864,12 +910,24 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
 
     // ROTATION : E (anti-horaire) et R (horaire)
     if (event->key() == Qt::Key_E) {
+        if (m_undoRequestInProgress) {
+            showUndoInProgressMessage();
+            event->accept();
+            return;
+        }
+
         rotateSelectedObjectsCounterClockwise();
         event->accept();
         return;
     }
 
     if (event->key() == Qt::Key_R) {
+        if (m_undoRequestInProgress) {
+            showUndoInProgressMessage();
+            event->accept();
+            return;
+        }
+
         rotateSelectedObjectsClockwise();
         event->accept();
         return;
@@ -877,12 +935,24 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
 
     // REDIMENSIONNEMENT : + et - (quand des objets sont sélectionnés)
     if (event->key() == Qt::Key_Plus || event->key() == Qt::Key_Equal) {
+        if (m_undoRequestInProgress) {
+            showUndoInProgressMessage();
+            event->accept();
+            return;
+        }
+
         scaleSelectedObjectsUp();
         event->accept();
         return;
     }
 
     if (event->key() == Qt::Key_Minus) {
+        if (m_undoRequestInProgress) {
+            showUndoInProgressMessage();
+            event->accept();
+            return;
+        }
+
         scaleSelectedObjectsDown();
         event->accept();
         return;
@@ -892,6 +962,12 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
         && !(event->modifiers() & Qt::ControlModifier)) {
 
         if (!canEditCurrentProject()) return;
+
+        if (m_undoRequestInProgress) {
+            showUndoInProgressMessage();
+            event->accept();
+            return;
+        }
 
         deleteSelectedObjects();
         event->accept();

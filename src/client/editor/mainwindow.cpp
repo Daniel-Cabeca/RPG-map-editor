@@ -243,6 +243,8 @@ void MainWindow::initializeShortcutsAndTracking() {
     auto* undoShortcut = new QShortcut(QKeySequence::Undo, this);
     undoShortcut->setContext(Qt::WindowShortcut);
     connect(undoShortcut, &QShortcut::activated, this, [this] {
+        // Le garde-fou anti-spam est dans sendUndoRequest() :
+        // si un Ctrl+Z est déjà en cours, celui-ci sera ignoré.
         sendUndoRequest();
     });
 
@@ -255,6 +257,14 @@ void MainWindow::initializeShortcutsAndTracking() {
     auto* pasteShortcut = new QShortcut(QKeySequence::Paste, this);
     pasteShortcut->setContext(Qt::WindowShortcut);
     connect(pasteShortcut, &QShortcut::activated, this, [this] {
+        // Coller crée de nouveaux objets. On bloque donc ce raccourci pendant
+        // une annulation serveur pour éviter de modifier le projet entre la
+        // demande Ctrl+Z et sa réponse.
+        if (m_undoRequestInProgress) {
+            showUndoInProgressMessage();
+            return;
+        }
+
         pasteCopiedObjects();
     });
 

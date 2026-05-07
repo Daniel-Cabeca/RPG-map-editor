@@ -5,6 +5,53 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <utility>
+
+
+namespace {
+
+struct EventUndoMetadata {
+    std::string txnId;
+    bool generatedByUndo = false;
+    std::string undoOfTxnId;
+    bool hasUndo = false;
+};
+
+// Lit une valeur de payload qui peut être stockée en string ou en nombre.
+// On garde ce helper local pour ne pas dépendre du code de ProjectState dans la DB.
+std::string json_string_value(const json& payload, const char* key) {
+    if (!payload.is_object() || !payload.contains(key)) return {};
+    const json& value = payload.at(key);
+    if (value.is_string()) return value.get<std::string>();
+    if (value.is_number_integer()) return std::to_string(value.get<long long>());
+    if (value.is_number_unsigned()) return std::to_string(value.get<unsigned long long>());
+    return {};
+}
+
+// Extrait les métadonnées de Ctrl+Z depuis le JSON de l'événement.
+// Ces champs restent dans le payload comme avant, mais ils sont aussi copiés
+// dans des colonnes SQLite pour éviter de reparcourir tout l'historique.
+EventUndoMetadata extract_event_undo_metadata(const std::string& payload_json) {
+    EventUndoMetadata meta;
+
+    try {
+        const json payload = json::parse(payload_json);
+        if (!payload.is_object()) {
+            return meta;
+        }
+
+        meta.txnId = json_string_value(payload, "_txnId");
+        meta.undoOfTxnId = json_string_value(payload, "_undoOfTxnId");
+        meta.generatedByUndo = payload.value("_generatedByUndo", false);
+        meta.hasUndo = payload.contains("_undo") && payload["_undo"].is_array() && !payload["_undo"].empty();
+    } catch (const std::exception& e) {
+        std::cerr << "[DB] Failed to parse event undo metadata: " << e.what() << "\n";
+    }
+
+    return meta;
+}
+
+} // namespace
 
 bool DatabaseManager::exec_sql(const char* sql) {
         char* err_msg = nullptr;
@@ -110,9 +157,32 @@ void DatabaseManager::init_tables() {
             " event_type TEXT NOT NULL,"
             " payload TEXT NOT NULL,"
             " server_seq INTEGER NOT NULL,"
-            " timestamp TEXT NOT NULL"
+            " timestamp TEXT NOT NULL,"
+            " txn_id TEXT,"
+            " generated_by_undo INTEGER NOT NULL DEFAULT 0,"
+            " undo_of_txn_id TEXT,"
+            " has_undo INTEGER NOT NULL DEFAULT 0,"
+            " undo_metadata_ready INTEGER NOT NULL DEFAULT 0"
             ");"
         );
+        // Migration douce pour les anciennes bases déjà créées avant l'optimisation du Ctrl+Z.
+        // Ces colonnes évitent de devoir parser tout le JSON de tout le projet à chaque undo.
+        if (!column_exists_unlocked("events", "txn_id")) {
+            exec_sql("ALTER TABLE events ADD COLUMN txn_id TEXT;");
+        }
+        if (!column_exists_unlocked("events", "generated_by_undo")) {
+            exec_sql("ALTER TABLE events ADD COLUMN generated_by_undo INTEGER NOT NULL DEFAULT 0;");
+        }
+        if (!column_exists_unlocked("events", "undo_of_txn_id")) {
+            exec_sql("ALTER TABLE events ADD COLUMN undo_of_txn_id TEXT;");
+        }
+        if (!column_exists_unlocked("events", "has_undo")) {
+            exec_sql("ALTER TABLE events ADD COLUMN has_undo INTEGER NOT NULL DEFAULT 0;");
+        }
+        if (!column_exists_unlocked("events", "undo_metadata_ready")) {
+            exec_sql("ALTER TABLE events ADD COLUMN undo_metadata_ready INTEGER NOT NULL DEFAULT 0;");
+        }
+
         exec_sql(
             "CREATE TABLE IF NOT EXISTS share_code ("
             " code TEXT PRIMARY KEY UNIQUE NOT NULL,"
@@ -131,7 +201,75 @@ void DatabaseManager::init_tables() {
         );
         exec_sql("CREATE INDEX IF NOT EXISTS idx_project ON events(project_id);");
         exec_sql("CREATE INDEX IF NOT EXISTS idx_seq    ON events(server_seq);");
+        exec_sql("CREATE INDEX IF NOT EXISTS idx_events_project_txn_seq ON events(project_id, txn_id, server_seq);");
+        exec_sql("CREATE INDEX IF NOT EXISTS idx_events_project_undo_lookup ON events(project_id, generated_by_undo, has_undo, server_seq);");
+        exec_sql("CREATE INDEX IF NOT EXISTS idx_events_project_undo_of_txn ON events(project_id, generated_by_undo, undo_of_txn_id);");
+        exec_sql("CREATE INDEX IF NOT EXISTS idx_events_undo_metadata_ready ON events(undo_metadata_ready);");
+
+        backfill_event_undo_metadata_unlocked();
+
         std::cout << " Tables initialized.\n";
+    }
+
+void DatabaseManager::backfill_event_undo_metadata_unlocked() {
+        if (!db) return;
+
+        const char* selectSql =
+            "SELECT id, payload FROM events WHERE undo_metadata_ready = 0;";
+
+        sqlite3_stmt* selectStmt = nullptr;
+        if (sqlite3_prepare_v2(db, selectSql, -1, &selectStmt, nullptr) != SQLITE_OK) {
+            std::cerr << "[DB] Failed to prepare undo metadata backfill SELECT: " << sqlite3_errmsg(db) << "\n";
+            return;
+        }
+
+        std::vector<std::pair<sqlite3_int64, std::string>> rowsToBackfill;
+        while (sqlite3_step(selectStmt) == SQLITE_ROW) {
+            const sqlite3_int64 eventId = sqlite3_column_int64(selectStmt, 0);
+            const unsigned char* payloadText = sqlite3_column_text(selectStmt, 1);
+            rowsToBackfill.emplace_back(eventId, payloadText ? reinterpret_cast<const char*>(payloadText) : "");
+        }
+        sqlite3_finalize(selectStmt);
+
+        if (rowsToBackfill.empty()) {
+            return;
+        }
+
+        std::cout << "[DB] Backfilling undo metadata for " << rowsToBackfill.size() << " events...\n";
+
+        exec_sql("BEGIN TRANSACTION;");
+
+        const char* updateSql =
+            "UPDATE events "
+            "SET txn_id = ?, generated_by_undo = ?, undo_of_txn_id = ?, has_undo = ?, undo_metadata_ready = 1 "
+            "WHERE id = ?;";
+
+        sqlite3_stmt* updateStmt = nullptr;
+        if (sqlite3_prepare_v2(db, updateSql, -1, &updateStmt, nullptr) != SQLITE_OK) {
+            std::cerr << "[DB] Failed to prepare undo metadata backfill UPDATE: " << sqlite3_errmsg(db) << "\n";
+            exec_sql("ROLLBACK;");
+            return;
+        }
+
+        for (const auto& [eventId, payloadJson] : rowsToBackfill) {
+            const EventUndoMetadata meta = extract_event_undo_metadata(payloadJson);
+
+            sqlite3_reset(updateStmt);
+            sqlite3_clear_bindings(updateStmt);
+            sqlite3_bind_text (updateStmt, 1, meta.txnId.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int  (updateStmt, 2, meta.generatedByUndo ? 1 : 0);
+            sqlite3_bind_text (updateStmt, 3, meta.undoOfTxnId.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int  (updateStmt, 4, meta.hasUndo ? 1 : 0);
+            sqlite3_bind_int64(updateStmt, 5, eventId);
+
+            if (sqlite3_step(updateStmt) != SQLITE_DONE) {
+                std::cerr << "[DB] Failed to update undo metadata: " << sqlite3_errmsg(db) << "\n";
+            }
+        }
+
+        sqlite3_finalize(updateStmt);
+        exec_sql("COMMIT;");
+        std::cout << "[DB] Undo metadata backfill finished.\n";
     }
 
 void DatabaseManager::save_event(const std::string& project_id,
@@ -143,9 +281,14 @@ void DatabaseManager::save_event(const std::string& project_id,
         std::lock_guard<std::mutex> lock(db_mutex);
         if (!db) return;
 
+        // On garde le payload complet comme avant pour le replay du projet,
+        // mais on extrait aussi les champs utiles au Ctrl+Z dans des colonnes indexées.
+        const EventUndoMetadata undoMeta = extract_event_undo_metadata(payload_json);
+
         const char* sql =
-            "INSERT INTO events (project_id, layer_id, event_type, payload, server_seq, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?);";
+            "INSERT INTO events (project_id, layer_id, event_type, payload, server_seq, timestamp, "
+            "txn_id, generated_by_undo, undo_of_txn_id, has_undo, undo_metadata_ready) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1);";
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
             std::cerr << "Failed to prepare statement: " << sqlite3_errmsg(db) << "\n";
@@ -157,6 +300,10 @@ void DatabaseManager::save_event(const std::string& project_id,
         sqlite3_bind_text (stmt, 4, payload_json.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int64(stmt, 5, server_seq);
         sqlite3_bind_text (stmt, 6, timestamp.c_str(),    -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text (stmt, 7, undoMeta.txnId.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int  (stmt, 8, undoMeta.generatedByUndo ? 1 : 0);
+        sqlite3_bind_text (stmt, 9, undoMeta.undoOfTxnId.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int  (stmt, 10, undoMeta.hasUndo ? 1 : 0);
 
         if (sqlite3_step(stmt) != SQLITE_DONE)
             std::cerr << "Failed to insert event: " << sqlite3_errmsg(db) << "\n";
@@ -189,6 +336,87 @@ std::vector<json> DatabaseManager::load_events(const std::string& project_id, ui
             evt["timestamp"] = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3));
             events.push_back(evt);
         }
+        sqlite3_finalize(stmt);
+        return events;
+    }
+
+std::string DatabaseManager::find_last_undoable_txn(const std::string& project_id) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!db) return "";
+
+        // On cherche directement la dernière transaction qui contient un _undo exploitable
+        // et qui n'a pas déjà été annulée par une transaction générée par Ctrl+Z.
+        const char* sql =
+            "SELECT e.txn_id "
+            "FROM events e "
+            "WHERE e.project_id = ? "
+            "  AND e.generated_by_undo = 0 "
+            "  AND e.has_undo = 1 "
+            "  AND e.txn_id IS NOT NULL "
+            "  AND e.txn_id <> '' "
+            "  AND NOT EXISTS ("
+            "      SELECT 1 "
+            "      FROM events u "
+            "      WHERE u.project_id = e.project_id "
+            "        AND u.generated_by_undo = 1 "
+            "        AND u.undo_of_txn_id = e.txn_id"
+            "  ) "
+            "ORDER BY e.server_seq DESC "
+            "LIMIT 1;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            std::cerr << "[DB] Failed to prepare undo transaction query: " << sqlite3_errmsg(db) << "\n";
+            return "";
+        }
+
+        sqlite3_bind_text(stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
+
+        std::string txnId;
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            const unsigned char* text = sqlite3_column_text(stmt, 0);
+            if (text) txnId = reinterpret_cast<const char*>(text);
+        }
+
+        sqlite3_finalize(stmt);
+        return txnId;
+    }
+
+std::vector<json> DatabaseManager::load_events_for_txn(const std::string& project_id, const std::string& txn_id) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        std::vector<json> events;
+        if (!db || project_id.empty() || txn_id.empty()) return events;
+
+        const char* sql =
+            "SELECT event_type, payload, server_seq, timestamp FROM events "
+            "WHERE project_id = ? "
+            "  AND txn_id = ? "
+            "  AND generated_by_undo = 0 "
+            "ORDER BY server_seq ASC;";
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            std::cerr << "[DB] Failed to prepare transaction event SELECT: " << sqlite3_errmsg(db) << "\n";
+            return events;
+        }
+
+        sqlite3_bind_text(stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 2, txn_id.c_str(), -1, SQLITE_TRANSIENT);
+
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            try {
+                json evt;
+                evt["type"] = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+                std::string ps = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+                evt["payload"] = json::parse(ps);
+                evt["serverSeq"] = sqlite3_column_int64(stmt, 2);
+                evt["timestamp"] = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3));
+                events.push_back(evt);
+            } catch (const std::exception& e) {
+                std::cerr << "[DB] Failed to parse transaction event payload: " << e.what() << "\n";
+            }
+        }
+
         sqlite3_finalize(stmt);
         return events;
     }
@@ -406,10 +634,14 @@ int DatabaseManager::duplicate_project(int sourceProjectId, int newOwnerUserId) 
         }
         sqlite3_finalize(stmtInsertOwner);
 
-        // 4) Copier l'historique/events
+        // 4) Copier l'historique/events.
+        // On copie aussi les colonnes techniques du Ctrl+Z pour que le projet dupliqué
+        // garde un historique cohérent et un undo rapide dès son ouverture.
         const char* sqlCopyEvents =
-            "INSERT INTO events(project_id, layer_id, event_type, payload, server_seq, timestamp) "
-            "SELECT ?, layer_id, event_type, payload, server_seq, timestamp "
+            "INSERT INTO events(project_id, layer_id, event_type, payload, server_seq, timestamp, "
+            "txn_id, generated_by_undo, undo_of_txn_id, has_undo, undo_metadata_ready) "
+            "SELECT ?, layer_id, event_type, payload, server_seq, timestamp, "
+            "txn_id, generated_by_undo, undo_of_txn_id, has_undo, undo_metadata_ready "
             "FROM events WHERE project_id = ? "
             "ORDER BY server_seq ASC;";
 

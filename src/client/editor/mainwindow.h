@@ -27,6 +27,7 @@
 #include <QResizeEvent>
 #include <QCloseEvent>
 #include <QImage>
+#include <QRect>
 #include <QVariantMap>
 #include <QObject>
 #include <QWebSocket>
@@ -143,8 +144,13 @@ private:
     void beginUndoTransaction();
     void endUndoTransaction();
     void sendUndoRequest();
+    bool hasLocalEditInProgress() const;
+    void showUndoInProgressMessage() const;
+    void finishUndoRequest(const QString& statusMessage = QString());
     void beginPixelStrokeUndo(PixelLayer* layer);
     void clearPendingPixelUndo();
+    void capturePixelUndoPatch(PixelLayer* layer, const QRect& worldRect);
+    void capturePixelUndoPatch(PixelLayer* layer, const QVector<QPoint>& points, int brushSize);
     QJsonObject makeUndoCommand(const QString& type, const QJsonObject& payload) const;
     void attachUndoMetadata(QJsonObject& payload, const QJsonArray& undoCommands = QJsonArray()) const;
     QVector<ObjetPlace> snapshotObjectsByIds(const QVector<ObjetPlace>& objects, const QStringList& objectIds) const;
@@ -195,7 +201,18 @@ private:
     QTimer* m_timerReseau;
     bool m_hasSentChunkDuringCurrentStroke = false;
     QString m_currentUndoTxnId;
-    QImage m_pendingPixelUndoBeforeImage;
+
+    // Requête Ctrl+Z en attente de réponse serveur.
+    // Tant que ce booléen vaut true, on ignore les autres Ctrl+Z et on bloque
+    // les nouvelles éditions locales pour éviter qu'une ancienne demande d'undo
+    // annule un trait ou un objet ajouté juste après.
+    bool m_undoRequestInProgress = false;
+
+    // Undo pixel par patch : on ne sauvegarde plus toute l'image du calque.
+    // Pendant le trait, on garde uniquement la zone touchée avant modification.
+    // Le Ctrl+Z restaure donc un petit morceau d'image au lieu du calque complet.
+    QImage m_pendingPixelUndoPatchImage;
+    QRect m_pendingPixelUndoPatchRect;
     int m_pendingPixelUndoLayerId = -1;
     int m_selectedSpritePlacementIndex = -1;
     bool m_isObjectBrushStroke = false;
@@ -342,7 +359,8 @@ private:
     void promptExportArchive();
 
     void sendLayerBitmapReplace(int layerId, const QImage& image, const QImage& previousImage = QImage());  
-    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);                                          
+    void receiveLayerBitmapReplace(const QVariantMap& rawPayload);
+    void receiveLayerBitmapPatchReplace(const QVariantMap& rawPayload);                                          
     void sendLayerVisibility(int layerId, bool visible, int oldVisible = -1);                               
     void receiveLayerVisibility(const QVariantMap& rawPayload);                                             
 

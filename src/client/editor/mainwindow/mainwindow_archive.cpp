@@ -5,12 +5,14 @@
 #include "editor/layers/pixelLayer.h"
 #include "editor/mainwindow/mainwindow_helpers.h"
 #include "projects/rpgmap_archive.h"
+#include "ui_mainwindow.h"
 
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QPainter>
 #include <QSet>
+#include <QtGlobal>
 #include <QWebSocket>
 #include <QUuid>
 
@@ -37,18 +39,86 @@ void MainWindow::endUndoTransaction()
     clearPendingPixelUndo();
 }
 
+bool MainWindow::hasLocalEditInProgress() const
+{
+    // Un Ctrl+Z ne doit pas partir pendant qu'une action locale est en train
+    // d'être construite. Sinon, la réponse du serveur peut arriver après la fin
+    // de cette action et annuler autre chose que ce que l'utilisateur attendait.
+    return (m_timerReseau && m_timerReseau->isActive())
+        || m_isDraggingLayer
+        || m_isDraggingShape
+        || m_isObjectBrushStroke
+        || m_isObjectEraserStroke
+        || m_objectSelectionTool.isSelecting()
+        || m_objectSelectionTool.isMoving()
+        || m_objectSelectionTool.isRotating()
+        || m_objectSelectionTool.isScaling()
+        || m_isScalingWithKeys;
+}
+
+void MainWindow::showUndoInProgressMessage() const
+{
+    if (ui && ui->statusbar) {
+        ui->statusbar->showMessage(
+            QStringLiteral("Annulation en cours, attendez la réponse du serveur."),
+            2000);
+    }
+}
+
+void MainWindow::finishUndoRequest(const QString& statusMessage)
+{
+    if (!m_undoRequestInProgress) {
+        return;
+    }
+
+    m_undoRequestInProgress = false;
+
+    if (!statusMessage.isEmpty() && ui && ui->statusbar) {
+        ui->statusbar->showMessage(statusMessage, 2500);
+    }
+}
+
 void MainWindow::sendUndoRequest()
 {
     if (!ensureServerConnection()) {
         return;
     }
 
-    if (!canEditCurrentProject()) return;
+    if (!canEditCurrentProject()) {
+        return;
+    }
+
+    // Anti-spam Ctrl+Z : on n'empile pas plusieurs demandes d'undo.
+    // Une deuxième pression sur Ctrl+Z est ignorée tant que le serveur n'a pas
+    // répondu à la première demande.
+    if (m_undoRequestInProgress) {
+        showUndoInProgressMessage();
+        return;
+    }
+
+    // On évite aussi de lancer un undo au milieu d'un trait, d'un déplacement
+    // ou d'une sélection. L'utilisateur doit terminer l'action en cours avant
+    // d'envoyer une demande d'annulation au serveur.
+    if (hasLocalEditInProgress()) {
+        if (ui && ui->statusbar) {
+            ui->statusbar->showMessage(
+                QStringLiteral("Terminez l'action en cours avant d'annuler."),
+                2000);
+        }
+        return;
+    }
 
     QJsonObject message;
     message["type"] = "req.project.undo";
     message["payload"] = QJsonObject{};
-    m_ws->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+
+    m_undoRequestInProgress = true;
+    const qint64 bytesQueued = m_ws->sendTextMessage(
+        QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+
+    if (bytesQueued < 0) {
+        finishUndoRequest(QStringLiteral("Impossible d'envoyer la demande d'annulation."));
+    }
 }
 
 void MainWindow::beginPixelStrokeUndo(PixelLayer* layer)
@@ -58,14 +128,94 @@ void MainWindow::beginPixelStrokeUndo(PixelLayer* layer)
     }
 
     beginUndoTransaction();
-    m_pendingPixelUndoBeforeImage = layer->getImage().copy();
+
+    // Undo pixel par patch : on ne copie plus directement tout le calque.
+    // Les zones réellement touchées seront capturées juste avant chaque
+    // modification locale, afin que le Ctrl+Z restaure seulement ces pixels.
+    m_pendingPixelUndoPatchImage = QImage();
+    m_pendingPixelUndoPatchRect = QRect();
     m_pendingPixelUndoLayerId = layer->getId();
 }
 
 void MainWindow::clearPendingPixelUndo()
 {
-    m_pendingPixelUndoBeforeImage = QImage();
+    m_pendingPixelUndoPatchImage = QImage();
+    m_pendingPixelUndoPatchRect = QRect();
     m_pendingPixelUndoLayerId = -1;
+}
+
+void MainWindow::capturePixelUndoPatch(PixelLayer* layer, const QRect& worldRect)
+{
+    if (!layer || worldRect.isEmpty()) {
+        return;
+    }
+
+    if (m_pendingPixelUndoLayerId != layer->getId()) {
+        return;
+    }
+
+    // Les coordonnées de dessin sont en world space, alors que l'image du
+    // calque est en layer space. On retire donc l'offset du calque avant de
+    // copier les pixels à sauvegarder pour l'undo.
+    const QPoint layerOffset = layer->getOffset();
+    const QRect layerRect = worldRect
+        .translated(-layerOffset.x(), -layerOffset.y())
+        .intersected(layer->getImage().rect());
+
+    if (layerRect.isEmpty()) {
+        return;
+    }
+
+    const QImage& currentImage = layer->getImage();
+
+    if (m_pendingPixelUndoPatchImage.isNull() || m_pendingPixelUndoPatchRect.isEmpty()) {
+        m_pendingPixelUndoPatchRect = layerRect;
+        m_pendingPixelUndoPatchImage = currentImage.copy(layerRect);
+        return;
+    }
+
+    const QRect previousRect = m_pendingPixelUndoPatchRect;
+    const QRect mergedRect = previousRect.united(layerRect).intersected(currentImage.rect());
+
+    if (mergedRect == previousRect) {
+        return;
+    }
+
+    // On agrandit le patch sans perdre les pixels originaux déjà capturés.
+    // Les nouvelles zones sont copiées depuis l'image actuelle AVANT le nouveau
+    // segment. L'ancien patch est ensuite replacé par-dessus pour conserver
+    // l'état initial du début du trait.
+    QImage mergedPatch(mergedRect.size(), QImage::Format_ARGB32);
+    mergedPatch.fill(Qt::transparent);
+
+    QPainter painter(&mergedPatch);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.drawImage(QPoint(0, 0), currentImage.copy(mergedRect));
+    painter.drawImage(previousRect.topLeft() - mergedRect.topLeft(),
+                      m_pendingPixelUndoPatchImage);
+    painter.end();
+
+    m_pendingPixelUndoPatchRect = mergedRect;
+    m_pendingPixelUndoPatchImage = mergedPatch;
+}
+
+void MainWindow::capturePixelUndoPatch(PixelLayer* layer, const QVector<QPoint>& points, int brushSize)
+{
+    if (!layer || points.isEmpty()) {
+        return;
+    }
+
+    QRect worldRect(points.first(), points.first());
+    for (const QPoint& point : points) {
+        worldRect = worldRect.united(QRect(point, point));
+    }
+
+    // Même marge que pour le redraw local : on capture un peu plus large que le
+    // centre du trait pour englober toute l'épaisseur de la brosse/gomme.
+    const int padding = qMax(1, brushSize) + 4;
+    worldRect.adjust(-padding, -padding, padding, padding);
+
+    capturePixelUndoPatch(layer, worldRect);
 }
 
 QJsonObject MainWindow::makeUndoCommand(const QString& type, const QJsonObject& payload) const

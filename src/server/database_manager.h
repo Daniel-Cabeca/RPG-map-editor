@@ -18,6 +18,10 @@ private:
 
     bool column_exists_unlocked(const char* table, const char* column);
 
+    // Remplit les colonnes techniques utilisées par le Ctrl+Z optimisé.
+    // Cette migration est appelée au démarrage pour les anciennes bases.
+    void backfill_event_undo_metadata_unlocked();
+
 public:
     DatabaseManager(const std::string& db_path);
 
@@ -33,6 +37,12 @@ public:
                         const std::string& timestamp);
 
     std::vector<json> load_events(const std::string& project_id, uint64_t after_seq = 0);
+
+    // Recherche directement la dernière transaction annulable sans relire tout l'historique.
+    std::string find_last_undoable_txn(const std::string& project_id);
+
+    // Charge uniquement les événements liés à une transaction donnée.
+    std::vector<json> load_events_for_txn(const std::string& project_id, const std::string& txn_id);
 
     int count_events(const std::string& project_id);
 

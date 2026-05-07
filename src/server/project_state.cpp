@@ -35,6 +35,7 @@ std::string broadcast_type_for_event(const std::string& eventType) {
     if (eventType == "layer.offset") return "evt.layer.offset";
     if (eventType == "layer.visibility") return "evt.layer.visibility";
     if (eventType == "layer.bitmap.replace") return "evt.layer.bitmap.replaced";
+    if (eventType == "layer.bitmap.patch.replace") return "evt.layer.bitmap.patch.replaced";
     if (eventType == "pixel.brush.stroke") return "evt.pixel.stroke.applied";
     if (eventType == "object.sprite.place") return "evt.object.sprite.placed";
     if (eventType == "object.selection.move") return "evt.object.selection.moved";
@@ -96,6 +97,13 @@ json build_broadcast_payload_for_event(const std::string& projectId,
                     {"userId", session->userId},
                     {"username", session->username},
                     {"bitmap", payload}};
+    }
+    if (eventType == "layer.bitmap.patch.replace") {
+        return json{{"projectId", projectId},
+                    {"serverSeq", seq},
+                    {"userId", session->userId},
+                    {"username", session->username},
+                    {"patch", payload}};
     }
     if (eventType == "pixel.brush.stroke") {
         return json{{"projectId", projectId},

@@ -105,7 +105,6 @@ void AuthMenu::sendRequest(const QString& type) {
     QJsonObject root;
     root["type"] = type;
     root["payload"] = payload;
-    root["requestId"] = 1;
 
     // Sérialise le JSON puis l'envoie via WebSocket
     QJsonDocument doc(root);

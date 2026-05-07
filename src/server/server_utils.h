@@ -2,7 +2,7 @@
 #include "ws_server.h"
 
 std::string current_timestamp_iso8601();
-std::string make_message(const char* type, const json& payload, const json& requestId = nullptr);
+std::string make_message(const char* type, const json& payload);
 std::string hash_password(const std::string& password);
 bool validate_username(const std::string& username);
 bool validate_password(const std::string& password);

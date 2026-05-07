@@ -214,7 +214,7 @@ void ProjectRepository::sendRequest_leaveProject(ProjectId projectId, UserId tar
     sendRequest("req.project.member.leave", payload);
 }
 
-void ProjectRepository::sendRequest_shareCode(UserId userId, ProjectId projectId, ProjectRole role){
+void ProjectRepository::sendRequest_shareCode(ProjectId projectId, ProjectRole role){
     // Refuse l'envoi si le client n'est pas connecté au serveur
     if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
         emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");
@@ -228,7 +228,7 @@ void ProjectRepository::sendRequest_shareCode(UserId userId, ProjectId projectId
     sendRequest("req.project.share", payload);
 }
 
-void ProjectRepository::sendRequest_joinMembers(UserId userId, QString code){
+void ProjectRepository::sendRequest_joinMembers(QString code){
     // Refuse l'envoi si le client n'est pas connecté au serveur
     if (m_webSocket->state() != QAbstractSocket::ConnectedState) {
         emit networkError("Impossible d'envoyer la requête : serveur déconnecté.");

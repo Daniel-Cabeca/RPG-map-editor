@@ -118,6 +118,6 @@ class ProjectRepository : public QObject  {
         void sendRequest_removeMember(ProjectId projectIdm , UserId targetUserId);
         void sendRequest_leaveProject(ProjectId projectId, UserId targetUserId);
 
-        void sendRequest_shareCode(UserId userId, ProjectId projectId, ProjectRole role);
-        void sendRequest_joinMembers(UserId userId, QString code);
+        void sendRequest_shareCode(ProjectId projectId, ProjectRole role);
+        void sendRequest_joinMembers(QString code);
 };

@@ -348,7 +348,6 @@ TEST(ProjectWindowActionTest, CreateProjectDialogSendsFixedBaseZoneAndScaleChose
 
     EXPECT_EQ(root.value("type").toString(), QString("req.project.create"));
     EXPECT_EQ(payload.value("name").toString(), QString("Carte metrique"));
-    EXPECT_EQ(payload.value("userId").toInt(), 7);
     EXPECT_EQ(payload.value("mapWidthPx").toInt(), 8);
     EXPECT_EQ(payload.value("mapHeightPx").toInt(), 5);
     EXPECT_EQ(payload.value("scaleMeters").toInt(), 3);
@@ -385,7 +384,6 @@ TEST(ProjectWindowActionTest, JoinProjectDialogSendsTheEnteredInvitationCode) {
     const QJsonObject payload = root.value("payload").toObject();
 
     EXPECT_EQ(root.value("type").toString(), QString("req.member.join"));
-    EXPECT_EQ(payload.value("userId").toInt(), 7);
     EXPECT_EQ(payload.value("code").toString(), QString("CODE42"));
 }
 
@@ -429,7 +427,6 @@ TEST(ProjectWindowActionTest, ShareDialogUsesTheRoleSelectedByTheOwner) {
     const QJsonObject payload = root.value("payload").toObject();
 
     EXPECT_EQ(root.value("type").toString(), QString("req.project.share"));
-    EXPECT_EQ(payload.value("userId").toInt(), 7);
     EXPECT_EQ(payload.value("projectId").toInt(), 42);
     EXPECT_EQ(payload.value("role").toString(), QString("editor"));
 }

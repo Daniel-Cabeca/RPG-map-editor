@@ -1028,7 +1028,7 @@ void GestionProjets::showShareDialog()
         if (selectedId > 0) {
             ProjectRole roleEnum = editorRadio->isChecked() ? ProjectRole::Editor : ProjectRole::Viewer;
             // Generate the code using the enum
-            repo->sendRequest_shareCode(m_userId, selectedId, roleEnum);
+            repo->sendRequest_shareCode(selectedId, roleEnum);
             generatedEdit->setText("Génération en cours...");
         } else {
             generatedEdit->clear();
@@ -1110,7 +1110,7 @@ void GestionProjets::on_btn_pjoin_clicked()
         }
         
 
-        repo->sendRequest_joinMembers(m_userId,code);
+        repo->sendRequest_joinMembers(code);
         dialog.accept();
     });
 

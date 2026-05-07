@@ -35,10 +35,8 @@ static void session_thread(std::shared_ptr<Session> session) {
 
             std::string raw = beast::buffers_to_string(buffer.data());
 
-            json reqId = nullptr;
             try {
                 json in = json::parse(raw);
-                reqId = in.contains("requestId") ? in["requestId"] : nullptr;
 
                 std::string typeForLog = "<missing>";
                 if (in.contains("type") && in["type"].is_string()) {
@@ -51,15 +49,15 @@ static void session_thread(std::shared_ptr<Session> session) {
 
                 if (!in.contains("type") || !in["type"].is_string()) {
                     send_to_session(session, make_message("err.invalid_payload",
-                        json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","Missing/invalid type"} },
-                        reqId));
+                        json{ {"code","ERR_INVALID_PAYLOAD"}, {"message","Missing/invalid type"} }
+                    ));
                     continue;
                 }
 
                 std::string type    = in["type"].get<std::string>();
                 json        payload = in.value("payload", json::object());
 
-                if (handle_auth_request(session, type, payload, reqId)) {
+                if (handle_auth_request(session, type, payload)) {
                     continue;
                 }
 
@@ -69,19 +67,19 @@ static void session_thread(std::shared_ptr<Session> session) {
                 if (!session->isAuthenticated) {
                     send_to_session(session, make_message("err.operation_failed",
                         json{ {"code","ERR_UNAUTHORIZED"},
-                              {"message","Authentification requise"} }, reqId));
+                              {"message","Authentification requise"} }));
                     continue;
                 }
 
-                if (handle_project_request(session, type, payload, reqId)) {
+                if (handle_project_request(session, type, payload)) {
                     continue;
                 }
 
-                if (handle_drawing_request(session, type, payload, reqId)) {
+                if (handle_drawing_request(session, type, payload)) {
                     continue;
                 }
 
-                if (handle_chat_request(session, type, payload, reqId)) {
+                if (handle_chat_request(session, type, payload)) {
                     continue;
                 }
 
@@ -90,7 +88,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 // ----------------------------------------------------------------
                 send_to_session(session, make_message("err.invalid_payload",
                     json{ {"code","ERR_INVALID_PAYLOAD"},
-                          {"message","Type de message inconnu: " + type} }, reqId));
+                          {"message","Type de message inconnu: " + type} }));
 
             } catch (const std::exception& e) {
                 std::cout << "Invalid JSON received (connId=" << session->id
@@ -99,8 +97,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                 send_to_session(session, make_message("err.invalid_payload",
                     json{ {"code","ERR_INVALID_PAYLOAD"},
                           {"message","JSON invalide"},
-                          {"details", e.what()} },
-                    reqId
+                          {"details", e.what()} }
                 ));
             }
         }

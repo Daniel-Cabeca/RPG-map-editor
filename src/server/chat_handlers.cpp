@@ -49,8 +49,7 @@ void publish_chat_notification(int projectId,
 
 bool handle_chat_request(const std::shared_ptr<Session>& session,
                            const std::string& type,
-                           const json& payload,
-                           const json& reqId) {
+                           const json& payload) {
     do {
         if (type == "req.chat.message.send"){
             /*needs message content,
@@ -58,7 +57,8 @@ bool handle_chat_request(const std::shared_ptr<Session>& session,
                 time of sending is created here*/
             if (!payload.contains("projectId")) {
                 send_to_session(session, make_message("err.bad.request", 
-                    {{"message", "Missing projectId"}}, reqId));
+                    {{"message", "Missing projectId"}}
+                ));
                 continue;
             }
             std::string textmessage = payload.value("message","");
@@ -70,21 +70,23 @@ bool handle_chat_request(const std::shared_ptr<Session>& session,
             if (textmessage.size() <= 0){
                 /*erreur msg invalide*/
                 send_to_session(session,make_message("err.invalid.message",
-                    json{{"message","empty message"}}, reqId));
+                    json{{"message","empty message"}}
+                ));
                 continue;
             }
             //modif verif_role pour l'utiliser ici
             if (!g_db->valid_user(userId,projectId)){
                 /*erreur utilisateur invalide*/
                 send_to_session(session,make_message("err.invalid.user",
-                    json{{"message","invalid access"}},
-                        reqId));
+                    json{{"message","invalid access"}}
+                ));
                 continue;
             }
             // Add new message to the chat_message table
             if (g_db->add_message(userId,projectId,textmessage,time)){
                 send_to_session(session,make_message("chat.message.sent",
-                    json{{"message","message successfuly sent"}}, reqId));
+                    json{{"message","message successfuly sent"}}
+                ));
 
                 // Send new chat message to all projects members
                 std::string username = g_db->get_username(userId);
@@ -101,7 +103,8 @@ bool handle_chat_request(const std::shared_ptr<Session>& session,
             }
             else {
                 send_to_session(session,make_message("err.chat.message.send",
-                    json{{"message","message failed to send"}}, reqId));
+                    json{{"message","message failed to send"}}
+                ));
             }
             continue;
         }
@@ -115,13 +118,14 @@ bool handle_chat_request(const std::shared_ptr<Session>& session,
             int projectId = payload["projectId"].get<int>();
             if (!g_db->valid_user(userId,projectId)){
                 send_to_session(session,make_message("err.invalid.user", 
-                    json{{"message","invalid user, you cannot access the chat in this project"}},
-                    reqId));
+                    json{{"message","invalid user, you cannot access the chat in this project"}}
+                ));
                 continue;
             }
             std::vector<ChatMessage> messageList =  g_db->show_messages(projectId);
             send_to_session(session,make_message("chat.message.shown",
-                json{{"contents",messageList}},reqId));
+                json{{"contents",messageList}}
+            ));
             continue;
         }
         return false;

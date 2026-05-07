@@ -8,8 +8,7 @@
 
 bool handle_drawing_request(const std::shared_ptr<Session>& session,
                            const std::string& type,
-                           const json& payload,
-                           const json& reqId) {
+                           const json& payload) {
     do {
 if (type == "req.layer.create") {
     std::string projectId;
@@ -19,14 +18,14 @@ if (type == "req.layer.create") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -37,7 +36,7 @@ if (type == "req.layer.create") {
     if (layerId.empty()) {
         send_to_session(session, make_message("err.layer",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId manquant"} }, reqId));
+                  {"message","layerId manquant"} }));
         continue;
     }
 
@@ -63,7 +62,7 @@ if (type == "req.layer.create") {
     ), session->id);
 
     send_to_session(session, make_message("res.layer.created",
-        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }));
 
     std::cout << "Layer created (layerId=" << layerId
               << ") project=" << projectId << "\n";
@@ -81,14 +80,14 @@ if (type == "req.layer.delete")
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -97,7 +96,7 @@ if (type == "req.layer.delete")
     if (layerId.empty()) {
         send_to_session(session, make_message("err.layer",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId manquant"} }, reqId));
+                  {"message","layerId manquant"} }));
         continue;
     }
 
@@ -121,7 +120,7 @@ if (type == "req.layer.delete")
     ), session->id);
 
     send_to_session(session, make_message("res.layer.deleted",
-        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }));
 
     std::cout << "Layer deleted (layerId=" << layerId
               << ") project=" << projectId << "\n";
@@ -138,14 +137,14 @@ if (type == "req.layer.priority") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -155,14 +154,14 @@ if (type == "req.layer.priority") {
     if (layerId.empty()) {
         send_to_session(session, make_message("err.layer",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId manquant"} }, reqId));
+                  {"message","layerId manquant"} }));
         continue;
     }
 
     if (newIndex < 0) {
         send_to_session(session, make_message("err.layer",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","newIndex invalide"} }, reqId));
+                  {"message","newIndex invalide"} }));
         continue;
     }
 
@@ -186,7 +185,7 @@ if (type == "req.layer.priority") {
     ), session->id);
 
     send_to_session(session, make_message("res.layer.priority",
-        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }));
 
     std::cout << "Layer moved (layerId=" << layerId
               << ", newIndex=" << newIndex
@@ -203,14 +202,14 @@ if (type == "req.layer.offset") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -221,7 +220,7 @@ if (type == "req.layer.offset") {
     if (layerId.empty()) {
         send_to_session(session, make_message("err.layer",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId manquant"} }, reqId));
+                  {"message","layerId manquant"} }));
         continue;
     }
 
@@ -246,7 +245,7 @@ if (type == "req.layer.offset") {
     ), session->id);
 
     send_to_session(session, make_message("res.layer.offset",
-        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }));
 
     std::cout << "Layer offset (layerId=" << layerId
               << ", dx=" << dx << ", dy=" << dy
@@ -264,14 +263,14 @@ if (type == "req.layer.visibility") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -280,7 +279,7 @@ if (type == "req.layer.visibility") {
     if (layerId.empty()) {
         send_to_session(session, make_message("err.layer",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId manquant"} }, reqId));
+                  {"message","layerId manquant"} }));
         continue;
     }
 
@@ -304,7 +303,7 @@ if (type == "req.layer.visibility") {
     ), session->id);
 
     send_to_session(session, make_message("res.layer.visibility",
-        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }));
     continue;
 }
 
@@ -318,14 +317,14 @@ if (type == "req.layer.bitmap.replace") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -334,7 +333,7 @@ if (type == "req.layer.bitmap.replace") {
     if (layerId.empty() || imagePngBase64.empty()) {
         send_to_session(session, make_message("err.layer",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId ou imagePngBase64 manquant"} }, reqId));
+                  {"message","layerId ou imagePngBase64 manquant"} }));
         continue;
     }
 
@@ -358,7 +357,7 @@ if (type == "req.layer.bitmap.replace") {
     ), session->id);
 
     send_to_session(session, make_message("res.layer.bitmap.replaced",
-        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }));
     continue;
 }
 
@@ -372,13 +371,13 @@ if (type == "req.layer.lock") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
-            json{{"code","ERR_NO_PROJECT"},{"message","Rejoignez un projet d'abord"}}, reqId));
+            json{{"code","ERR_NO_PROJECT"},{"message","Rejoignez un projet d'abord"}}));
         continue;
     }
 
@@ -386,14 +385,14 @@ if (type == "req.layer.lock") {
     std::string role = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
     if (role == "viewer" || role.empty()) {
         send_to_session(session, make_message("err.operation_failed",
-            json{{"code","ERR_UNAUTHORIZED"},{"message","Les spectateurs ne peuvent pas verrouiller de couche"}}, reqId));
+            json{{"code","ERR_UNAUTHORIZED"},{"message","Les spectateurs ne peuvent pas verrouiller de couche"}}));
         continue;
     }
 
     std::string layerId = payload.value("layerId", "");
     if (layerId.empty()) {
         send_to_session(session, make_message("err.layer",
-            json{{"code","ERR_INVALID_PAYLOAD"},{"message","layerId manquant"}}, reqId));
+            json{{"code","ERR_INVALID_PAYLOAD"},{"message","layerId manquant"}}));
         continue;
     }
 
@@ -447,20 +446,20 @@ if (type == "req.layer.unlock") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
-            json{{"code","ERR_NO_PROJECT"},{"message","Rejoignez un projet d'abord"}}, reqId));
+            json{{"code","ERR_NO_PROJECT"},{"message","Rejoignez un projet d'abord"}}));
         continue;
     }
 
     std::string layerId = payload.value("layerId", "");
     if (layerId.empty()) {
         send_to_session(session, make_message("err.layer",
-            json{{"code","ERR_INVALID_PAYLOAD"},{"message","layerId manquant"}}, reqId));
+            json{{"code","ERR_INVALID_PAYLOAD"},{"message","layerId manquant"}}));
         continue;
     }
 
@@ -512,14 +511,14 @@ if (type == "req.project.sprites.sync") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -527,7 +526,7 @@ if (type == "req.project.sprites.sync") {
     if (!hasSprites) {
         send_to_session(session, make_message("err.invalid_payload",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","payload.sprites manquant ou invalide"} }, reqId));
+                  {"message","payload.sprites manquant ou invalide"} }));
         continue;
     }
 
@@ -552,7 +551,7 @@ if (type == "req.project.sprites.sync") {
     ), session->id);
 
     send_to_session(session, make_message("res.project.sprites.synced",
-        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"serverSeq", seq} }));
     continue;
 }
 // ----------------------------------------------------------------
@@ -565,14 +564,14 @@ if (type == "req.layer.rename") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
 
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                    {"message","Rejoignez un projet d'abord"} }, reqId));
+                    {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -582,7 +581,7 @@ if (type == "req.layer.rename") {
     if (layerId.empty() || newName.empty()) {
         send_to_session(session, make_message("err.layer",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                    {"message","layerId ou name manquant"} }, reqId));
+                    {"message","layerId ou name manquant"} }));
         continue;
     }
 
@@ -606,7 +605,7 @@ if (type == "req.layer.rename") {
     ), session->id);
 
     send_to_session(session, make_message("res.layer.renamed",
-        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }));
 
     std::cout << "Layer renamed (layerId=" << layerId
                 << ", name=" << newName
@@ -620,7 +619,7 @@ if (type == "req.pixel.brush.stroke") {
     std::string projectId;
     // std::string projectRole = g_db->get_user_role_in_project(std::stoi(projectId), session->userId);
     // if (!can_edit_project_content(projectRole)) {
-    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}, reqId));
+    //     send_to_session(session, make_message("err.operation_failed", json{{"code","ERR_UNAUTHORIZED"},{"message","Vous n'avez pas le droit de modifier ce projet"}}));
     //     continue;
     // }
     {
@@ -628,14 +627,14 @@ if (type == "req.pixel.brush.stroke") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
     
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -660,7 +659,7 @@ if (type == "req.pixel.brush.stroke") {
     ), session->id);
 
     send_to_session(session, make_message("res.pixel.stroke.accepted",
-        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"serverSeq", seq} }));
 
     std::cout << "Saved stroke (seq=" << seq << ") project=" << projectId << "\n";
     continue;
@@ -677,14 +676,14 @@ if (type == "req.object.sprite.place") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
     
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -697,7 +696,7 @@ if (type == "req.object.sprite.place") {
     if (layerId.empty() || (!hasSpriteIndex && !hasInlineImage)) {
         send_to_session(session, make_message("err.invalid_payload",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId ou manquant ou sprite absent (spriteIndex/imagePngBase64)"} }, reqId));
+                  {"message","layerId ou manquant ou sprite absent (spriteIndex/imagePngBase64)"} }));
         continue;
     }
 
@@ -721,7 +720,7 @@ if (type == "req.object.sprite.place") {
     ), session->id);
 
     send_to_session(session, make_message("res.object.sprite.accepted",
-        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"serverSeq", seq} }));
 
     std::cout << "Saved object sprite placement (seq=" << seq
               << ") project=" << projectId << "\n";
@@ -738,14 +737,14 @@ if (type == "req.object.selection.move") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
     
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -757,7 +756,7 @@ if (type == "req.object.selection.move") {
     if (layerId.empty() || !hasObjectIds || !hasDx || !hasDy) {
         send_to_session(session, make_message("err.invalid_payload",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId, objectIds, dx ou dy manquant"} }, reqId));
+                  {"message","layerId, objectIds, dx ou dy manquant"} }));
         continue;
     }
 
@@ -781,7 +780,7 @@ if (type == "req.object.selection.move") {
     ), session->id);
 
     send_to_session(session, make_message("res.object.selection.moved",
-        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"serverSeq", seq} }));
 
     std::cout << "Saved object selection move (seq=" << seq
               << ") project=" << projectId << "\n";
@@ -799,14 +798,14 @@ if (type == "req.object.selection.delete") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
     
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -816,7 +815,7 @@ if (type == "req.object.selection.delete") {
     if (layerId.empty() || !hasObjectIds) {
         send_to_session(session, make_message("err.invalid_payload",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId ou objectIds manquant"} }, reqId));
+                  {"message","layerId ou objectIds manquant"} }));
         continue;
     }
 
@@ -840,7 +839,7 @@ if (type == "req.object.selection.delete") {
     ), session->id);
 
     send_to_session(session, make_message("res.object.selection.deleted",
-        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"serverSeq", seq} }));
 
     std::cout << "Saved object selection delete (seq=" << seq
               << ") project=" << projectId << "\n";
@@ -860,7 +859,7 @@ if (type == "req.object.selection.rotate") {
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -871,7 +870,7 @@ if (type == "req.object.selection.rotate") {
     if (layerId.empty() || !hasObjectIds || !hasAngleDelta) {
         send_to_session(session, make_message("err.invalid_payload",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId, objectIds ou angleDelta manquant"} }, reqId));
+                  {"message","layerId, objectIds ou angleDelta manquant"} }));
         continue;
     }
 
@@ -895,7 +894,7 @@ if (type == "req.object.selection.rotate") {
     ), session->id);
 
     send_to_session(session, make_message("res.object.selection.rotated",
-        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"serverSeq", seq} }));
 
     std::cout << "Saved object selection rotate (seq=" << seq
               << ") project=" << projectId << "\n";
@@ -915,7 +914,7 @@ if (type == "req.object.selection.scale") {
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{ {"code","ERR_NO_PROJECT"},
-                  {"message","Rejoignez un projet d'abord"} }, reqId));
+                  {"message","Rejoignez un projet d'abord"} }));
         continue;
     }
 
@@ -926,7 +925,7 @@ if (type == "req.object.selection.scale") {
     if (layerId.empty() || !hasObjectIds || !hasScaleFactor) {
         send_to_session(session, make_message("err.invalid_payload",
             json{ {"code","ERR_INVALID_PAYLOAD"},
-                  {"message","layerId, objectIds ou scaleFactor manquant"} }, reqId));
+                  {"message","layerId, objectIds ou scaleFactor manquant"} }));
         continue;
     }
 
@@ -950,7 +949,7 @@ if (type == "req.object.selection.scale") {
     ), session->id);
 
     send_to_session(session, make_message("res.object.selection.scaled",
-        json{ {"ok", true}, {"serverSeq", seq} }, reqId));
+        json{ {"ok", true}, {"serverSeq", seq} }));
 
     std::cout << "Saved object selection scale (seq=" << seq
               << ") project=" << projectId << "\n";
@@ -968,14 +967,14 @@ if (type == "req.project.undo") {
         projectId = session->currentProjectId;
     }
 
-    if (!can_edit_project_content(session, projectId, reqId)) {
+    if (!can_edit_project_content(session, projectId)) {
         continue;
     }
     
     if (projectId.empty()) {
         send_to_session(session, make_message("err.operation_failed",
             json{{"code","ERR_NO_PROJECT"},
-                 {"message","Rejoignez un projet d'abord"}}, reqId));
+                 {"message","Rejoignez un projet d'abord"}}));
         continue;
     }
 
@@ -1022,7 +1021,7 @@ if (type == "req.project.undo") {
     if (targetTxnId.empty()) {
         send_to_session(session, make_message("err.project.undo",
             json{{"code","ERR_NOTHING_TO_UNDO"},
-                 {"message","Aucune action annulable trouvée"}}, reqId));
+                 {"message","Aucune action annulable trouvée"}}));
         continue;
     }
 
@@ -1045,7 +1044,7 @@ if (type == "req.project.undo") {
     if (transactionEvents.empty()) {
         send_to_session(session, make_message("err.project.undo",
             json{{"code","ERR_NOTHING_TO_UNDO"},
-                 {"message","Transaction introuvable"}}, reqId));
+                 {"message","Transaction introuvable"}}));
         continue;
     }
 
@@ -1082,14 +1081,14 @@ if (type == "req.project.undo") {
     if (generatedEvents == 0) {
         send_to_session(session, make_message("err.project.undo",
             json{{"code","ERR_NOTHING_TO_UNDO"},
-                 {"message","La dernière action ne contient pas d'inverse exploitable"}}, reqId));
+                 {"message","La dernière action ne contient pas d'inverse exploitable"}}));
         continue;
     }
 
     send_to_session(session, make_message("res.project.undo",
         json{{"ok", true},
              {"undoneTxnId", targetTxnId},
-             {"generatedEvents", generatedEvents}}, reqId));
+             {"generatedEvents", generatedEvents}}));
     continue;
 }
         return false;
@@ -1098,7 +1097,7 @@ if (type == "req.project.undo") {
     return true;
 }
 
-bool can_edit_project_content(std::shared_ptr<Session> session, const std::string& projectId, const json& reqId) {
+bool can_edit_project_content(std::shared_ptr<Session> session, const std::string& projectId) {
     if (!session) {
         return false;
     }
@@ -1109,8 +1108,7 @@ bool can_edit_project_content(std::shared_ptr<Session> session, const std::strin
             json{
                 {"code", "ERR_NO_PROJECT"},
                 {"message", "Rejoignez un projet d'abord"}
-            },
-            reqId
+            }
         ));
         return false;
     }
@@ -1124,8 +1122,7 @@ bool can_edit_project_content(std::shared_ptr<Session> session, const std::strin
             json{
                 {"code", "ERR_INVALID_PROJECT"},
                 {"message", "projectId invalide"}
-            },
-            reqId
+            }
         ));
         return false;
     }
@@ -1141,8 +1138,7 @@ bool can_edit_project_content(std::shared_ptr<Session> session, const std::strin
         json{
             {"code", "ERR_UNAUTHORIZED"},
             {"message", "Vous n'avez pas le droit de modifier ce projet"}
-        },
-        reqId
+        }
     ));
     return false;
 }

@@ -4,8 +4,7 @@
 
 bool handle_chat_request(const std::shared_ptr<Session>& session,
                            const std::string& type,
-                           const json& payload,
-                           const json& reqId);
+                           const json& payload);
 
 void publish_chat_notification(int projectId,
                                const std::string& message,

@@ -613,7 +613,6 @@ void MainWindow::setWs(QWebSocket *ws) {
 void MainWindow::sendChatMessage(const QString &text){
     if(!ensureServerConnection()) return;
     int projectId = m_projectId;
-    int userId = m_myUserId;
     // Construction du payload
     
     QJsonObject payload;
@@ -630,7 +629,6 @@ void MainWindow::sendChatMessage(const QString &text){
 void MainWindow::ReqChatHistory(){
     if(!ensureServerConnection()) return;
     int projectId = m_projectId;
-    int userId = m_myUserId;
     QJsonObject payload;
     payload["projectId"] = projectId;
     QJsonObject fullMessage;

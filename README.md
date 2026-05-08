@@ -1,14 +1,14 @@
 # RPG creator
 
 
-
 ## Description
+
+RPG Creator est un éditeur collaboratif de cartes RPG développé en C++. L'application fonctionne en mode client-serveur : le serveur centralise les données, assure leur persistance avec SQLite et synchronise les modifications entre les clients Qt connectés.
 
 - **Serveur** : C++ (Boost.Beast WebSocket + SQLite3)
 - **Client** : Qt (application de dessin)
-- Communication via WebSocket sur `ws://127.0.0.1:9002`
+- **Communication** : WebSocket, connexion par défaut sur `ws://127.0.0.1:9002`
 
----
 
 ## Prérequis
 
@@ -50,31 +50,40 @@ make client
 ```
 
 Les binaires générés se trouvent dans :
-
-build/server/ws_server — serveur WebSocket
-
-build/client/main — application client Qt
+- build/server/ (-> serveur WebSocket: **ws_server**)
+- build/client/ (-> application client Qt: **main**)
 
 ## Lancer le serveur
-Ouvrez un premier terminal (on le nommera "terminal A") et lancez la commande suivante:
+Ouvrez un premier terminal dans la racine du projet, puis lancez :
 ```bash
-./server/ws_server
+./build/server/ws_server
 ```
 
-Le serveur démarre sur ws://127.0.0.1:9002
-Un fichier project_data.db (base SQLite) est créé automatiquement
+Par défaut, le serveur écoute sur le port `9002`. En local, l'adresse de connexion utilisée par défaut côté client est :
+
+```text
+ws://127.0.0.1:9002
+```
+
+Si le serveur est lancé sur une autre machine du réseau, il faudra utiliser l'adresse IP de cette machine dans le client. L'URL aura alors la forme :
+
+```text
+ws://<adresse-ip-du-serveur>:9002
+```
+
+Un fichier `project_data.db` (base SQLite) est créé automatiquement dans le dossier `build/server` depuis lequel le serveur est lancé.
 
 ## Lancer le client
-Ouvrez un deuxième terminal (on le nommera "terminal B") et lancez la commande suivante:
+Ouvrez un deuxième terminal dans la racine du projet, puis lancez :
 ```bash
-./client/main
+./build/client/main
 ```
 
-Nettoyer les fichiers de compilation
+Au démarrage, le client utilise par défaut l'adresse `127.0.0.1` et le port `9002`. Pour se connecter à un serveur distant, désactivez l'option d'adresse par défaut dans l'écran d'authentification, puis saisissez l'adresse IP du serveur.
+
+## Pour nettoyer les fichiers de compilation
+Depuis la racine du projet :
 ```bash
 cd build
 make clean
 ```
-
-Pour la phase 3 :
-    Nous avons decider de ne pas implementer le mode spectateur.

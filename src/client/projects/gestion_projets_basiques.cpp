@@ -41,7 +41,6 @@ void ProjectRepository::sendRequest(const QString& type, const QJsonObject& payl
     QJsonObject root;
     root["type"] = type;
     root["payload"] = payload;
-    root["requestId"] = 1; // requestId n'est pas encore vraiment exploité côté client
 
     // Sérialise la requête puis l'envoie sous forme de texte via le WebSocket
     QJsonDocument doc(root);

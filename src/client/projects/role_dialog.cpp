@@ -37,8 +37,8 @@ void ManageMembersDialog::buildUi()
 
     // Tableau principal affichant la liste des membres du projet
     m_table = new QTableWidget(this);
-    m_table->setColumnCount(4);
-    m_table->setHorizontalHeaderLabels({"ID", "Nom", "Rôle", "Action"});
+    m_table->setColumnCount(3);
+    m_table->setHorizontalHeaderLabels({"Nom", "Rôle", "Action"});
     m_table->horizontalHeader()->setStretchLastSection(true);
 
     // Le tableau sert uniquement d'affichage et de contrôle via widgets,
@@ -64,46 +64,37 @@ void ManageMembersDialog::setMembers(const std::vector<ProjectMember>& members)
         const auto& member = members[row];
         m_table->insertRow(row);
 
-        // Colonnes informatives : identifiant et nom du membre
-        m_table->setItem(row, 0, new QTableWidgetItem(QString::number(member.userId)));
-        m_table->setItem(row, 1, new QTableWidgetItem(member.username));
+        // Colonne 0 : nom du membre
+        m_table->setItem(row, 0, new QTableWidgetItem(member.username));
 
-        // Menu déroulant permettant de modifier le rôle du membre
+        // Colonne 1 : rôle
         auto* combo = new QComboBox(m_table);
         combo->addItem("owner",  static_cast<int>(ProjectRole::Owner));
         combo->addItem("editor", static_cast<int>(ProjectRole::Editor));
         combo->addItem("viewer", static_cast<int>(ProjectRole::Viewer));
         combo->setCurrentIndex(combo->findData(static_cast<int>(member.role)));
 
-        // Empêche le propriétaire courant de se retirer lui-même son rôle,
-        // ce qui éviterait de laisser le projet sans owner.
         if (member.userId == m_currentUserId && member.role == ProjectRole::Owner) {
             combo->setEnabled(false);
         }
 
-        m_table->setCellWidget(row, 2, combo);
+        m_table->setCellWidget(row, 1, combo);
 
-        // Bouton permettant de retirer l'accès du membre au projet
+        // Colonne 2 : action
         auto* removeBtn = new QPushButton("Retirer", m_table);
 
-        // Même protection : le owner courant ne peut pas se supprimer lui-même
         if (member.userId == m_currentUserId && member.role == ProjectRole::Owner) {
             removeBtn->setEnabled(false);
         }
 
-        m_table->setCellWidget(row, 3, removeBtn);
+        m_table->setCellWidget(row, 2, removeBtn);
 
-        // Lorsqu'un nouveau rôle est sélectionné, la boîte de dialogue ne modifie
-        // pas directement les données : elle émet simplement un signal vers la
-        // couche supérieure qui traitera la requête.
         connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
                 [this, combo, member](int) {
                     ProjectRole newRole = static_cast<ProjectRole>(combo->currentData().toInt());
                     emit roleChangeRequested(m_projectId, member.userId, newRole);
                 });
 
-        // Avant de retirer un membre, on demande une confirmation explicite
-        // à l'utilisateur pour éviter une suppression involontaire.
         connect(removeBtn, &QPushButton::clicked, this, [this, member]() {
             auto rep = QMessageBox::question(
                 this,
@@ -118,6 +109,5 @@ void ManageMembersDialog::setMembers(const std::vector<ProjectMember>& members)
         });
     }
 
-    // Ajuste la largeur des colonnes au contenu inséré
     m_table->resizeColumnsToContents();
 }

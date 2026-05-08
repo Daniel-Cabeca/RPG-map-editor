@@ -455,8 +455,8 @@ TEST(ProjectWindowPermissionsTest, OwnerCanOpenManageMembersDialogAndPopulateMem
     ASSERT_NE(dialog, nullptr);
 
     QJsonArray members;
-    members.append(QJsonObject{{"userId", 7}, {"username", "alice"}, {"role", "owner"}});
-    members.append(QJsonObject{{"userId", 9}, {"username", "bob"}, {"role", "viewer"}});
+    members.append(QJsonObject{{"username", "alice"}, {"role", "owner"}});
+    members.append(QJsonObject{{"username", "bob"}, {"role", "viewer"}});
 
     window.repo->onTextMessageReceived(jsonMessage("res.project.members.list_ok", {{"membersList", members}}));
     qApp->processEvents();

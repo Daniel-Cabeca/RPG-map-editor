@@ -779,7 +779,6 @@ void GestionProjets::clearSelectedProjectDetails()
 {
     ui->lblProjectNameValue->setText("-");
     ui->lblProjectRoleValue->setText("-");
-    ui->lblProjectIdValue->setText("-");
     ui->lblProjectSizeValue->setText("-");
     ui->lblProjectScaleValue->setText("-");
     ui->lblSelectionHint->setText("Sélectionnez un projet pour voir ses informations. Double-cliquez pour ouvrir un projet.");
@@ -803,7 +802,6 @@ void GestionProjets::updateSelectedProjectDetails()
 
     ui->lblProjectNameValue->setText(item->text());
     ui->lblProjectRoleValue->setText(roleToString(role));
-    ui->lblProjectIdValue->setText(QString::number(projectId));
     ui->lblProjectSizeValue->setText(QString("%1 × %2 px").arg(widthPx).arg(heightPx));
     ui->lblProjectScaleValue->setText(QString("%1 m = %2 px").arg(scaleMeters).arg(scalePixels));
     ui->lblSelectionHint->setText("Double-cliquez sur ce projet pour l'ouvrir.");

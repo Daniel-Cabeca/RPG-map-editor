@@ -60,6 +60,15 @@ private:
     /* Désactive et/ou cache les actions dépendant d'un projet sélectionné. */
     void disableProjectActions();
 
+    /* Vide le panneau de détails quand aucun projet n'est sélectionné. */
+    void clearSelectedProjectDetails();
+
+    /* Remplit le panneau de détails avec les infos du projet sélectionné. */
+    void updateSelectedProjectDetails();
+
+    /* Applique le style visuel de la fenêtre de gestion des projets. */
+    void applyProjectWindowStyle();
+
     /* Active les boutons autorisés selon le rôle sur le projet courant. */
     void updateButtonsFromRole(ProjectRole role);
 

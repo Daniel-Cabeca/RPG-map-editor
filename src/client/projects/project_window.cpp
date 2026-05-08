@@ -355,6 +355,8 @@ GestionProjets::GestionProjets(QWebSocket* webSocket, int userId, const QString&
     , repo(std::make_unique<ProjectRepository>(m_webSocket, userId, this))
 {
     ui->setupUi(this);
+    applyProjectWindowStyle();
+    clearSelectedProjectDetails();
 
     // Au démarrage, aucun projet n'est sélectionné : on désactive donc
     // toutes les actions dépendantes d'une sélection.
@@ -730,8 +732,8 @@ void GestionProjets::disableProjectActions()
     ui->btn_leaveProject->setEnabled(false);
     ui->btn_exportProject->setEnabled(false);
 
-    ui->btn_share->hide();
-    ui->btn_manageMembers->hide();
+    // On garde les boutons visibles : l'utilisateur comprend mieux quelles actions existent.
+    // Les actions non disponibles restent simplement grisées.
 }
 
 /* affiche les boutons de gestion de projets en fonction du role */
@@ -742,6 +744,8 @@ void GestionProjets::updateButtonsFromRole(ProjectRole role)
     ui->btn_manageMembers->setVisible(true);
     ui->btn_pdelete->setVisible(true);
     ui->btn_exportProject->setVisible(true);
+    ui->btn_duplicateProject->setVisible(true);
+    ui->btn_leaveProject->setVisible(true);
 
     ui->btn_renameProject->setEnabled(Permissions::canRename(role));
     ui->btn_pdelete->setEnabled(Permissions::canDelete(role));
@@ -770,6 +774,151 @@ ProjectRole GestionProjets::selectedProjectRole() const
     return static_cast<ProjectRole>(item->data(Qt::UserRole + 1).toInt());
 }
 
+/* Vide le panneau de détails quand aucun projet n'est sélectionné. */
+void GestionProjets::clearSelectedProjectDetails()
+{
+    ui->lblProjectNameValue->setText("-");
+    ui->lblProjectRoleValue->setText("-");
+    ui->lblProjectIdValue->setText("-");
+    ui->lblProjectSizeValue->setText("-");
+    ui->lblProjectScaleValue->setText("-");
+    ui->lblSelectionHint->setText("Sélectionnez un projet pour voir ses informations. Double-cliquez pour ouvrir un projet.");
+}
+
+/* Remplit le panneau de détails avec les données cachées dans l'item sélectionné. */
+void GestionProjets::updateSelectedProjectDetails()
+{
+    QListWidgetItem* item = ui->listProjects->currentItem();
+    if (!item) {
+        clearSelectedProjectDetails();
+        return;
+    }
+
+    const int projectId = item->data(Qt::UserRole).toInt();
+    const ProjectRole role = static_cast<ProjectRole>(item->data(Qt::UserRole + 1).toInt());
+    const int widthPx = item->data(Qt::UserRole + 2).toInt();
+    const int heightPx = item->data(Qt::UserRole + 3).toInt();
+    const int scaleMeters = item->data(Qt::UserRole + 4).toInt();
+    const int scalePixels = item->data(Qt::UserRole + 5).toInt();
+
+    ui->lblProjectNameValue->setText(item->text());
+    ui->lblProjectRoleValue->setText(roleToString(role));
+    ui->lblProjectIdValue->setText(QString::number(projectId));
+    ui->lblProjectSizeValue->setText(QString("%1 × %2 px").arg(widthPx).arg(heightPx));
+    ui->lblProjectScaleValue->setText(QString("%1 m = %2 px").arg(scaleMeters).arg(scalePixels));
+    ui->lblSelectionHint->setText("Double-cliquez sur ce projet pour l'ouvrir.");
+}
+
+/* Style global de cette fenêtre : groupes lisibles, boutons cohérents, action dangereuse en rouge. */
+void GestionProjets::applyProjectWindowStyle()
+{
+    setWindowTitle("RPG Map Editor - Projets");
+
+    ui->centralwidget->setStyleSheet(R"(
+        QWidget {
+            background-color: #181a1f;
+            color: #f2f4f8;
+            font-family: "Segoe UI";
+            font-size: 13px;
+        }
+
+        QGroupBox {
+            border: 1px solid #3d414b;
+            border-radius: 10px;
+            margin-top: 12px;
+            padding: 12px;
+            background-color: #20232a;
+            font-weight: 600;
+        }
+
+        QGroupBox::title {
+            subcontrol-origin: margin;
+            left: 12px;
+            padding: 0 6px;
+            color: #d7dbe5;
+            background-color: #20232a;
+        }
+
+        QListWidget, QLineEdit {
+            background-color: #23252b;
+            color: #f2f4f8;
+            border: 1px solid #3d414b;
+            border-radius: 8px;
+            padding: 6px;
+            selection-background-color: #2563eb;
+            selection-color: white;
+        }
+
+        QListWidget::item {
+            padding: 8px;
+            border-radius: 6px;
+        }
+
+        QListWidget::item:hover {
+            background-color: #2d313a;
+        }
+
+        QListWidget::item:selected {
+            background-color: #2563eb;
+            color: white;
+        }
+
+        QLabel#lblSelectionHint {
+            color: #9ca3af;
+            font-style: italic;
+        }
+
+        QPushButton {
+            background-color: #353840;
+            color: #f2f4f8;
+            border: 1px solid #444854;
+            border-radius: 8px;
+            padding: 7px 12px;
+            min-height: 28px;
+            font-weight: 500;
+        }
+
+        QPushButton:hover {
+            background-color: #404552;
+            border: 1px solid #4f8cff;
+        }
+
+        QPushButton:disabled {
+            background-color: #252832;
+            color: #777f8c;
+            border: 1px solid #343844;
+        }
+
+        QPushButton#btn_pcreate, QPushButton#btn_pjoin {
+            background-color: #2563eb;
+            color: white;
+            border: 1px solid #3b82f6;
+            font-weight: 600;
+        }
+
+        QPushButton#btn_pcreate:hover, QPushButton#btn_pjoin:hover {
+            background-color: #1d4ed8;
+        }
+
+        QPushButton#btn_pdelete {
+            background-color: #7f1d1d;
+            color: white;
+            border: 1px solid #991b1b;
+            font-weight: 600;
+        }
+
+        QPushButton#btn_pdelete:hover {
+            background-color: #991b1b;
+        }
+
+        QPushButton#btn_pdelete:disabled {
+            background-color: #302426;
+            color: #8b949e;
+            border: 1px solid #453034;
+        }
+    )");
+}
+
 
 /* Met a jour l'interface en fonction du projet selectionne */
 void GestionProjets::updateUIForSelection()
@@ -778,10 +927,12 @@ void GestionProjets::updateUIForSelection()
 
     if (m_selectedProjectId == -1) {
         disableProjectActions();
+        clearSelectedProjectDetails();
         return;
     }
 
     updateButtonsFromRole(selectedProjectRole());
+    updateSelectedProjectDetails();
 }
 
 void GestionProjets::onProjectSelectionChanged()
@@ -859,6 +1010,10 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
             */
             item->setData(Qt::UserRole, p.id);
             item->setData(Qt::UserRole + 1, static_cast<int>(p.role));
+            item->setData(Qt::UserRole + 2, p.mapWidthPx);
+            item->setData(Qt::UserRole + 3, p.mapHeightPx);
+            item->setData(Qt::UserRole + 4, p.scaleMeters);
+            item->setData(Qt::UserRole + 5, p.scalePixels);
 
             list->addItem(item);
         }
@@ -868,6 +1023,7 @@ void GestionProjets::displayProjects(const std::vector<ProjectMetaData>& project
     // Après reconstruction complète de la liste, on efface la sélection
     // courante et on repasse l'interface dans un état neutre.
     disableProjectActions();
+    clearSelectedProjectDetails();
     m_selectedProjectId = -1;
 
 }
@@ -1078,47 +1234,20 @@ void GestionProjets::on_btn_share_clicked()
 // Permet de rejoindre un projet à partir d'un code de partage reçu.
 void GestionProjets::on_btn_pjoin_clicked()
 {
+    // Le code est maintenant saisi directement dans la page d'accueil,
+    // dans le groupe "Rejoindre un projet".
+    const QString code = ui->editShareCode->text().trimmed();
 
-    // Boîte de dialogue de saisie du code d'invitation.
-    QDialog dialog(this);
-    dialog.setWindowTitle("Rejoindre un projet");
-    applyDialogTheme(dialog);
-    dialog.setFixedWidth(430);
+    if (code.isEmpty()) {
+        QMessageBox::warning(this, "Rejoindre", "Veuillez entrer un code de partage.");
+        ui->editShareCode->setFocus();
+        return;
+    }
 
-    auto* layout = new QVBoxLayout(&dialog);
-    layout->setContentsMargins(14, 14, 14, 14);
-    layout->setSpacing(8);
-
-    auto* joinTitle = new QLabel("Join a project with a code:", &dialog);
-    layout->addWidget(joinTitle);
-
-    auto* joinEdit = new QLineEdit(&dialog);
-    joinEdit->setPlaceholderText("Paste code here");
-    layout->addWidget(joinEdit);
-
-    auto* joinButton = new QPushButton("Join", &dialog);
-    layout->addWidget(joinButton);
-
-    auto* closeButton = new QPushButton("Close", &dialog);
-    layout->addWidget(closeButton);
-
-    QObject::connect(joinButton, &QPushButton::clicked, &dialog, [&]() {
-        QString code = joinEdit->text().trimmed();
-        if (code.isEmpty()){
-            QMessageBox::warning(&dialog, "Erreur", "Veuillez entrer un code.");
-            return;
-        }
-        
-
-        repo->sendRequest_joinMembers(code);
-        dialog.accept();
-    });
-
-    QObject::connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::reject);
-
-    joinEdit->setFocus();
-    dialog.exec();
+    repo->sendRequest_joinMembers(code);
+    ui->editShareCode->clear();
 }
+
 
 
 // Ouvre la fenêtre de gestion des membres et des rôles du projet courant.

@@ -6,148 +6,284 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1252</width>
-    <height>651</height>
+    <width>1100</width>
+    <height>680</height>
    </rect>
   </property>
   <property name="windowTitle">
-   <string>MainWindow</string>
+   <string>RPG Map Editor - Projets</string>
   </property>
   <widget class="QWidget" name="centralwidget">
-   <widget class="QPushButton" name="btn_pcreate">
-    <property name="geometry">
-     <rect>
-      <x>610</x>
-      <y>70</y>
-      <width>121</width>
-      <height>26</height>
-     </rect>
+   <layout class="QHBoxLayout" name="mainHorizontalLayout">
+    <property name="leftMargin">
+     <number>16</number>
     </property>
-    <property name="text">
-     <string>Create Project</string>
+    <property name="topMargin">
+     <number>16</number>
     </property>
-   </widget>
-   <widget class="QListWidget" name="listProjects">
-    <property name="geometry">
-     <rect>
-      <x>10</x>
-      <y>10</y>
-      <width>431</width>
-      <height>421</height>
-     </rect>
+    <property name="rightMargin">
+     <number>16</number>
     </property>
-   </widget>
-   <widget class="QPushButton" name="btn_pdelete">
-    <property name="geometry">
-     <rect>
-      <x>610</x>
-      <y>160</y>
-      <width>121</width>
-      <height>26</height>
-     </rect>
+    <property name="bottomMargin">
+     <number>16</number>
     </property>
-    <property name="text">
-     <string>Delete Project</string>
+    <property name="spacing">
+     <number>16</number>
     </property>
-   </widget>
-   <widget class="QPushButton" name="btn_renameProject">
-    <property name="geometry">
-     <rect>
-      <x>610</x>
-      <y>260</y>
-      <width>121</width>
-      <height>26</height>
-     </rect>
-    </property>
-    <property name="text">
-     <string>Rename Project</string>
-    </property>
-   </widget>
-   <widget class="QPushButton" name="btn_share">
-    <property name="geometry">
-     <rect>
-      <x>940</x>
-      <y>80</y>
-      <width>121</width>
-      <height>31</height>
-     </rect>
-    </property>
-    <property name="text">
-     <string>Share Project</string>
-    </property>
-   </widget>
-   <widget class="QPushButton" name="btn_manageMembers">
-    <property name="geometry">
-     <rect>
-      <x>930</x>
-      <y>240</y>
-      <width>151</width>
-      <height>31</height>
-     </rect>
-    </property>
-    <property name="text">
-     <string>Manage members</string>
-    </property>
-   </widget>
-   <widget class="QPushButton" name="btn_pjoin">
-    <property name="geometry">
-     <rect>
-      <x>940</x>
-      <y>150</y>
-      <width>121</width>
-      <height>31</height>
-     </rect>
-    </property>
-    <property name="text">
-     <string>Join Project</string>
-    </property>
-   </widget>
-   <widget class="QPushButton" name="btn_leaveProject">
-    <property name="geometry">
-     <rect>
-      <x>610</x>
-      <y>400</y>
-      <width>105</width>
-      <height>26</height>
-     </rect>
-    </property>
-    <property name="text">
-     <string>Leave Project</string>
-    </property>
-   </widget>
-   <widget class="QPushButton" name="btn_duplicateProject">
-    <property name="geometry">
-     <rect>
-      <x>600</x>
-      <y>330</y>
-      <width>131</width>
-      <height>26</height>
-     </rect>
-    </property>
-    <property name="text">
-     <string>Duplicate Project</string>
-    </property>
-   </widget>
-   <widget class="QPushButton" name="btn_exportProject">
-    <property name="geometry">
-     <rect>
-      <x>610</x>
-      <y>470</y>
-      <width>121</width>
-      <height>26</height>
-     </rect>
-    </property>
-    <property name="text">
-     <string>Export Project</string>
-    </property>
-   </widget>
+    <item>
+     <widget class="QGroupBox" name="groupProjects">
+      <property name="title">
+       <string>Mes projets</string>
+      </property>
+      <layout class="QVBoxLayout" name="projectsLayout">
+       <property name="spacing">
+        <number>10</number>
+       </property>
+       <item>
+        <widget class="QListWidget" name="listProjects">
+         <property name="minimumSize">
+          <size>
+           <width>380</width>
+           <height>0</height>
+          </size>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="lblSelectionHint">
+         <property name="text">
+          <string>Sélectionnez un projet pour voir ses informations. Double-cliquez pour ouvrir un projet.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <layout class="QVBoxLayout" name="rightColumnLayout">
+      <property name="spacing">
+       <number>14</number>
+      </property>
+      <item>
+       <widget class="QGroupBox" name="groupSelectedProject">
+        <property name="title">
+         <string>Projet sélectionné</string>
+        </property>
+        <layout class="QGridLayout" name="projectDetailsLayout">
+         <property name="horizontalSpacing">
+          <number>14</number>
+         </property>
+         <property name="verticalSpacing">
+          <number>8</number>
+         </property>
+         <item row="0" column="0">
+          <widget class="QLabel" name="lblProjectNameTitle">
+           <property name="text">
+            <string>Nom :</string>
+           </property>
+          </widget>
+         </item>
+         <item row="0" column="1">
+          <widget class="QLabel" name="lblProjectNameValue">
+           <property name="text">
+            <string>-</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="0">
+          <widget class="QLabel" name="lblProjectRoleTitle">
+           <property name="text">
+            <string>Votre rôle :</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="1">
+          <widget class="QLabel" name="lblProjectRoleValue">
+           <property name="text">
+            <string>-</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="0">
+          <widget class="QLabel" name="lblProjectIdTitle">
+           <property name="text">
+            <string>ID :</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="1">
+          <widget class="QLabel" name="lblProjectIdValue">
+           <property name="text">
+            <string>-</string>
+           </property>
+          </widget>
+         </item>
+         <item row="3" column="0">
+          <widget class="QLabel" name="lblProjectSizeTitle">
+           <property name="text">
+            <string>Taille :</string>
+           </property>
+          </widget>
+         </item>
+         <item row="3" column="1">
+          <widget class="QLabel" name="lblProjectSizeValue">
+           <property name="text">
+            <string>-</string>
+           </property>
+          </widget>
+         </item>
+         <item row="4" column="0">
+          <widget class="QLabel" name="lblProjectScaleTitle">
+           <property name="text">
+            <string>Échelle :</string>
+           </property>
+          </widget>
+         </item>
+         <item row="4" column="1">
+          <widget class="QLabel" name="lblProjectScaleValue">
+           <property name="text">
+            <string>-</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QGroupBox" name="groupJoinProject">
+        <property name="title">
+         <string>Rejoindre un projet</string>
+        </property>
+        <layout class="QHBoxLayout" name="joinProjectLayout">
+         <property name="spacing">
+          <number>10</number>
+         </property>
+         <item>
+          <widget class="QLineEdit" name="editShareCode">
+           <property name="placeholderText">
+            <string>Code de partage</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btn_pjoin">
+           <property name="text">
+            <string>Rejoindre</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QGroupBox" name="groupMainActions">
+        <property name="title">
+         <string>Actions principales</string>
+        </property>
+        <layout class="QVBoxLayout" name="mainActionsLayout">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <item>
+          <widget class="QPushButton" name="btn_pcreate">
+           <property name="text">
+            <string>Créer un projet</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btn_exportProject">
+           <property name="text">
+            <string>Exporter le projet</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btn_duplicateProject">
+           <property name="text">
+            <string>Dupliquer le projet</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QGroupBox" name="groupProjectActions">
+        <property name="title">
+         <string>Actions du projet sélectionné</string>
+        </property>
+        <layout class="QGridLayout" name="projectActionsLayout">
+         <property name="horizontalSpacing">
+          <number>10</number>
+         </property>
+         <property name="verticalSpacing">
+          <number>8</number>
+         </property>
+         <item row="0" column="0">
+          <widget class="QPushButton" name="btn_renameProject">
+           <property name="text">
+            <string>Renommer</string>
+           </property>
+          </widget>
+         </item>
+         <item row="0" column="1">
+          <widget class="QPushButton" name="btn_share">
+           <property name="text">
+            <string>Partager</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="0">
+          <widget class="QPushButton" name="btn_manageMembers">
+           <property name="text">
+            <string>Gérer membres</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="1">
+          <widget class="QPushButton" name="btn_leaveProject">
+           <property name="text">
+            <string>Quitter</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="0" colspan="2">
+          <widget class="QPushButton" name="btn_pdelete">
+           <property name="text">
+            <string>Supprimer le projet</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <spacer name="verticalSpacer">
+        <property name="orientation">
+         <enum>Qt::Vertical</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>20</width>
+          <height>40</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+     </layout>
+    </item>
+   </layout>
   </widget>
   <widget class="QMenuBar" name="menubar">
    <property name="geometry">
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>1252</width>
+     <width>1100</width>
      <height>23</height>
     </rect>
    </property>

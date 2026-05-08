@@ -294,14 +294,6 @@ if (type == "req.layer.visibility") {
 
     g_db->save_event(projectId, layerId, "layer.visibility", payload.dump(), seq, timestamp);
 
-    broadcast_to_room(projectId, make_message("evt.layer.visibility",
-        json{ {"projectId", projectId},
-              {"layerId", layerId},
-              {"visible", visible},
-              {"userId", session->userId},
-              {"username", session->username} }
-    ), session->id);
-
     send_to_session(session, make_message("res.layer.visibility",
         json{ {"ok", true}, {"layerId", layerId}, {"serverSeq", seq} }));
     continue;

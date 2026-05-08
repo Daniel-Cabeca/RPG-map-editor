@@ -710,15 +710,25 @@ void MainWindow::pasteCopiedObjects()
     }
 
     if (!canEditCurrentProject()) return;
-    
-
-    beginUndoTransaction();
 
     ObjectLayer* objectLayer = ensureActiveObjectLayer();
     if (!objectLayer) {
-        endUndoTransaction();
         return;
     }
+
+    // Sécurité importante : le copier/coller est déclenché par le clavier,
+    // donc il ne passe pas par les contrôles souris qui bloquent déjà le dessin
+    // sur une couche verrouillée.
+    //
+    // On vérifie ici le verrou AVANT de modifier localement la couche avec
+    // placeSpriteImageAt(...). Sinon, un utilisateur qui n'a pas verrouillé
+    // cette couche pourrait coller un objet dessus malgré le lock.
+    if (!isLayerEditableByMe(objectLayer)) {
+        showLayerLockedWarning(objectLayer->lockedByUsername());
+        return;
+    }
+
+    beginUndoTransaction();
 
     const QPoint pasteOffset(24 * (m_pasteCount + 1), 24 * (m_pasteCount + 1));
 

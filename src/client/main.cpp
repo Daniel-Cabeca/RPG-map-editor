@@ -5,6 +5,7 @@
 #include <QPalette>
 #include <QStyleFactory>
 #include <QTextStream>
+#include <QLoggingCategory>
 
 // ============================================================================
 // Point d'entrée de l'application cliente
@@ -12,6 +13,9 @@
 
 int main(int argc, char *argv[])
 {
+    // Enlever "qt.qpa.wayland.textinput=false" côté client
+    QLoggingCategory::setFilterRules(QStringLiteral("qt.qpa.wayland.textinput=false"));
+
     // Initialise l'application Qt et la boucle d'événements principale
     QApplication a(argc, argv);
 

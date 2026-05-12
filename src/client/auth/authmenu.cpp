@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QScreen>
 #include <QAbstractSocket>
+#include <QTimer>
 
 
 // ============================================================================
@@ -36,11 +37,12 @@ AuthMenu::AuthMenu(QWidget *parent) : QMainWindow(parent), ui(new Ui::AuthMenu) 
     ui->pseudo->setPlaceholderText("Pseudonyme");
     ui->password->setPlaceholderText("Mot de passe");
     ui->serverIpInput->setPlaceholderText(default_server_host);
-    ui->serverIpInput->setToolTip("Sélectionner une adresse IP valide");
+    ui->serverIpInput->setToolTip("Sélectionner une adresse IP valide, p.ex.: 127.0.0.1, 192.168.1.34, 192.168.1.34:9002 ou ws://192.168.1.34:9002");
 
     // Autorise le retour à la ligne pour les labels de conditions
     ui->label_condition->setWordWrap(true);
     ui->label_condition_2->setWordWrap(true);
+    ui->serverConnectionStatus->setWordWrap(true);
 
     // Affiche dès le départ les contraintes de validation
     ui->label_condition->setText(condition_member);
@@ -50,13 +52,23 @@ AuthMenu::AuthMenu(QWidget *parent) : QMainWindow(parent), ui(new Ui::AuthMenu) 
     ui->ipDefaultSwitch->setChecked(true);
     ui->serverIpInput->setText(default_server_host);
     ui->serverIpInput->setEnabled(false);
+    setServerStatus(
+        QStringLiteral("Connexion au serveur ") + selectedServerUrl().toString() + QStringLiteral(" ..."),
+        QStringLiteral("orange")
+    );
 
     // Place le curseur directement dans le champ pseudo
     ui->pseudo->setFocus();
 
     // Lie les signaux du WebSocket aux méthodes de traitement locales
     connect(&m_webSocket, &QWebSocket::connected, this, &AuthMenu::onConnected);
+    connect(&m_webSocket, &QWebSocket::errorOccurred, this, &AuthMenu::onSocketError);
     connect(&m_webSocket, &QWebSocket::textMessageReceived, this, &AuthMenu::onTextMessageReceived);
+    connect(ui->serverIpInput, &QLineEdit::editingFinished, this, [this]() {
+        if (!ui->ipDefaultSwitch->isChecked()) {
+            reconnectToSelectedServer();
+        }
+    });
 
     // Tente immédiatement une connexion au serveur par défaut
     reconnectToSelectedServer();
@@ -64,6 +76,11 @@ AuthMenu::AuthMenu(QWidget *parent) : QMainWindow(parent), ui(new Ui::AuthMenu) 
 
 AuthMenu::~AuthMenu() {
     delete ui;
+}
+
+void AuthMenu::setServerStatus(const QString& message, const QString& color) {
+    ui->serverConnectionStatus->setText(message);
+    ui->serverConnectionStatus->setStyleSheet(QStringLiteral("color: ") + color + QStringLiteral(";"));
 }
 
 // ============================================================================
@@ -121,11 +138,57 @@ QString AuthMenu::selectedServerHost() const {
 }
 
 QUrl AuthMenu::selectedServerUrl() const {
-    return QUrl(QString("ws://%1:%2").arg(selectedServerHost()).arg(default_server_port));
+    QString server = selectedServerHost().trimmed();
+    if (server.isEmpty()) {
+        server = default_server_host;
+    }
+
+    // Le champ accepte volontairement plusieurs formes pour éviter les erreurs
+    // côté utilisateur :
+    //   192.168.1.34
+    //   192.168.1.34:9002
+    //   ws://192.168.1.34:9002
+    QUrl url;
+    if (server.startsWith("ws://", Qt::CaseInsensitive)
+        || server.startsWith("wss://", Qt::CaseInsensitive)) {
+        url = QUrl(server);
+    } else {
+        url = QUrl(QString("ws://%1").arg(server));
+    }
+
+    if (url.port(-1) == -1) {
+        url.setPort(default_server_port);
+    }
+
+    if (url.path().isEmpty()) {
+        url.setPath(QStringLiteral("/"));
+    }
+
+    return url;
+}
+
+bool AuthMenu::isUsableServerUrl(const QUrl& url) const {
+    return url.isValid()
+        && !url.scheme().isEmpty()
+        && (url.scheme() == QStringLiteral("ws") || url.scheme() == QStringLiteral("wss"))
+        && !url.host().isEmpty()
+        && url.port(-1) > 0;
 }
 
 bool AuthMenu::ensureSocketReady(const QString& requestType) {
     const QUrl targetUrl = selectedServerUrl();
+
+    if (!isUsableServerUrl(targetUrl)) {
+        m_pendingRequestType.clear();
+        setServerStatus(QStringLiteral("Adresse serveur invalide."), QStringLiteral("red"));
+        QMessageBox::warning(
+            this,
+            "Adresse serveur invalide",
+            "Entre une adresse comme 192.168.1.34 ou 192.168.1.34:9002."
+        );
+        return false;
+    }
+
     const bool alreadyConnected = (m_webSocket.state() == QAbstractSocket::ConnectedState);
     const bool sameServer = (m_currentServerUrl == targetUrl);
 
@@ -134,6 +197,10 @@ bool AuthMenu::ensureSocketReady(const QString& requestType) {
     }
 
     m_pendingRequestType = requestType;
+    setServerStatus(
+        QStringLiteral("Connexion au serveur ") + targetUrl.toString() + QStringLiteral(" ..."),
+        QStringLiteral("orange")
+    );
 
     if (!sameServer || m_webSocket.state() != QAbstractSocket::ConnectingState) {
         reconnectToSelectedServer();
@@ -144,7 +211,6 @@ bool AuthMenu::ensureSocketReady(const QString& requestType) {
 
 void AuthMenu::sendSignUpRequest() {
     if (!ensureSocketReady("req.auth.signup")) {
-        QMessageBox::warning(this, "Erreur", serv_error);
         return;
     }
 
@@ -153,7 +219,6 @@ void AuthMenu::sendSignUpRequest() {
 
 void AuthMenu::sendLoginRequest() {
     if (!ensureSocketReady("req.auth.login")) {
-        QMessageBox::warning(this, "Erreur", serv_error);
         return;
     }
 
@@ -198,8 +263,7 @@ int AuthMenu::check_condition() {
 
 // Copie les valeurs de l’UI dans les attributs pseudo et password
 void AuthMenu::updateCredentialsFromUi() {
-    // Le pseudo est normalisé en minuscules pour rendre la connexion
-    // insensible à la casse côté client
+    // Le pseudo est normalisé en minuscules pour rendre la connexion insensible à la casse côté client
     pseudo = ui->pseudo->text().toLower();
     password = ui->password->text();
 }
@@ -207,15 +271,29 @@ void AuthMenu::updateCredentialsFromUi() {
 void AuthMenu::reconnectToSelectedServer() {
     const QUrl targetUrl = selectedServerUrl();
 
+    if (!isUsableServerUrl(targetUrl)) {
+        setServerStatus(QStringLiteral("Adresse serveur invalide."), QStringLiteral("red"));
+        return;
+    }
+
     if (m_webSocket.state() == QAbstractSocket::ConnectedState &&
         m_currentServerUrl == targetUrl) {
         return;
     }
 
+    setServerStatus(
+        QStringLiteral("Connexion au serveur ") + targetUrl.toString() + QStringLiteral(" ..."),
+        QStringLiteral("orange")
+    );
+
     m_currentServerUrl = targetUrl;
 
     if (m_webSocket.state() != QAbstractSocket::UnconnectedState) {
+        // On ignore les éventuels signaux d'erreur produits par 
+        // l'abandon de l'ancienne tentative de connexion.
+        m_startingNewConnection = true;
         m_webSocket.abort();
+        QTimer::singleShot(0, this, [this]() {m_startingNewConnection = false;});
     }
 
     m_webSocket.open(targetUrl);
@@ -245,6 +323,11 @@ void AuthMenu::on_ipDefaultSwitch_toggled(bool checked) {
 
     if (checked) {
         ui->serverIpInput->setText(default_server_host);
+    } else if (ui->serverIpInput->text().trimmed().isEmpty()
+               || ui->serverIpInput->text().trimmed() == default_server_host) {
+        ui->serverIpInput->setText(QString());
+        ui->serverIpInput->setPlaceholderText("Adresse IP du serveur");
+        ui->serverIpInput->setFocus();
     }
 }
 
@@ -253,14 +336,51 @@ void AuthMenu::on_ipDefaultSwitch_toggled(bool checked) {
 // ============================================================================
 
 void AuthMenu::onConnected() {
-    std::cout << "Connecté au serveur Boost sur "
+    std::cout << "Connecté au serveur sur "
               << m_currentServerUrl.toString().toStdString()
               << " !" << std::endl;
+
+    setServerStatus(
+        QStringLiteral("Connecté au serveur ") + m_currentServerUrl.toString(),
+        QStringLiteral("green")
+    );
 
     if (!m_pendingRequestType.isEmpty()) {
         const QString requestType = m_pendingRequestType;
         m_pendingRequestType.clear();
         sendRequest(requestType);
+    }
+}
+
+void AuthMenu::onSocketError(QAbstractSocket::SocketError error) {
+    Q_UNUSED(error);
+
+    if (m_startingNewConnection) {
+        return;
+    }
+
+    const QString details = m_webSocket.errorString().isEmpty()
+        ? serv_error
+        : m_webSocket.errorString();
+
+    const bool requestWasWaiting = !m_pendingRequestType.isEmpty();
+    m_pendingRequestType.clear();
+
+    setServerStatus(
+        QStringLiteral("La connexion avec le serveur ")
+            + m_currentServerUrl.toString()
+            + QStringLiteral(" a échoué : ")
+            + details,
+        QStringLiteral("red")
+    );
+
+    if (requestWasWaiting) {
+        QMessageBox::warning(
+            this,
+            "Erreur de connexion",
+            QStringLiteral("Impossible de joindre le serveur ") + m_currentServerUrl.toString()
+            + QStringLiteral("\n\nVérifie l'adresse IP, le port 9002, le pare-feu et que les deux PC sont sur le même réseau.")
+        );
     }
 }
 
@@ -276,7 +396,7 @@ void AuthMenu::onTextMessageReceived(QString message) {
     QString type = root["type"].toString();
     QJsonObject payload = root["payload"].toObject();
 
-    std::cout << "Message du serveur : " << message.toStdString() << std::endl;
+    // std::cout << "Message du serveur : " << message.toStdString() << std::endl;
 
     // ------------------------------------------------------------------------
     // Cas 1 : inscription réussie

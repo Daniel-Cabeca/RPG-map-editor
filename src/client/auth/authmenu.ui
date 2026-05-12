@@ -296,6 +296,19 @@ Groupe 2</string>
          </item>
         </layout>
        </item>
+       <item>
+        <widget class="QLabel" name="serverConnectionStatus">
+         <property name="text">
+          <string>Connexion au serveur en cours...</string>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignCenter</set>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
       </layout>
      </widget>
     </item>

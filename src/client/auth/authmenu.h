@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QShowEvent>
 #include <QUrl>
+#include <QAbstractSocket>
 #include <QtWebSockets/QWebSocket>
 
 QT_BEGIN_NAMESPACE
@@ -45,8 +46,10 @@ private:
     static constexpr int default_server_port = 9002;
     QUrl m_currentServerUrl;
     QString m_pendingRequestType;
+    bool m_startingNewConnection = false;
 
     void onConnected();
+    void onSocketError(QAbstractSocket::SocketError error);
     void onTextMessageReceived(QString message);
     void updateCredentialsFromUi();
     int check_condition();
@@ -55,7 +58,9 @@ private:
     void sendRequest(const QString& type);
     QString selectedServerHost() const;
     QUrl selectedServerUrl() const;
+    bool isUsableServerUrl(const QUrl& url) const;
     bool ensureSocketReady(const QString& requestType);
+    void setServerStatus(const QString& message, const QString& color);
 };
 
 #endif // AUTHMENU_H

@@ -9,6 +9,9 @@
 #include "drawing_handlers.h"
 #include "chat_handlers.h"
 
+#include <cstdlib>
+#include <limits>
+
 // ============================================================================
 // SESSION THREAD
 // ============================================================================
@@ -124,10 +127,7 @@ static void session_thread(std::shared_ptr<Session> session) {
                   {"reason",    "disconnect"} }
         ), session->id);
 
-        publish_chat_notification(
-            std::stoi(leftProject),
-            session->username + " a quitté le projet."
-        );
+        publish_chat_notification(std::stoi(leftProject), session->username + " a quitté le projet.", session->id);
     }
 
     std::cout << "Session ended (connId=" << session->id << ")\n";
@@ -137,21 +137,46 @@ static void session_thread(std::shared_ptr<Session> session) {
 // MAIN
 // ============================================================================
 
-int main() {
+namespace {
+constexpr unsigned short kDefaultServerPort = 9002;
+
+unsigned short read_server_port(int argc, char* argv[]) {
+    if (argc < 2 || argv[1] == nullptr) {
+        return kDefaultServerPort;
+    }
+
+    char* end = nullptr;
+    const unsigned long parsed = std::strtoul(argv[1], &end, 10);
+    if (end == argv[1] || *end != '\0' || parsed == 0 || parsed > std::numeric_limits<unsigned short>::max()) {
+        std::cerr << "Port invalide fourni en argument, utilisation du port "
+                  << kDefaultServerPort << "\n";
+        return kDefaultServerPort;
+    }
+
+    return static_cast<unsigned short>(parsed);
+}
+} // namespace
+
+int main(int argc, char* argv[]) {
     try {
+        const unsigned short serverPort = read_server_port(argc, argv);
+
         g_db = std::make_unique<DatabaseManager>("project_data.db");
 
         std::thread autosave_worker(autosave_thread);
 
         asio::io_context ioc;
-        tcp::endpoint    ep{ tcp::v4(), 9002 };
+        tcp::endpoint    ep{ asio::ip::address_v4::any(), serverPort };
         tcp::acceptor    acceptor{ ioc };
         acceptor.open(ep.protocol());
         acceptor.set_option(asio::socket_base::reuse_address(true));
         acceptor.bind(ep);
         acceptor.listen();
 
-        std::cout << " WebSocket server listening on ws://127.0.0.1:9002\n";
+        std::cout << " WebSocket server listening on all IPv4 interfaces: 0.0.0.0:"
+                  << serverPort << "\n";
+        std::cout << " Local client URL: ws://127.0.0.1:" << serverPort << "\n";
+        std::cout << " Other laptop URL: ws://<server-lan-ip>:" << serverPort << "\n";
         std::cout << " Database: project_data.db\n";
 
         std::atomic<ConnId> nextConnId{ 1 };

@@ -1079,11 +1079,11 @@ void GestionProjets::onLogoutTriggered()
         authMenu->reconnectToSelectedServer();
         authMenu->show();
     } else {
-        if (m_webSocket) {
-            if (m_webSocket->state() == QAbstractSocket::ConnectedState) {
-                m_webSocket->close();
-            }
-            m_webSocket->open(QUrl("ws://127.0.0.1:9002"));
+        // Ne jamais rouvrir ici vers 127.0.0.1 : si le client était connecté
+        // à un serveur distant, cela casserait la session suivante. L'adresse
+        // serveur reste la responsabilité d'AuthMenu.
+        if (m_webSocket && m_webSocket->state() == QAbstractSocket::ConnectedState) {
+            m_webSocket->close();
         }
 
         if (QWidget* p = parentWidget()) {

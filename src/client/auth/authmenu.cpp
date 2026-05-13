@@ -62,7 +62,16 @@ AuthMenu::AuthMenu(QWidget *parent) : QMainWindow(parent), ui(new Ui::AuthMenu) 
 
     // Lie les signaux du WebSocket aux méthodes de traitement locales
     connect(&m_webSocket, &QWebSocket::connected, this, &AuthMenu::onConnected);
-    connect(&m_webSocket, &QWebSocket::errorOccurred, this, &AuthMenu::onSocketError);
+    
+    #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+        connect(&m_webSocket, &QWebSocket::errorOccurred, this, &AuthMenu::onSocketError);
+    #else
+        connect(&m_webSocket,
+                qOverload<QAbstractSocket::SocketError>(&QWebSocket::error),
+                this,
+                &AuthMenu::onSocketError);
+    #endif
+
     connect(&m_webSocket, &QWebSocket::textMessageReceived, this, &AuthMenu::onTextMessageReceived);
     connect(ui->serverIpInput, &QLineEdit::editingFinished, this, [this]() {
         if (!ui->ipDefaultSwitch->isChecked()) {

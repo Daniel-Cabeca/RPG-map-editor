@@ -1,6 +1,5 @@
-image: registry.gitlab.ulb.be/infof209/2025-26/group-2/ci-base:latest
-
 stages:
+  - image
   - build
   - test
 
@@ -8,22 +7,49 @@ default:
   interruptible: true
 
 variables:
+  CI_BASE_IMAGE: "$CI_REGISTRY_IMAGE/ci-base:$CI_COMMIT_SHA"
+  CI_BASE_IMAGE_LATEST: "$CI_REGISTRY_IMAGE/ci-base:latest"
   CCACHE_DIR: "$CI_PROJECT_DIR/.ccache"
   CCACHE_BASEDIR: "$CI_PROJECT_DIR"
   CCACHE_COMPILERCHECK: content
   CCACHE_MAXSIZE: 300M
+  QT_QPA_PLATFORM: "offscreen"
+  DOCKER_TLS_CERTDIR: "/certs"
+  DOCKER_DRIVER: overlay2
 
 cache:
-  key: "ccache-$CI_JOB_IMAGE"
+  key: "ccache-$CI_COMMIT_REF_SLUG"
   paths:
     - .ccache/
   policy: pull-push
+
+build_ci_image:
+  stage: image
+  image: docker:24.0.5-cli
+  services:
+    - name: docker:24.0.5-dind
+      alias: docker
+  before_script: []
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - |
+      if docker pull "$CI_BASE_IMAGE_LATEST"; then
+        CACHE_FROM="--cache-from $CI_BASE_IMAGE_LATEST"
+      else
+        CACHE_FROM=""
+      fi
+      docker build --pull $CACHE_FROM -f Dockerfile.ci -t "$CI_BASE_IMAGE" -t "$CI_BASE_IMAGE_LATEST" .
+    - docker push "$CI_BASE_IMAGE"
+    - docker push "$CI_BASE_IMAGE_LATEST"
 
 before_script:
   - mkdir -p "$CCACHE_DIR"
 
 build:
   stage: build
+  image: "$CI_BASE_IMAGE"
+  needs:
+    - build_ci_image
   script:
     - ccache --zero-stats || true
     - cmake -S "$CI_PROJECT_DIR" -B "$CI_PROJECT_DIR/build" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=OFF -DBUILD_TESTING=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
@@ -32,6 +58,9 @@ build:
 
 unit_tests:
   stage: test
+  image: "$CI_BASE_IMAGE"
+  needs:
+    - build_ci_image
   script:
     - ccache --zero-stats || true
     - cmake -S "$CI_PROJECT_DIR" -B "$CI_PROJECT_DIR/build-tests" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
@@ -44,4 +73,3 @@ unit_tests:
     paths:
       - build-tests/Testing/
       - build-tests/test/runtime/
-

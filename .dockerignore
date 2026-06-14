@@ -4,3 +4,5 @@
 build
 ci-logs
 *.log
+.ccache
+build-tests

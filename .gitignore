@@ -22,3 +22,6 @@
 .vscode/
 .cmake-build
 .cmake-build-tests
+
+# Others
+.mailmap
